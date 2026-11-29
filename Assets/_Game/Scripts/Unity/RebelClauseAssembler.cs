@@ -12,6 +12,7 @@ namespace RPGWaifuPluzze.Unity
         [SerializeField] private GameObject facialRoot;
         [SerializeField] private GameObject weaponRoot;
         [SerializeField] private string weaponBoneName = DefaultWeaponBoneName;
+        [SerializeField] private Vector3 weaponLocalEulerOffset = new Vector3(5.18f, -11.38f, -0.52f);
 
         private void Awake()
         {
@@ -209,7 +210,7 @@ namespace RPGWaifuPluzze.Unity
 
             weaponRoot.transform.SetParent(handBone, false);
             weaponRoot.transform.localPosition = Vector3.zero;
-            weaponRoot.transform.localRotation = Quaternion.identity;
+            weaponRoot.transform.localRotation = Quaternion.Euler(weaponLocalEulerOffset);
         }
     }
 }

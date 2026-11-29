@@ -1300,6 +1300,7 @@ MonoBehaviour:
   facialRoot: {fileID: 1162831128}
   weaponRoot: {fileID: 513464201}
   weaponBoneName: Bip001 R Hand
+  weaponLocalEulerOffset: {x: 5.18, y: -11.38, z: -0.52}
 --- !u!95 &540370462
 Animator:
   serializedVersion: 7
