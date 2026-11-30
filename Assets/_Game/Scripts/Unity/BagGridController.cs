@@ -23,6 +23,25 @@ namespace RPGWaifuPluzze.Unity
         Legendary = 4
     }
 
+    public enum BagEquipSlot
+    {
+        None = 0,
+        Weapon = 1,
+        Helm = 2,
+        Chest = 3,
+        Gloves = 4,
+        Boots = 5,
+        Ring = 6
+    }
+
+    [Serializable]
+    public struct EquipSlotBinding
+    {
+        public BagEquipSlot slot;
+        public Image iconImage;
+        public Image rarityFrameImage;
+    }
+
     [Serializable]
     public class BagItemPlaceholderData
     {
@@ -31,6 +50,7 @@ namespace RPGWaifuPluzze.Unity
         public Sprite iconSprite;
         public BagItemRarity rarity;
         public BagItemCategory category;
+        public BagEquipSlot equipSlot;
         public bool equipped;
         public int plusLevel;
         public int quantity;
@@ -39,9 +59,10 @@ namespace RPGWaifuPluzze.Unity
     }
 
     /// <summary>
-    /// Manages the 4 category tabs, 5-column ScrollView item grid, and item detail popup in Bag.unity
-    /// using placeholder data (Phase 2). Real HeroData/Inventory binding happens in Phase 3.
-    /// Popup Equip/Unequip and Upgrade buttons are display-only in B15 (equip/unequip logic is B16).
+    /// Manages the 4 category tabs, 5-column ScrollView item grid, item detail popup,
+    /// and placeholder equip/unequip synchronization (B16) in Bag.unity.
+    /// Real HeroData/Inventory binding happens in Phase 3.
+    /// Popup Upgrade/Use buttons and Quick Equip remain display-only in B16.
     /// </summary>
     public class BagGridController : MonoBehaviour
     {
@@ -102,7 +123,11 @@ namespace RPGWaifuPluzze.Unity
         [SerializeField] private TextMeshProUGUI popupStatLineText;
         [SerializeField] private TextMeshProUGUI popupSubLineText;
         [SerializeField] private TextMeshProUGUI popupDescriptionText;
+        [SerializeField] private Button popupLeftButton;
         [SerializeField] private TextMeshProUGUI popupLeftButtonLabel;
+
+        [Header("Equipment Slots (B16 — 6 active slots; Belt & Amulet untouched)")]
+        [SerializeField] private EquipSlotBinding[] equipSlotBindings = Array.Empty<EquipSlotBinding>();
 
         [Header("Placeholder Items (26 items, Phase 2 demo data)")]
         [SerializeField] private List<BagItemPlaceholderData> items = new List<BagItemPlaceholderData>();
@@ -233,6 +258,7 @@ namespace RPGWaifuPluzze.Unity
                 iconFileName = iconFile,
                 rarity = rarity,
                 category = category,
+                equipSlot = ResolveDefaultEquipSlot(iconFile, category),
                 equipped = equipped,
                 plusLevel = plusLevel,
                 quantity = quantity,
@@ -241,8 +267,32 @@ namespace RPGWaifuPluzze.Unity
             };
         }
 
+        public static BagEquipSlot ResolveDefaultEquipSlot(string iconFileName, BagItemCategory category)
+        {
+            if (category != BagItemCategory.Equipment)
+            {
+                return BagEquipSlot.None;
+            }
+
+            if (string.IsNullOrEmpty(iconFileName))
+            {
+                return BagEquipSlot.Weapon;
+            }
+
+            switch (iconFileName.ToLowerInvariant())
+            {
+                case "helmet_256.png": return BagEquipSlot.Helm;
+                case "armor_256.png": return BagEquipSlot.Chest;
+                case "gauntlet_256.png": return BagEquipSlot.Gloves;
+                case "boots_256.png": return BagEquipSlot.Boots;
+                case "ring_256.png": return BagEquipSlot.Ring;
+                default: return BagEquipSlot.Weapon;
+            }
+        }
+
         private void Awake()
         {
+            EnsureEquipSlotsAssigned();
             WireTabButtons();
             WirePopupButtons();
             CloseItemDetail();
@@ -251,6 +301,34 @@ namespace RPGWaifuPluzze.Unity
         private void Start()
         {
             SelectCategory(BagItemCategory.All);
+            RefreshAllEquipSlotVisuals();
+        }
+
+        private void LateUpdate()
+        {
+            if (IsPopupOpen)
+            {
+                AlignPopupInFrontOfHero();
+            }
+        }
+
+        private void EnsureEquipSlotsAssigned()
+        {
+            if (items == null) return;
+            for (int i = 0; i < items.Count; i++)
+            {
+                BagItemPlaceholderData item = items[i];
+                if (item == null) continue;
+                if (item.category != BagItemCategory.Equipment)
+                {
+                    item.equipSlot = BagEquipSlot.None;
+                    item.equipped = false;
+                }
+                else if (item.equipSlot == BagEquipSlot.None)
+                {
+                    item.equipSlot = ResolveDefaultEquipSlot(item.iconFileName, item.category);
+                }
+            }
         }
 
         private void OnDestroy()
@@ -284,6 +362,12 @@ namespace RPGWaifuPluzze.Unity
                 popupCloseButton.onClick.RemoveAllListeners();
                 popupCloseButton.onClick.AddListener(CloseItemDetail);
             }
+
+            if (popupLeftButton != null)
+            {
+                popupLeftButton.onClick.RemoveAllListeners();
+                popupLeftButton.onClick.AddListener(OnPopupLeftButtonClicked);
+            }
         }
 
         public void OpenItemDetail(BagItemPlaceholderData item)
@@ -292,6 +376,14 @@ namespace RPGWaifuPluzze.Unity
 
             EnsureBadgeSprites();
             _selectedItem = item;
+            RefreshPopupContent(item);
+            AlignPopupInFrontOfHero();
+            popupRoot.SetActive(true);
+        }
+
+        private void RefreshPopupContent(BagItemPlaceholderData item)
+        {
+            if (item == null) return;
 
             if (popupTitleText != null)
             {
@@ -394,11 +486,156 @@ namespace RPGWaifuPluzze.Unity
 
             if (popupLeftButtonLabel != null)
             {
-                popupLeftButtonLabel.text = item.equipped ? "Tháo" : "Trang bị";
+                if (item.equipSlot == BagEquipSlot.None)
+                {
+                    popupLeftButtonLabel.text = "Dùng";
+                }
+                else
+                {
+                    popupLeftButtonLabel.text = item.equipped ? "Tháo" : "Trang bị";
+                }
+            }
+        }
+
+        private void OnPopupLeftButtonClicked()
+        {
+            if (_selectedItem == null || _selectedItem.equipSlot == BagEquipSlot.None)
+            {
+                // Materials & consumables show "Dùng" (display-only in B16)
+                return;
             }
 
-            AlignPopupInFrontOfHero();
-            popupRoot.SetActive(true);
+            if (_selectedItem.equipped)
+            {
+                UnequipItem(_selectedItem);
+            }
+            else
+            {
+                EquipItem(_selectedItem);
+            }
+        }
+
+        public void EquipItem(BagItemPlaceholderData item)
+        {
+            if (item == null || item.equipSlot == BagEquipSlot.None) return;
+
+            // 1. Unequip any other item currently occupying the same equipment slot
+            for (int i = 0; i < items.Count; i++)
+            {
+                BagItemPlaceholderData other = items[i];
+                if (other != null && other != item && other.equipSlot == item.equipSlot && other.equipped)
+                {
+                    other.equipped = false;
+                }
+            }
+
+            // 2. Mark new item equipped
+            item.equipped = true;
+
+            // 3. Sync target equipment slot visual + grid E badges
+            RefreshEquipSlotVisual(item.equipSlot);
+            RebuildGridPreservingScroll();
+
+            // 4. Keep popup open and update in-place to equipped layout
+            if (_selectedItem == item && IsPopupOpen)
+            {
+                RefreshPopupContent(item);
+            }
+        }
+
+        public void UnequipItem(BagItemPlaceholderData item)
+        {
+            if (item == null || item.equipSlot == BagEquipSlot.None || !item.equipped) return;
+
+            // 1. Mark item unequipped
+            item.equipped = false;
+
+            // 2. Empty target equipment slot + remove grid E badge
+            RefreshEquipSlotVisual(item.equipSlot);
+            RebuildGridPreservingScroll();
+
+            // 3. Keep popup open and update in-place to unequipped layout
+            if (_selectedItem == item && IsPopupOpen)
+            {
+                RefreshPopupContent(item);
+            }
+        }
+
+        public void RefreshAllEquipSlotVisuals()
+        {
+            if (equipSlotBindings == null) return;
+            for (int i = 0; i < equipSlotBindings.Length; i++)
+            {
+                RefreshEquipSlotVisual(equipSlotBindings[i].slot);
+            }
+        }
+
+        private void RefreshEquipSlotVisual(BagEquipSlot slot)
+        {
+            if (slot == BagEquipSlot.None || equipSlotBindings == null) return;
+
+            BagItemPlaceholderData equippedItem = FindEquippedItemForSlot(slot);
+
+            for (int i = 0; i < equipSlotBindings.Length; i++)
+            {
+                if (equipSlotBindings[i].slot != slot) continue;
+
+                Image iconImg = equipSlotBindings[i].iconImage;
+                Image rarityImg = equipSlotBindings[i].rarityFrameImage;
+
+                if (equippedItem != null)
+                {
+                    if (iconImg != null)
+                    {
+                        iconImg.sprite = equippedItem.iconSprite;
+                        iconImg.enabled = equippedItem.iconSprite != null;
+                    }
+                    if (rarityImg != null)
+                    {
+                        rarityImg.sprite = GetRaritySprite(equippedItem.rarity);
+                        rarityImg.type = Image.Type.Sliced;
+                        rarityImg.enabled = rarityImg.sprite != null;
+                    }
+                }
+                else
+                {
+                    // Empty slot: only slot_normal.png background remains visible
+                    if (iconImg != null)
+                    {
+                        iconImg.sprite = null;
+                        iconImg.enabled = false;
+                    }
+                    if (rarityImg != null)
+                    {
+                        rarityImg.sprite = null;
+                        rarityImg.enabled = false;
+                    }
+                }
+            }
+        }
+
+        public BagItemPlaceholderData FindEquippedItemForSlot(BagEquipSlot slot)
+        {
+            if (slot == BagEquipSlot.None || items == null) return null;
+            for (int i = 0; i < items.Count; i++)
+            {
+                BagItemPlaceholderData item = items[i];
+                if (item != null && item.equipSlot == slot && item.equipped)
+                {
+                    return item;
+                }
+            }
+            return null;
+        }
+
+        private void RebuildGridPreservingScroll()
+        {
+            float savedScroll = scrollRect != null ? scrollRect.verticalNormalizedPosition : 1f;
+            RebuildGrid();
+            if (scrollRect != null)
+            {
+                scrollRect.verticalNormalizedPosition = savedScroll;
+            }
         }
 
         private void AlignPopupInFrontOfHero()
@@ -420,10 +657,7 @@ namespace RPGWaifuPluzze.Unity
             if (targetDist >= planeDist) return;
 
             float ratio = targetDist / planeDist;
-            float canvasScaleZ = Mathf.Max(rootCanvas.transform.lossyScale.z, 1e-5f);
-            float localZ = -(planeDist - targetDist) / canvasScaleZ;
-
-            rt.localPosition = new Vector3(0f, 0f, localZ);
+            rt.position = cam.transform.position + cam.transform.forward * targetDist;
             rt.localScale = new Vector3(ratio, ratio, ratio);
         }
 
