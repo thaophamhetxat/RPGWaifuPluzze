@@ -644,8 +644,8 @@ MonoBehaviour:
   cornerRadius: 24
   borderWidth: 2
   edgeFadePixels: 60
-  primaryColor: {r: 0.9411765, g: 0.78431374, b: 0.3529412, a: 1}
-  secondaryColor: {r: 0.5411765, g: 0.4, b: 0.13333334, a: 1}
+  primaryColor: {r: 0.87058824, g: 0.7294118, b: 0.41568628, a: 1}
+  secondaryColor: {r: 0.13333334, g: 0.10980392, b: 0.078431375, a: 1}
   borderColor: {r: 0.87058824, g: 0.7294118, b: 0.41568628, a: 1}
 --- !u!114 &137165612
 MonoBehaviour:
@@ -2296,6 +2296,7 @@ GameObject:
   - component: {fileID: 906858412}
   - component: {fileID: 906858414}
   - component: {fileID: 906858413}
+  - component: {fileID: 906858415}
   m_Layer: 5
   m_Name: Slot_Boots_Label
   m_TagString: Untagged
@@ -2345,8 +2346,7 @@ MonoBehaviour:
   m_text: "Gi\xE0y"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: d497b230af180d344be0a0ab288eea9f, type: 2}
-  m_sharedMaterial: {fileID: 6912387717055869349, guid: d497b230af180d344be0a0ab288eea9f,
-    type: 2}
+  m_sharedMaterial: {fileID: 0}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -2423,6 +2423,22 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 906858411}
   m_CullTransparentMesh: 1
+--- !u!114 &906858415
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 906858411}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0355498cd8873c44a9aa32bcadbf8fc4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::RPGWaifuPluzze.Unity.MainHallNavLabelOutline
+  outlineColor:
+    serializedVersion: 2
+    rgba: 4027058958
+  outlineWidth: 0.16
 --- !u!1 &914610532
 GameObject:
   m_ObjectHideFlags: 0
@@ -2509,6 +2525,7 @@ GameObject:
   - component: {fileID: 916580959}
   - component: {fileID: 916580961}
   - component: {fileID: 916580960}
+  - component: {fileID: 916580962}
   m_Layer: 5
   m_Name: Slot_Belt_Label
   m_TagString: Untagged
@@ -2558,8 +2575,7 @@ MonoBehaviour:
   m_text: "Th\u1EAFt l\u01B0ng"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: d497b230af180d344be0a0ab288eea9f, type: 2}
-  m_sharedMaterial: {fileID: 6912387717055869349, guid: d497b230af180d344be0a0ab288eea9f,
-    type: 2}
+  m_sharedMaterial: {fileID: 0}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -2636,6 +2652,22 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 916580958}
   m_CullTransparentMesh: 1
+--- !u!114 &916580962
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 916580958}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0355498cd8873c44a9aa32bcadbf8fc4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::RPGWaifuPluzze.Unity.MainHallNavLabelOutline
+  outlineColor:
+    serializedVersion: 2
+    rgba: 4027058958
+  outlineWidth: 0.16
 --- !u!1 &968711094
 GameObject:
   m_ObjectHideFlags: 0
@@ -3779,6 +3811,7 @@ GameObject:
   - component: {fileID: 1179033308}
   - component: {fileID: 1179033310}
   - component: {fileID: 1179033309}
+  - component: {fileID: 1179033311}
   m_Layer: 5
   m_Name: Slot_Ring_Label
   m_TagString: Untagged
@@ -3828,8 +3861,7 @@ MonoBehaviour:
   m_text: "Nh\u1EABn"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: d497b230af180d344be0a0ab288eea9f, type: 2}
-  m_sharedMaterial: {fileID: 6912387717055869349, guid: d497b230af180d344be0a0ab288eea9f,
-    type: 2}
+  m_sharedMaterial: {fileID: 0}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -3906,6 +3938,22 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1179033307}
   m_CullTransparentMesh: 1
+--- !u!114 &1179033311
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1179033307}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0355498cd8873c44a9aa32bcadbf8fc4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::RPGWaifuPluzze.Unity.MainHallNavLabelOutline
+  outlineColor:
+    serializedVersion: 2
+    rgba: 4027058958
+  outlineWidth: 0.16
 --- !u!1 &1194882905
 GameObject:
   m_ObjectHideFlags: 0
@@ -4549,6 +4597,7 @@ GameObject:
   - component: {fileID: 1329102775}
   - component: {fileID: 1329102777}
   - component: {fileID: 1329102776}
+  - component: {fileID: 1329102778}
   m_Layer: 5
   m_Name: Slot_Helm_Label
   m_TagString: Untagged
@@ -4598,8 +4647,7 @@ MonoBehaviour:
   m_text: "M\u0169"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: d497b230af180d344be0a0ab288eea9f, type: 2}
-  m_sharedMaterial: {fileID: 6912387717055869349, guid: d497b230af180d344be0a0ab288eea9f,
-    type: 2}
+  m_sharedMaterial: {fileID: 0}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -4676,6 +4724,22 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1329102774}
   m_CullTransparentMesh: 1
+--- !u!114 &1329102778
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1329102774}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0355498cd8873c44a9aa32bcadbf8fc4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::RPGWaifuPluzze.Unity.MainHallNavLabelOutline
+  outlineColor:
+    serializedVersion: 2
+    rgba: 4027058958
+  outlineWidth: 0.16
 --- !u!1 &1440501736
 GameObject:
   m_ObjectHideFlags: 0
@@ -5128,6 +5192,7 @@ GameObject:
   - component: {fileID: 1491014096}
   - component: {fileID: 1491014098}
   - component: {fileID: 1491014097}
+  - component: {fileID: 1491014099}
   m_Layer: 5
   m_Name: Slot_Gloves_Label
   m_TagString: Untagged
@@ -5177,8 +5242,7 @@ MonoBehaviour:
   m_text: "G\u0103ng"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: d497b230af180d344be0a0ab288eea9f, type: 2}
-  m_sharedMaterial: {fileID: 6912387717055869349, guid: d497b230af180d344be0a0ab288eea9f,
-    type: 2}
+  m_sharedMaterial: {fileID: 0}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -5255,6 +5319,22 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1491014095}
   m_CullTransparentMesh: 1
+--- !u!114 &1491014099
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1491014095}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0355498cd8873c44a9aa32bcadbf8fc4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::RPGWaifuPluzze.Unity.MainHallNavLabelOutline
+  outlineColor:
+    serializedVersion: 2
+    rgba: 4027058958
+  outlineWidth: 0.16
 --- !u!1 &1535827544
 GameObject:
   m_ObjectHideFlags: 0
@@ -5902,6 +5982,7 @@ GameObject:
   - component: {fileID: 1857265144}
   - component: {fileID: 1857265146}
   - component: {fileID: 1857265145}
+  - component: {fileID: 1857265147}
   m_Layer: 5
   m_Name: Slot_Chest_Label
   m_TagString: Untagged
@@ -5951,8 +6032,7 @@ MonoBehaviour:
   m_text: "\xC1o"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: d497b230af180d344be0a0ab288eea9f, type: 2}
-  m_sharedMaterial: {fileID: 6912387717055869349, guid: d497b230af180d344be0a0ab288eea9f,
-    type: 2}
+  m_sharedMaterial: {fileID: 0}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -6029,6 +6109,22 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1857265143}
   m_CullTransparentMesh: 1
+--- !u!114 &1857265147
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1857265143}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0355498cd8873c44a9aa32bcadbf8fc4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::RPGWaifuPluzze.Unity.MainHallNavLabelOutline
+  outlineColor:
+    serializedVersion: 2
+    rgba: 4027058958
+  outlineWidth: 0.16
 --- !u!1 &1880979633
 GameObject:
   m_ObjectHideFlags: 0
@@ -6476,6 +6572,7 @@ GameObject:
   - component: {fileID: 2003854250}
   - component: {fileID: 2003854252}
   - component: {fileID: 2003854251}
+  - component: {fileID: 2003854253}
   m_Layer: 5
   m_Name: Label360
   m_TagString: Untagged
@@ -6525,8 +6622,7 @@ MonoBehaviour:
   m_text: "360\xB0"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: d497b230af180d344be0a0ab288eea9f, type: 2}
-  m_sharedMaterial: {fileID: 6912387717055869349, guid: d497b230af180d344be0a0ab288eea9f,
-    type: 2}
+  m_sharedMaterial: {fileID: 0}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -6603,6 +6699,22 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2003854249}
   m_CullTransparentMesh: 1
+--- !u!114 &2003854253
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2003854249}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0355498cd8873c44a9aa32bcadbf8fc4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::RPGWaifuPluzze.Unity.MainHallNavLabelOutline
+  outlineColor:
+    serializedVersion: 2
+    rgba: 4278717456
+  outlineWidth: 0.24
 --- !u!1 &2013911855
 GameObject:
   m_ObjectHideFlags: 0
@@ -6755,6 +6867,7 @@ GameObject:
   - component: {fileID: 2021411037}
   - component: {fileID: 2021411039}
   - component: {fileID: 2021411038}
+  - component: {fileID: 2021411040}
   m_Layer: 5
   m_Name: Slot_Amulet_Label
   m_TagString: Untagged
@@ -6804,8 +6917,7 @@ MonoBehaviour:
   m_text: "D\xE2y chuy\u1EC1n"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: d497b230af180d344be0a0ab288eea9f, type: 2}
-  m_sharedMaterial: {fileID: 6912387717055869349, guid: d497b230af180d344be0a0ab288eea9f,
-    type: 2}
+  m_sharedMaterial: {fileID: 0}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -6882,6 +6994,22 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2021411036}
   m_CullTransparentMesh: 1
+--- !u!114 &2021411040
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2021411036}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0355498cd8873c44a9aa32bcadbf8fc4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::RPGWaifuPluzze.Unity.MainHallNavLabelOutline
+  outlineColor:
+    serializedVersion: 2
+    rgba: 4027058958
+  outlineWidth: 0.16
 --- !u!1 &2047150767
 GameObject:
   m_ObjectHideFlags: 0
@@ -7101,8 +7229,8 @@ MonoBehaviour:
   cornerRadius: 24
   borderWidth: 2.5
   edgeFadePixels: 60
-  primaryColor: {r: 0.0627451, g: 0.05882353, b: 0.078431375, a: 0.9411765}
-  secondaryColor: {r: 0.078431375, g: 0.07058824, b: 0.101960786, a: 0.9607843}
+  primaryColor: {r: 0.06666667, g: 0.0627451, b: 0.08235294, a: 0.9882353}
+  secondaryColor: {r: 0.078431375, g: 0.07450981, b: 0.09803922, a: 0.9882353}
   borderColor: {r: 0.87058824, g: 0.7294118, b: 0.41568628, a: 1}
 --- !u!114 &2066232431
 MonoBehaviour:
@@ -7153,6 +7281,7 @@ GameObject:
   - component: {fileID: 2073922528}
   - component: {fileID: 2073922530}
   - component: {fileID: 2073922529}
+  - component: {fileID: 2073922531}
   m_Layer: 5
   m_Name: Slot_Weapon_Label
   m_TagString: Untagged
@@ -7202,8 +7331,7 @@ MonoBehaviour:
   m_text: "V\u0169 kh\xED"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: d497b230af180d344be0a0ab288eea9f, type: 2}
-  m_sharedMaterial: {fileID: 6912387717055869349, guid: d497b230af180d344be0a0ab288eea9f,
-    type: 2}
+  m_sharedMaterial: {fileID: 0}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -7280,6 +7408,22 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2073922527}
   m_CullTransparentMesh: 1
+--- !u!114 &2073922531
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2073922527}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0355498cd8873c44a9aa32bcadbf8fc4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::RPGWaifuPluzze.Unity.MainHallNavLabelOutline
+  outlineColor:
+    serializedVersion: 2
+    rgba: 4027058958
+  outlineWidth: 0.16
 --- !u!1 &2118707191
 GameObject:
   m_ObjectHideFlags: 0

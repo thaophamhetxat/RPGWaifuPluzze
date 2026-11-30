@@ -456,9 +456,8 @@ namespace RPGWaifuPluzze.Unity
                     float alpha = Mathf.Clamp01(0.8f - dist);
                     if (alpha > 0.001f)
                     {
-                        bool isBorder = dist > -5.5f;
-                        float shade = Mathf.Clamp01(0.45f + ny * 0.55f);
-                        Color col = isBorder ? primaryColor : Color.Lerp(secondaryColor, primaryColor, shade * 0.45f);
+                        bool isBorder = dist > -6.0f;
+                        Color col = isBorder ? primaryColor : secondaryColor;
                         col.a = alpha;
                         pixels[y * size + x] = col;
                     }
