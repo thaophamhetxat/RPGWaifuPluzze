@@ -11,4 +11,7 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/_Game/Scenes/MainHall.unity
     guid: 6ca78cec1234166458252b115e2e306f
+  - enabled: 1
+    path: Assets/_Game/Scenes/Bag.unity
+    guid: 79c213e2d0d1e86498132b8d0a504257
   m_configObjects: {}
