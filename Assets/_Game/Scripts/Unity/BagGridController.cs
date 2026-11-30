@@ -34,18 +34,21 @@ namespace RPGWaifuPluzze.Unity
         public bool equipped;
         public int plusLevel;
         public int quantity;
+        public string statSummary;
+        [TextArea(2, 4)] public string description;
     }
 
     /// <summary>
-    /// Manages the 4 category tabs and 5-column ScrollView item grid in Bag.unity
+    /// Manages the 4 category tabs, 5-column ScrollView item grid, and item detail popup in Bag.unity
     /// using placeholder data (Phase 2). Real HeroData/Inventory binding happens in Phase 3.
-    /// Grid cells are display-only in B14 (item detail popup is B15).
+    /// Popup Equip/Unequip and Upgrade buttons are display-only in B15 (equip/unequip logic is B16).
     /// </summary>
     public class BagGridController : MonoBehaviour
     {
         private const float CellSize = 176f;
         private const float CellSpacing = 18f;
         private const int Columns = 5;
+        private const float EquippedBodyOffsetY = -30f;
 
         private static readonly Color32 ActiveTabTextColor = new Color32(0xDE, 0xBA, 0x6A, 255);
         private static readonly Color32 InactiveTabTextColor = new Color32(0xB8, 0xAF, 0x9E, 255);
@@ -54,6 +57,12 @@ namespace RPGWaifuPluzze.Unity
         private static readonly Color32 EquippedGoldColor = new Color32(0xE8, 0xBF, 0x5A, 255);
         private static readonly Color32 EquippedBorderColor = new Color32(0x3A, 0x26, 0x0A, 255);
         private static readonly Color32 QtyBgColor = new Color32(0x0E, 0x0D, 0x12, 232);
+
+        private static readonly Color32 GradeCommonColor = new Color32(148, 156, 168, 255);
+        private static readonly Color32 GradeUncommonColor = new Color32(52, 198, 88, 255);
+        private static readonly Color32 GradeRareColor = new Color32(56, 138, 245, 255);
+        private static readonly Color32 GradeEpicColor = new Color32(176, 78, 242, 255);
+        private static readonly Color32 GradeLegendaryColor = new Color32(245, 166, 35, 255);
 
         [Header("Tabs (Order: All, Equipment, Consumable, Material)")]
         [SerializeField] private Button[] tabButtons = new Button[4];
@@ -75,11 +84,32 @@ namespace RPGWaifuPluzze.Unity
         [SerializeField] private Sprite rarityLegendarySprite;
         [SerializeField] private TMP_FontAsset crimsonFont;
 
+        [Header("Item Detail Popup (B15)")]
+        [SerializeField] private GameObject popupRoot;
+        [SerializeField] private Button popupDimButton;
+        [SerializeField] private Button popupCloseButton;
+        [SerializeField] private TextMeshProUGUI popupTitleText;
+        [SerializeField] private TextMeshProUGUI popupGradeText;
+        [SerializeField] private TextMeshProUGUI popupEquippedStatusText;
+        [SerializeField] private RectTransform popupBodyGroup;
+        [SerializeField] private Image popupBigIconImage;
+        [SerializeField] private Image popupBigRarityFrameImage;
+        [SerializeField] private GameObject popupBadgeEObject;
+        [SerializeField] private Image popupBadgeEBackground;
+        [SerializeField] private GameObject popupBadgeCountObject;
+        [SerializeField] private Image popupBadgeCountBackground;
+        [SerializeField] private TextMeshProUGUI popupBadgeCountText;
+        [SerializeField] private TextMeshProUGUI popupStatLineText;
+        [SerializeField] private TextMeshProUGUI popupSubLineText;
+        [SerializeField] private TextMeshProUGUI popupDescriptionText;
+        [SerializeField] private TextMeshProUGUI popupLeftButtonLabel;
+
         [Header("Placeholder Items (26 items, Phase 2 demo data)")]
         [SerializeField] private List<BagItemPlaceholderData> items = new List<BagItemPlaceholderData>();
 
         private BagItemCategory _currentCategory = BagItemCategory.All;
         private int _currentVisibleCount;
+        private BagItemPlaceholderData _selectedItem;
 
         private Texture2D _circleTex;
         private Sprite _circleSprite;
@@ -89,46 +119,100 @@ namespace RPGWaifuPluzze.Unity
         public BagItemCategory CurrentCategory => _currentCategory;
         public int CurrentVisibleCount => _currentVisibleCount;
         public IReadOnlyList<BagItemPlaceholderData> Items => items;
+        public bool IsPopupOpen => popupRoot != null && popupRoot.activeSelf;
+        public BagItemPlaceholderData SelectedItem => _selectedItem;
 
         public static List<BagItemPlaceholderData> CreateDefaultPlaceholderItems()
         {
             return new List<BagItemPlaceholderData>
             {
                 // 1-12: Weapons (Trang bị) — Note: Thái Dương Thần Kiếm has +9, NO E badge (Luật cứng 6)
-                MakeItem("Thái Dương Thần Kiếm", "thai_duong_than_kiem.png", BagItemRarity.Legendary, BagItemCategory.Equipment, false, 9, 0),
-                MakeItem("Thánh Kiếm", "thanh_kiem.png", BagItemRarity.Rare, BagItemCategory.Equipment, false, 6, 0),
-                MakeItem("Ma Kiếm Hồng Ngọc", "ma_kiem_hong_ngoc.png", BagItemRarity.Rare, BagItemCategory.Equipment, false, 0, 0),
-                MakeItem("Quyền Trượng Băng Giá", "quyen_truong_bang_gia.png", BagItemRarity.Epic, BagItemCategory.Equipment, false, 0, 0),
-                MakeItem("Bảo Kiếm Băng Pha Lê", "bao_kiem_bang_pha_le.png", BagItemRarity.Epic, BagItemCategory.Equipment, false, 0, 0),
-                MakeItem("Dao Găm Ma Thuật", "dao_gam_ma_thuat.png", BagItemRarity.Legendary, BagItemCategory.Equipment, false, 0, 0),
-                MakeItem("Ma Kiếm Nguyệt Bạc", "ma_kiem_nguyet_bac.png", BagItemRarity.Legendary, BagItemCategory.Equipment, false, 0, 0),
-                MakeItem("Thương Ba Kích Bóng Đêm", "thuong_ba_kich_bong_dem.png", BagItemRarity.Rare, BagItemCategory.Equipment, false, 0, 0),
-                MakeItem("Song Đao Nguyệt Ánh", "cap_song_dao_nguyet_anh.png", BagItemRarity.Rare, BagItemCategory.Equipment, false, 0, 0),
-                MakeItem("Quạt Xếp Ma Thuật", "quat_xep_ma_thuat.png", BagItemRarity.Uncommon, BagItemCategory.Equipment, false, 0, 0),
-                MakeItem("Thần Kiếm Lông Vũ", "than_kiem_long_vu.png", BagItemRarity.Uncommon, BagItemCategory.Equipment, false, 0, 0),
-                MakeItem("Cự Kiếm Thiết Giáp", "cu_kiem_thiet_giap.png", BagItemRarity.Epic, BagItemCategory.Equipment, false, 0, 0),
+                MakeItem("Thái Dương Thần Kiếm", "thai_duong_than_kiem.png", BagItemRarity.Legendary, BagItemCategory.Equipment, false, 9, 0,
+                    "ATK +60%",
+                    "Thần kiếm rèn từ tinh hoa mặt trời.\nLưỡi kiếm luôn rực sáng, thiêu đốt kẻ địch\nbằng ánh sáng chói lòa."),
+                MakeItem("Thánh Kiếm", "thanh_kiem.png", BagItemRarity.Rare, BagItemCategory.Equipment, false, 6, 0,
+                    "ATK +10% • HP +30%",
+                    "Thanh bảo kiếm mang theo thánh quang cổ xưa.\nGia tăng sức tấn công và bảo hộ sinh lực\ncho người cầm kiếm."),
+                MakeItem("Ma Kiếm Hồng Ngọc", "ma_kiem_hong_ngoc.png", BagItemRarity.Rare, BagItemCategory.Equipment, false, 0, 0,
+                    "ATK +10%",
+                    "Thân kiếm khảm hồng ngọc rực cháy.\nMỗi nhát chém đều bùng lên luồng hỏa khí\nsắc bén khó lường."),
+                MakeItem("Quyền Trượng Băng Giá", "quyen_truong_bang_gia.png", BagItemRarity.Epic, BagItemCategory.Equipment, false, 0, 0,
+                    "ATK +30% • HP +10%",
+                    "Pháp trượng kết tinh từ băng tuyết ngàn năm.\nĐóng băng khí thế kẻ thù và gia cố nguyên lực\ncho chủ nhân."),
+                MakeItem("Bảo Kiếm Băng Pha Lê", "bao_kiem_bang_pha_le.png", BagItemRarity.Epic, BagItemCategory.Equipment, false, 0, 0,
+                    "ATK +10%",
+                    "Lưỡi kiếm trong suốt như pha lê băng giá.\nKhi vung lên sẽ để lại vệt hàn quang lạnh buốt\nxuyên thấu giáp trụ."),
+                MakeItem("Dao Găm Ma Thuật", "dao_gam_ma_thuat.png", BagItemRarity.Legendary, BagItemCategory.Equipment, false, 0, 0,
+                    "ATK +10%",
+                    "Đoản đao khắc phù văn ẩn giấu ma lực.\nNhẹ nhàng, chuẩn xác và đặc biệt nguy hiểm\ntrong những đòn tập kích."),
+                MakeItem("Ma Kiếm Nguyệt Bạc", "ma_kiem_nguyet_bac.png", BagItemRarity.Legendary, BagItemCategory.Equipment, false, 0, 0,
+                    "ATK +10%",
+                    "Kiếm báu rèn dưới ánh trăng bạc huyền bí.\nHấp thu tinh hoa đêm tối để tung ra những\nđường kiếm lạnh lẽo."),
+                MakeItem("Thương Ba Kích Bóng Đêm", "thuong_ba_kich_bong_dem.png", BagItemRarity.Rare, BagItemCategory.Equipment, false, 0, 0,
+                    "ATK +10%",
+                    "Trường thương phủ màn sương u tối.\nĐầu thương sắc nhọn có thể phá vỡ hàng phòng\nthủ dày đặc của đối phương."),
+                MakeItem("Song Đao Nguyệt Ánh", "cap_song_dao_nguyet_anh.png", BagItemRarity.Rare, BagItemCategory.Equipment, false, 0, 0,
+                    "ATK +10%",
+                    "Cặp song đao đồng bộ nhẹ như cánh én.\nCho phép người sử dụng liên hoàn công kích\nvới tốc độ chớp nhoáng."),
+                MakeItem("Quạt Xếp Ma Thuật", "quat_xep_ma_thuat.png", BagItemRarity.Uncommon, BagItemCategory.Equipment, false, 0, 0,
+                    "ATK +10%",
+                    "Chiếc quạt xếp ẩn chứa linh trận gió lốc.\nMỗi cái phẩy tay đều cuốn theo luồng linh khí\nđẩy lùi kẻ địch."),
+                MakeItem("Thần Kiếm Lông Vũ", "than_kiem_long_vu.png", BagItemRarity.Uncommon, BagItemCategory.Equipment, false, 0, 0,
+                    "ATK +10%",
+                    "Thanh kiếm nhẹ tựa lông hồng nhưng sắc bén.\nThích hợp cho những chiêu thức linh hoạt\nvà biến hóa khôn lường."),
+                MakeItem("Cự Kiếm Thiết Giáp", "cu_kiem_thiet_giap.png", BagItemRarity.Epic, BagItemCategory.Equipment, false, 0, 0,
+                    "ATK +10%",
+                    "Đại kiếm rèn từ huyền thiết nặng trịch.\nMỗi cú bổ xuống mang theo uy lực nghiền nát\nmọi chướng ngại."),
 
                 // 13-16: Spirit Stones (Nguyên liệu)
-                MakeItem("Linh Thạch Hạ Phẩm", "linh_thach_ha_pham_256.png", BagItemRarity.Common, BagItemCategory.Material, false, 0, 200),
-                MakeItem("Linh Thạch Trung Phẩm", "linh_thach_trung_pham_256.png", BagItemRarity.Uncommon, BagItemCategory.Material, false, 0, 86),
-                MakeItem("Linh Thạch Thượng Phẩm", "linh_thach_thuong_pham_256.png", BagItemRarity.Rare, BagItemCategory.Material, false, 0, 12),
-                MakeItem("Linh Thạch Cực Phẩm", "linh_thach_cuc_pham_256.png", BagItemRarity.Epic, BagItemCategory.Material, false, 0, 3),
+                MakeItem("Linh Thạch Hạ Phẩm", "linh_thach_ha_pham_256.png", BagItemRarity.Common, BagItemCategory.Material, false, 0, 200,
+                    "Nguyên liệu đột phá",
+                    "Viên linh thạch chứa linh khí thuần khiết cơ bản.\nThường dùng để rèn luyện và đột phá\ncảnh giới sơ kỳ."),
+                MakeItem("Linh Thạch Trung Phẩm", "linh_thach_trung_pham_256.png", BagItemRarity.Uncommon, BagItemCategory.Material, false, 0, 86,
+                    "Nguyên liệu đột phá",
+                    "Linh thạch ngưng tụ linh khí dày đặc hơn.\nNguyên liệu quan trọng cho quá trình cường hóa\nvà đột phá trung cấp."),
+                MakeItem("Linh Thạch Thượng Phẩm", "linh_thach_thuong_pham_256.png", BagItemRarity.Rare, BagItemCategory.Material, false, 0, 12,
+                    "Nguyên liệu đột phá",
+                    "Bảo thạch tỏa ánh sáng xanh biếc hiếm gặp.\nCung cấp nguồn linh lực dồi dào cho các bước\nđột phá cao cấp."),
+                MakeItem("Linh Thạch Cực Phẩm", "linh_thach_cuc_pham_256.png", BagItemRarity.Epic, BagItemCategory.Material, false, 0, 3,
+                    "Nguyên liệu đột phá",
+                    "Tinh hoa linh mạch kết tụ qua hàng nghìn năm.\nVật phẩm quý hiếm giúp khai mở sức mạnh\nđỉnh cao của trang bị."),
 
                 // 17-22: 6 Black Dragon Equipped Items (Trang bị, equipped = true -> E badge)
-                MakeItem("Kiếm Hắc Long", "sword_256.png", BagItemRarity.Epic, BagItemCategory.Equipment, true, 0, 0),
-                MakeItem("Mũ Hắc Long", "helmet_256.png", BagItemRarity.Epic, BagItemCategory.Equipment, true, 0, 0),
-                MakeItem("Áo Hắc Long", "armor_256.png", BagItemRarity.Epic, BagItemCategory.Equipment, true, 0, 0),
-                MakeItem("Nhẫn Hắc Long", "ring_256.png", BagItemRarity.Epic, BagItemCategory.Equipment, true, 0, 0),
-                MakeItem("Găng Hắc Long", "gauntlet_256.png", BagItemRarity.Rare, BagItemCategory.Equipment, true, 0, 0),
-                MakeItem("Giày Hắc Long", "boots_256.png", BagItemRarity.Rare, BagItemCategory.Equipment, true, 0, 0),
+                MakeItem("Kiếm Hắc Long", "sword_256.png", BagItemRarity.Epic, BagItemCategory.Equipment, true, 0, 0,
+                    "ATK +10%",
+                    "Chiến kiếm mang khí tức Hắc Long cổ đại.\nTỏa ra uy áp trầm nặng, nâng cao sức chiến đấu\ncho người sở hữu."),
+                MakeItem("Mũ Hắc Long", "helmet_256.png", BagItemRarity.Epic, BagItemCategory.Equipment, true, 0, 0,
+                    "Thủ +10",
+                    "Chiến khôi rèn từ vảy Hắc Long cứng cáp.\nBảo vệ vững chắc trước những đòn công kích\nchí mạng."),
+                MakeItem("Áo Hắc Long", "armor_256.png", BagItemRarity.Epic, BagItemCategory.Equipment, true, 0, 0,
+                    "Thủ +10",
+                    "Bộ giáp trụ đen tuyền phủ ánh kim huyền bí.\nGiảm đáng kể sát thương và tăng độ bền bỉ\ntrong giao chiến."),
+                MakeItem("Nhẫn Hắc Long", "ring_256.png", BagItemRarity.Epic, BagItemCategory.Equipment, true, 0, 0,
+                    "Thủ +10",
+                    "Chiếc nhẫn chạm khắc long văn tinh xảo.\nKhơi dậy nguồn hộ thể linh lực tiềm ẩn\nbên trong chủ nhân."),
+                MakeItem("Găng Hắc Long", "gauntlet_256.png", BagItemRarity.Rare, BagItemCategory.Equipment, true, 0, 0,
+                    "Thủ +10",
+                    "Đôi hộ thủ bọc thép nhẹ mà kiên cố.\nGiúp đôi tay vững vàng khi đỡ đòn và tung\nnhững đòn đánh mạnh."),
+                MakeItem("Giày Hắc Long", "boots_256.png", BagItemRarity.Rare, BagItemCategory.Equipment, true, 0, 0,
+                    "Thủ +10",
+                    "Đôi chiến hài rèn theo bộ giáp Hắc Long.\nTăng độ ổn định thân pháp và che chắn tốt\ntrên chiến trường."),
 
                 // 23-24: Extra Weapons (Trang bị)
-                MakeItem("Dao Bản Rồng Uốn Cong", "dao_ban_rong_uon_cong.png", BagItemRarity.Epic, BagItemCategory.Equipment, false, 0, 0),
-                MakeItem("Quyền Trượng Hắc Ám", "quyen_truong_hac_am.png", BagItemRarity.Epic, BagItemCategory.Equipment, false, 0, 0),
+                MakeItem("Dao Bản Rồng Uốn Cong", "dao_ban_rong_uon_cong.png", BagItemRarity.Epic, BagItemCategory.Equipment, false, 0, 0,
+                    "ATK +10%",
+                    "Loan đao uốn lượn như thân rồng đang bay.\nĐường đao hiểm hóc, dễ dàng xoay chuyển\ntrong cận chiến."),
+                MakeItem("Quyền Trượng Hắc Ám", "quyen_truong_hac_am.png", BagItemRarity.Epic, BagItemCategory.Equipment, false, 0, 0,
+                    "ATK +10%",
+                    "Pháp trượng hấp thu hắc khí từ vực sâu.\nKhuếch đại ma pháp bóng tối với sức công phá\nđáng gờm."),
 
                 // 25-26: Consumables (Tiêu hao)
-                MakeItem("Bình Mana", "potion_mana.png", BagItemRarity.Common, BagItemCategory.Consumable, false, 0, 5),
-                MakeItem("Đào Tiên", "peach_hp.png", BagItemRarity.Common, BagItemCategory.Consumable, false, 0, 3),
+                MakeItem("Bình Mana", "potion_mana.png", BagItemRarity.Common, BagItemCategory.Consumable, false, 0, 5,
+                    "Hồi phục",
+                    "Bình dược thủy xanh biếc chứa linh dịch.\nDùng trong chiến đấu để nhanh chóng khôi phục\nnăng lượng đã tiêu hao."),
+                MakeItem("Đào Tiên", "peach_hp.png", BagItemRarity.Common, BagItemCategory.Consumable, false, 0, 3,
+                    "Hồi phục",
+                    "Trái đào thơm ngát kết tinh từ tiên khí.\nGiúp hồi phục sinh lực và xua tan mệt mỏi\nngay lập tức."),
             };
         }
 
@@ -139,7 +223,9 @@ namespace RPGWaifuPluzze.Unity
             BagItemCategory category,
             bool equipped,
             int plusLevel,
-            int quantity)
+            int quantity,
+            string statSummary,
+            string description)
         {
             return new BagItemPlaceholderData
             {
@@ -149,13 +235,17 @@ namespace RPGWaifuPluzze.Unity
                 category = category,
                 equipped = equipped,
                 plusLevel = plusLevel,
-                quantity = quantity
+                quantity = quantity,
+                statSummary = statSummary,
+                description = description
             };
         }
 
         private void Awake()
         {
             WireTabButtons();
+            WirePopupButtons();
+            CloseItemDetail();
         }
 
         private void Start()
@@ -179,6 +269,223 @@ namespace RPGWaifuPluzze.Unity
                 btn.onClick.RemoveAllListeners();
                 btn.onClick.AddListener(() => SelectCategory(cat));
             }
+        }
+
+        private void WirePopupButtons()
+        {
+            if (popupDimButton != null)
+            {
+                popupDimButton.onClick.RemoveAllListeners();
+                popupDimButton.onClick.AddListener(CloseItemDetail);
+            }
+
+            if (popupCloseButton != null)
+            {
+                popupCloseButton.onClick.RemoveAllListeners();
+                popupCloseButton.onClick.AddListener(CloseItemDetail);
+            }
+        }
+
+        public void OpenItemDetail(BagItemPlaceholderData item)
+        {
+            if (item == null || popupRoot == null) return;
+
+            EnsureBadgeSprites();
+            _selectedItem = item;
+
+            if (popupTitleText != null)
+            {
+                popupTitleText.text = item.displayName;
+            }
+
+            if (popupGradeText != null)
+            {
+                GetGradeLabelAndColor(item.rarity, out string gradeLabel, out Color32 gradeColor);
+                popupGradeText.text = gradeLabel;
+                popupGradeText.color = gradeColor;
+            }
+
+            if (popupEquippedStatusText != null)
+            {
+                popupEquippedStatusText.gameObject.SetActive(item.equipped);
+            }
+
+            if (popupBodyGroup != null)
+            {
+                popupBodyGroup.anchoredPosition = new Vector2(0f, item.equipped ? EquippedBodyOffsetY : 0f);
+            }
+
+            if (popupBigIconImage != null)
+            {
+                popupBigIconImage.sprite = item.iconSprite;
+                popupBigIconImage.enabled = item.iconSprite != null;
+            }
+
+            if (popupBigRarityFrameImage != null)
+            {
+                popupBigRarityFrameImage.sprite = GetRaritySprite(item.rarity);
+                popupBigRarityFrameImage.type = Image.Type.Sliced;
+            }
+
+            if (popupBadgeEObject != null)
+            {
+                popupBadgeEObject.SetActive(item.equipped);
+                if (item.equipped && popupBadgeEBackground != null)
+                {
+                    popupBadgeEBackground.sprite = _circleSprite;
+                }
+            }
+
+            string numText = GetNumericBadgeText(item);
+            bool hasCount = !string.IsNullOrEmpty(numText);
+            if (popupBadgeCountObject != null)
+            {
+                popupBadgeCountObject.SetActive(hasCount);
+                if (hasCount)
+                {
+                    if (popupBadgeCountBackground != null)
+                    {
+                        popupBadgeCountBackground.sprite = _pillSprite;
+                        popupBadgeCountBackground.type = Image.Type.Sliced;
+                    }
+
+                    if (popupBadgeCountText != null)
+                    {
+                        popupBadgeCountText.text = numText;
+                    }
+
+                    var badgeRt = popupBadgeCountObject.transform as RectTransform;
+                    if (badgeRt != null)
+                    {
+                        float badgeW = numText.Length >= 4 ? 88f : (numText.Length == 3 ? 72f : 56f);
+                        badgeRt.sizeDelta = new Vector2(badgeW, 40f);
+                    }
+                }
+            }
+
+            if (popupStatLineText != null)
+            {
+                popupStatLineText.text = GetStatSummary(item);
+            }
+
+            if (popupSubLineText != null)
+            {
+                if (item.plusLevel > 0)
+                {
+                    popupSubLineText.text = $"Cường hóa +{item.plusLevel}";
+                    popupSubLineText.gameObject.SetActive(true);
+                }
+                else if (item.quantity > 0)
+                {
+                    popupSubLineText.text = $"Số lượng ×{item.quantity}";
+                    popupSubLineText.gameObject.SetActive(true);
+                }
+                else
+                {
+                    popupSubLineText.text = string.Empty;
+                    popupSubLineText.gameObject.SetActive(false);
+                }
+            }
+
+            if (popupDescriptionText != null)
+            {
+                popupDescriptionText.text = GetDescription(item);
+            }
+
+            if (popupLeftButtonLabel != null)
+            {
+                popupLeftButtonLabel.text = item.equipped ? "Tháo" : "Trang bị";
+            }
+
+            AlignPopupInFrontOfHero();
+            popupRoot.SetActive(true);
+        }
+
+        private void AlignPopupInFrontOfHero()
+        {
+            if (popupRoot == null) return;
+            var rt = popupRoot.transform as RectTransform;
+            if (rt == null) return;
+
+            Canvas parentCanvas = popupRoot.GetComponentInParent<Canvas>();
+            Canvas rootCanvas = parentCanvas != null ? parentCanvas.rootCanvas : null;
+            if (rootCanvas == null || rootCanvas.renderMode != RenderMode.ScreenSpaceCamera || rootCanvas.worldCamera == null)
+            {
+                return;
+            }
+
+            Camera cam = rootCanvas.worldCamera;
+            float planeDist = rootCanvas.planeDistance;
+            float targetDist = Mathf.Max(cam.nearClipPlane + 0.5f, 1.5f);
+            if (targetDist >= planeDist) return;
+
+            float ratio = targetDist / planeDist;
+            float canvasScaleZ = Mathf.Max(rootCanvas.transform.lossyScale.z, 1e-5f);
+            float localZ = -(planeDist - targetDist) / canvasScaleZ;
+
+            rt.localPosition = new Vector3(0f, 0f, localZ);
+            rt.localScale = new Vector3(ratio, ratio, ratio);
+        }
+
+        public void CloseItemDetail()
+        {
+            _selectedItem = null;
+            if (popupRoot != null)
+            {
+                popupRoot.SetActive(false);
+            }
+        }
+
+        public static void GetGradeLabelAndColor(BagItemRarity rarity, out string label, out Color32 color)
+        {
+            switch (rarity)
+            {
+                case BagItemRarity.Common:
+                    label = "Hạ - Pháp khí";
+                    color = GradeCommonColor;
+                    break;
+                case BagItemRarity.Uncommon:
+                    label = "Trung - Pháp khí";
+                    color = GradeUncommonColor;
+                    break;
+                case BagItemRarity.Rare:
+                    label = "Thượng - Bảo khí";
+                    color = GradeRareColor;
+                    break;
+                case BagItemRarity.Epic:
+                    label = "Cực - Linh khí";
+                    color = GradeEpicColor;
+                    break;
+                case BagItemRarity.Legendary:
+                    label = "Cực - Đạo khí";
+                    color = GradeLegendaryColor;
+                    break;
+                default:
+                    label = "Hạ - Pháp khí";
+                    color = GradeCommonColor;
+                    break;
+            }
+        }
+
+        private static string GetNumericBadgeText(BagItemPlaceholderData item)
+        {
+            if (item.plusLevel > 0) return $"+{item.plusLevel}";
+            if (item.quantity > 0) return $"×{item.quantity}";
+            return null;
+        }
+
+        private static string GetStatSummary(BagItemPlaceholderData item)
+        {
+            if (!string.IsNullOrEmpty(item.statSummary)) return item.statSummary;
+            if (item.category == BagItemCategory.Material) return "Nguyên liệu đột phá";
+            if (item.category == BagItemCategory.Consumable) return "Hồi phục";
+            return item.equipped ? "Thủ +10" : "ATK +10%";
+        }
+
+        private static string GetDescription(BagItemPlaceholderData item)
+        {
+            if (!string.IsNullOrEmpty(item.description)) return item.description;
+            return "Vật phẩm trưng bày giai đoạn thử nghiệm.\nChi tiết chỉ số thật sẽ được cập nhật\ntrong giai đoạn tiếp theo.";
         }
 
         public void SelectCategory(BagItemCategory category)
@@ -257,11 +564,24 @@ namespace RPGWaifuPluzze.Unity
             var cellRt = cellGo.GetComponent<RectTransform>();
             cellRt.sizeDelta = new Vector2(CellSize, CellSize);
 
-            // 1. Slot background (slot_normal)
+            // 1. Slot background (slot_normal) + click Button (B15)
             var bgImg = cellGo.AddComponent<Image>();
             bgImg.sprite = slotNormalSprite;
             bgImg.type = Image.Type.Sliced;
-            bgImg.raycastTarget = false;
+            bgImg.raycastTarget = true;
+
+            var cellBtn = cellGo.AddComponent<Button>();
+            cellBtn.targetGraphic = bgImg;
+            cellBtn.transition = Selectable.Transition.ColorTint;
+            var colors = cellBtn.colors;
+            colors.normalColor = Color.white;
+            colors.highlightedColor = Color.white;
+            colors.pressedColor = new Color(0.84f, 0.84f, 0.84f, 1f);
+            colors.selectedColor = Color.white;
+            colors.fadeDuration = 0.05f;
+            cellBtn.colors = colors;
+            BagItemPlaceholderData capturedItem = item;
+            cellBtn.onClick.AddListener(() => OpenItemDetail(capturedItem));
 
             // 2. Item icon (14% padding each side)
             var iconGo = new GameObject("Icon", typeof(RectTransform));
