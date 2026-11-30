@@ -129,12 +129,28 @@ namespace RPGWaifuPluzze.Unity
         [Header("Equipment Slots (B16 — 6 active slots; Belt & Amulet untouched)")]
         [SerializeField] private EquipSlotBinding[] equipSlotBindings = Array.Empty<EquipSlotBinding>();
 
+        [Header("Stats Panel (B17)")]
+        [SerializeField] private Button expandStatsButton;
+        [SerializeField] private RectTransform expandStatsChevron;
+        [SerializeField] private GameObject statsPanelRoot;
+        [SerializeField] private GameObject[] hideWhenStatsExpanded = Array.Empty<GameObject>();
+
+        [Header("Notice Popup (B17)")]
+        [SerializeField] private Button infoButton;
+        [SerializeField] private GameObject noticePopupRoot;
+        [SerializeField] private Button noticeDimButton;
+        [SerializeField] private Button noticeCloseButton;
+        [SerializeField] private Button noticeUnderstandButton;
+
         [Header("Placeholder Items (26 items, Phase 2 demo data)")]
         [SerializeField] private List<BagItemPlaceholderData> items = new List<BagItemPlaceholderData>();
 
         private BagItemCategory _currentCategory = BagItemCategory.All;
         private int _currentVisibleCount;
         private BagItemPlaceholderData _selectedItem;
+        private bool _isStatsExpanded;
+        private float _savedScrollPosition = 1f;
+        private Vector2 _savedContentPosition;
 
         private Texture2D _circleTex;
         private Sprite _circleSprite;
@@ -145,6 +161,8 @@ namespace RPGWaifuPluzze.Unity
         public int CurrentVisibleCount => _currentVisibleCount;
         public IReadOnlyList<BagItemPlaceholderData> Items => items;
         public bool IsPopupOpen => popupRoot != null && popupRoot.activeSelf;
+        public bool IsStatsExpanded => _isStatsExpanded;
+        public bool IsNoticePopupOpen => noticePopupRoot != null && noticePopupRoot.activeSelf;
         public BagItemPlaceholderData SelectedItem => _selectedItem;
 
         public static List<BagItemPlaceholderData> CreateDefaultPlaceholderItems()
@@ -295,7 +313,10 @@ namespace RPGWaifuPluzze.Unity
             EnsureEquipSlotsAssigned();
             WireTabButtons();
             WirePopupButtons();
+            WireStatsAndNoticeButtons();
             CloseItemDetail();
+            CloseNoticePopup();
+            SetStatsExpanded(false);
         }
 
         private void Start()
@@ -308,7 +329,12 @@ namespace RPGWaifuPluzze.Unity
         {
             if (IsPopupOpen)
             {
-                AlignPopupInFrontOfHero();
+                AlignOverlayInFrontOfHero(popupRoot);
+            }
+
+            if (IsNoticePopupOpen)
+            {
+                AlignOverlayInFrontOfHero(noticePopupRoot);
             }
         }
 
@@ -370,6 +396,108 @@ namespace RPGWaifuPluzze.Unity
             }
         }
 
+        private void WireStatsAndNoticeButtons()
+        {
+            if (expandStatsButton != null)
+            {
+                expandStatsButton.onClick.RemoveAllListeners();
+                expandStatsButton.onClick.AddListener(ToggleStatsPanel);
+            }
+
+            if (infoButton != null)
+            {
+                infoButton.onClick.RemoveAllListeners();
+                infoButton.onClick.AddListener(OpenNoticePopup);
+            }
+
+            if (noticeDimButton != null)
+            {
+                noticeDimButton.onClick.RemoveAllListeners();
+                noticeDimButton.onClick.AddListener(CloseNoticePopup);
+            }
+
+            if (noticeCloseButton != null)
+            {
+                noticeCloseButton.onClick.RemoveAllListeners();
+                noticeCloseButton.onClick.AddListener(CloseNoticePopup);
+            }
+
+            if (noticeUnderstandButton != null)
+            {
+                noticeUnderstandButton.onClick.RemoveAllListeners();
+                noticeUnderstandButton.onClick.AddListener(CloseNoticePopup);
+            }
+        }
+
+        public void ToggleStatsPanel()
+        {
+            SetStatsExpanded(!_isStatsExpanded);
+        }
+
+        public void SetStatsExpanded(bool expanded)
+        {
+            if (expanded && !_isStatsExpanded)
+            {
+                if (scrollRect != null)
+                {
+                    _savedScrollPosition = scrollRect.verticalNormalizedPosition;
+                }
+                if (gridContent != null)
+                {
+                    _savedContentPosition = gridContent.anchoredPosition;
+                }
+            }
+
+            _isStatsExpanded = expanded;
+
+            if (statsPanelRoot != null)
+            {
+                statsPanelRoot.SetActive(expanded);
+            }
+
+            if (hideWhenStatsExpanded != null)
+            {
+                for (int i = 0; i < hideWhenStatsExpanded.Length; i++)
+                {
+                    if (hideWhenStatsExpanded[i] != null)
+                    {
+                        hideWhenStatsExpanded[i].SetActive(!expanded);
+                    }
+                }
+            }
+
+            if (expandStatsChevron != null)
+            {
+                expandStatsChevron.localEulerAngles = new Vector3(0f, 0f, expanded ? 180f : 0f);
+            }
+
+            if (!expanded && scrollRect != null)
+            {
+                Canvas.ForceUpdateCanvases();
+                if (gridContent != null)
+                {
+                    gridContent.anchoredPosition = _savedContentPosition;
+                }
+                scrollRect.verticalNormalizedPosition = _savedScrollPosition;
+            }
+        }
+
+        public void OpenNoticePopup()
+        {
+            if (noticePopupRoot == null) return;
+            noticePopupRoot.SetActive(true);
+            Canvas.ForceUpdateCanvases();
+            AlignOverlayInFrontOfHero(noticePopupRoot);
+        }
+
+        public void CloseNoticePopup()
+        {
+            if (noticePopupRoot != null)
+            {
+                noticePopupRoot.SetActive(false);
+            }
+        }
+
         public void OpenItemDetail(BagItemPlaceholderData item)
         {
             if (item == null || popupRoot == null) return;
@@ -377,8 +505,9 @@ namespace RPGWaifuPluzze.Unity
             EnsureBadgeSprites();
             _selectedItem = item;
             RefreshPopupContent(item);
-            AlignPopupInFrontOfHero();
             popupRoot.SetActive(true);
+            Canvas.ForceUpdateCanvases();
+            AlignOverlayInFrontOfHero(popupRoot);
         }
 
         private void RefreshPopupContent(BagItemPlaceholderData item)
@@ -638,13 +767,13 @@ namespace RPGWaifuPluzze.Unity
             }
         }
 
-        private void AlignPopupInFrontOfHero()
+        private void AlignOverlayInFrontOfHero(GameObject overlayRoot)
         {
-            if (popupRoot == null) return;
-            var rt = popupRoot.transform as RectTransform;
+            if (overlayRoot == null) return;
+            var rt = overlayRoot.transform as RectTransform;
             if (rt == null) return;
 
-            Canvas parentCanvas = popupRoot.GetComponentInParent<Canvas>();
+            Canvas parentCanvas = overlayRoot.GetComponentInParent<Canvas>();
             Canvas rootCanvas = parentCanvas != null ? parentCanvas.rootCanvas : null;
             if (rootCanvas == null || rootCanvas.renderMode != RenderMode.ScreenSpaceCamera || rootCanvas.worldCamera == null)
             {

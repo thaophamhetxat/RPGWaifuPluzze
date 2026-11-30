@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using UnityEngine.UI;
 
 namespace RPGWaifuPluzze.Unity
@@ -21,7 +21,13 @@ namespace RPGWaifuPluzze.Unity
             StatHeart = 4,
             StatDrop = 5,
             StatSword = 6,
-            StatShield = 7
+            StatShield = 7,
+            StatLightning = 8,
+            StatCritRate = 9,
+            StatCritDmg = 10,
+            StatDodge = 11,
+            StatAccuracy = 12,
+            NoticeBag = 13
         }
 
         [SerializeField] private GraphicKind kind = GraphicKind.RoundedPanel;
@@ -134,6 +140,24 @@ namespace RPGWaifuPluzze.Unity
                     break;
                 case GraphicKind.StatShield:
                     BuildStatShield(image);
+                    break;
+                case GraphicKind.StatLightning:
+                    BuildStatLightning(image);
+                    break;
+                case GraphicKind.StatCritRate:
+                    BuildStatCritRate(image);
+                    break;
+                case GraphicKind.StatCritDmg:
+                    BuildStatCritDmg(image);
+                    break;
+                case GraphicKind.StatDodge:
+                    BuildStatDodge(image);
+                    break;
+                case GraphicKind.StatAccuracy:
+                    BuildStatAccuracy(image);
+                    break;
+                case GraphicKind.NoticeBag:
+                    BuildNoticeBag(image);
                     break;
             }
         }
@@ -458,6 +482,231 @@ namespace RPGWaifuPluzze.Unity
                     {
                         bool isBorder = dist > -6.0f;
                         Color col = isBorder ? primaryColor : secondaryColor;
+                        col.a = alpha;
+                        pixels[y * size + x] = col;
+                    }
+                }
+            }
+
+            ApplyTexture(image, size, size, pixels, Vector4.zero, Image.Type.Simple);
+        }
+
+        private void BuildStatLightning(Image image)
+        {
+            const int size = 96;
+            var pixels = new Color32[size * size];
+
+            Vector2 topTip = new Vector2(56f, 86f);
+            Vector2 midLeft = new Vector2(28f, 44f);
+            Vector2 midInnerR = new Vector2(50f, 44f);
+            Vector2 midInnerL = new Vector2(45f, 52f);
+            Vector2 midRight = new Vector2(68f, 52f);
+            Vector2 botTip = new Vector2(40f, 10f);
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    Vector2 p = new Vector2(x + 0.5f, y + 0.5f);
+                    float d1 = TriangleSdf(p, topTip, midLeft, midInnerR);
+                    float d2 = TriangleSdf(p, midInnerL, midRight, botTip);
+                    float d = Mathf.Min(d1, d2);
+                    float alpha = Mathf.Clamp01(0.8f - d);
+                    if (alpha > 0.001f)
+                    {
+                        float shade = Mathf.Clamp01((y - 10f) / 76f);
+                        Color col = Color.Lerp(secondaryColor, primaryColor, shade);
+                        col.a = alpha;
+                        pixels[y * size + x] = col;
+                    }
+                }
+            }
+
+            ApplyTexture(image, size, size, pixels, Vector4.zero, Image.Type.Simple);
+        }
+
+        private void BuildStatCritRate(Image image)
+        {
+            const int size = 96;
+            var pixels = new Color32[size * size];
+            Vector2 center = new Vector2(48f, 48f);
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    Vector2 p = new Vector2(x + 0.5f, y + 0.5f);
+                    float r = Vector2.Distance(p, center);
+                    float dRing = Mathf.Abs(r - 24f) - 3.6f;
+                    float dDot = r - 6.0f;
+
+                    float dTop = SegmentSdf(p, new Vector2(48f, 66f), new Vector2(48f, 84f)) - 3.2f;
+                    float dBot = SegmentSdf(p, new Vector2(48f, 12f), new Vector2(48f, 30f)) - 3.2f;
+                    float dLeft = SegmentSdf(p, new Vector2(12f, 48f), new Vector2(30f, 48f)) - 3.2f;
+                    float dRight = SegmentSdf(p, new Vector2(66f, 48f), new Vector2(84f, 48f)) - 3.2f;
+
+                    float d = Mathf.Min(Mathf.Min(dRing, dDot), Mathf.Min(Mathf.Min(dTop, dBot), Mathf.Min(dLeft, dRight)));
+                    float alpha = Mathf.Clamp01(0.8f - d);
+                    if (alpha > 0.001f)
+                    {
+                        Color col = dDot < dRing ? secondaryColor : primaryColor;
+                        col.a = alpha;
+                        pixels[y * size + x] = col;
+                    }
+                }
+            }
+
+            ApplyTexture(image, size, size, pixels, Vector4.zero, Image.Type.Simple);
+        }
+
+        private void BuildStatCritDmg(Image image)
+        {
+            const int size = 96;
+            var pixels = new Color32[size * size];
+            Vector2 c = new Vector2(48f, 48f);
+            float outer = 38f;
+            float inner = 11.5f;
+
+            Vector2 top = c + new Vector2(0f, outer);
+            Vector2 bot = c + new Vector2(0f, -outer);
+            Vector2 left = c + new Vector2(-outer, 0f);
+            Vector2 right = c + new Vector2(outer, 0f);
+            Vector2 ne = c + new Vector2(inner, inner);
+            Vector2 nw = c + new Vector2(-inner, inner);
+            Vector2 se = c + new Vector2(inner, -inner);
+            Vector2 sw = c + new Vector2(-inner, -inner);
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    Vector2 p = new Vector2(x + 0.5f, y + 0.5f);
+                    float dV = Mathf.Min(TriangleSdf(p, top, nw, ne), TriangleSdf(p, bot, se, sw));
+                    float dH = Mathf.Min(TriangleSdf(p, right, ne, se), TriangleSdf(p, left, sw, nw));
+                    float dCenter = Mathf.Max(Mathf.Abs(p.x - c.x) - inner, Mathf.Abs(p.y - c.y) - inner);
+                    float d = Mathf.Min(Mathf.Min(dV, dH), dCenter);
+                    float alpha = Mathf.Clamp01(0.8f - d);
+                    if (alpha > 0.001f)
+                    {
+                        float distNorm = Mathf.Clamp01(Vector2.Distance(p, c) / outer);
+                        Color col = Color.Lerp(primaryColor, secondaryColor, distNorm);
+                        col.a = alpha;
+                        pixels[y * size + x] = col;
+                    }
+                }
+            }
+
+            ApplyTexture(image, size, size, pixels, Vector4.zero, Image.Type.Simple);
+        }
+
+        private void BuildStatDodge(Image image)
+        {
+            const int size = 96;
+            var pixels = new Color32[size * size];
+            float halfThick = 5.0f;
+
+            Vector2 aTop = new Vector2(20f, 70f);
+            Vector2 aMid = new Vector2(42f, 48f);
+            Vector2 aBot = new Vector2(20f, 26f);
+
+            Vector2 bTop = new Vector2(48f, 70f);
+            Vector2 bMid = new Vector2(70f, 48f);
+            Vector2 bBot = new Vector2(48f, 26f);
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    Vector2 p = new Vector2(x + 0.5f, y + 0.5f);
+                    float dA = Mathf.Min(SegmentSdf(p, aTop, aMid), SegmentSdf(p, aMid, aBot)) - halfThick;
+                    float dB = Mathf.Min(SegmentSdf(p, bTop, bMid), SegmentSdf(p, bMid, bBot)) - halfThick;
+                    float aA = Mathf.Clamp01(0.8f - dA);
+                    float aB = Mathf.Clamp01(0.8f - dB);
+                    float alpha = Mathf.Max(aA, aB);
+                    if (alpha > 0.001f)
+                    {
+                        Color col = aB >= aA ? primaryColor : secondaryColor;
+                        col.a = alpha;
+                        pixels[y * size + x] = col;
+                    }
+                }
+            }
+
+            ApplyTexture(image, size, size, pixels, Vector4.zero, Image.Type.Simple);
+        }
+
+        private void BuildStatAccuracy(Image image)
+        {
+            const int size = 96;
+            var pixels = new Color32[size * size];
+            Vector2 center = new Vector2(48f, 48f);
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    Vector2 p = new Vector2(x + 0.5f, y + 0.5f);
+                    float r = Vector2.Distance(p, center);
+                    float dOuter = Mathf.Abs(r - 32f) - 3.6f;
+                    float dMid = Mathf.Abs(r - 19f) - 3.4f;
+                    float dCenter = r - 7.5f;
+                    float d = Mathf.Min(dOuter, Mathf.Min(dMid, dCenter));
+                    float alpha = Mathf.Clamp01(0.8f - d);
+                    if (alpha > 0.001f)
+                    {
+                        Color col = dCenter < Mathf.Min(dOuter, dMid) ? primaryColor : Color.Lerp(secondaryColor, primaryColor, 0.55f);
+                        col.a = alpha;
+                        pixels[y * size + x] = col;
+                    }
+                }
+            }
+
+            ApplyTexture(image, size, size, pixels, Vector4.zero, Image.Type.Simple);
+        }
+
+        private void BuildNoticeBag(Image image)
+        {
+            const int size = 96;
+            var pixels = new Color32[size * size];
+
+            Vector2 bodyCenter = new Vector2(48f, 36f);
+            Vector2 bodyHalf = new Vector2(28f, 22f);
+            float bodyRadius = 8f;
+            Vector2 handleCenter = new Vector2(48f, 58f);
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    Vector2 p = new Vector2(x + 0.5f, y + 0.5f);
+
+                    Vector2 q = new Vector2(Mathf.Abs(p.x - bodyCenter.x), Mathf.Abs(p.y - bodyCenter.y)) - (bodyHalf - new Vector2(bodyRadius, bodyRadius));
+                    float dBody = new Vector2(Mathf.Max(q.x, 0f), Mathf.Max(q.y, 0f)).magnitude + Mathf.Min(Mathf.Max(q.x, q.y), 0f) - bodyRadius;
+
+                    float rHandle = Vector2.Distance(p, handleCenter);
+                    float dHandle = p.y >= 56f ? (Mathf.Abs(rHandle - 16f) - 4.2f) : 999f;
+
+                    float aBody = Mathf.Clamp01(0.8f - dBody);
+                    float aHandle = Mathf.Clamp01(0.8f - dHandle);
+                    float alpha = Mathf.Max(aBody, aHandle);
+                    if (alpha > 0.001f)
+                    {
+                        Color col;
+                        if (aBody >= aHandle)
+                        {
+                            float shade = Mathf.Clamp01((p.y - 14f) / 44f);
+                            col = Color.Lerp(secondaryColor, primaryColor, shade);
+                            float dClasp = Mathf.Max(Mathf.Abs(p.x - 48f) - 5f, Mathf.Abs(p.y - 46f) - 4f);
+                            if (dClasp < 0f)
+                            {
+                                col = Color.Lerp(col, new Color(0.24f, 0.16f, 0.05f, 1f), 0.75f);
+                            }
+                        }
+                        else
+                        {
+                            col = primaryColor;
+                        }
+
                         col.a = alpha;
                         pixels[y * size + x] = col;
                     }
