@@ -2372,21 +2372,27 @@ MonoBehaviour:
   popupLeftButtonLabel: {fileID: 1746532033}
   equipSlotBindings:
   - slot: 1
+    slotButton: {fileID: 1289647985}
     iconImage: {fileID: 522433834}
     rarityFrameImage: {fileID: 1751024611}
   - slot: 2
+    slotButton: {fileID: 2002030414}
     iconImage: {fileID: 2051127653}
     rarityFrameImage: {fileID: 1466468124}
   - slot: 3
+    slotButton: {fileID: 1033241048}
     iconImage: {fileID: 553746614}
     rarityFrameImage: {fileID: 629651940}
   - slot: 4
+    slotButton: {fileID: 382779428}
     iconImage: {fileID: 968711096}
     rarityFrameImage: {fileID: 1134305943}
   - slot: 5
+    slotButton: {fileID: 41268991}
     iconImage: {fileID: 1032387196}
     rarityFrameImage: {fileID: 1880979635}
   - slot: 6
+    slotButton: {fileID: 1146057153}
     iconImage: {fileID: 679261342}
     rarityFrameImage: {fileID: 208230382}
   expandStatsButton: {fileID: 129608320}

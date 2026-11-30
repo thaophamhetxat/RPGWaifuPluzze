@@ -38,6 +38,7 @@ namespace RPGWaifuPluzze.Unity
     public struct EquipSlotBinding
     {
         public BagEquipSlot slot;
+        public Button slotButton;
         public Image iconImage;
         public Image rarityFrameImage;
     }
@@ -314,6 +315,7 @@ namespace RPGWaifuPluzze.Unity
             WireTabButtons();
             WirePopupButtons();
             WireStatsAndNoticeButtons();
+            WireEquipSlotButtons();
             CloseItemDetail();
             CloseNoticePopup();
             SetStatsExpanded(false);
@@ -427,6 +429,31 @@ namespace RPGWaifuPluzze.Unity
                 noticeUnderstandButton.onClick.RemoveAllListeners();
                 noticeUnderstandButton.onClick.AddListener(CloseNoticePopup);
             }
+        }
+
+        private void WireEquipSlotButtons()
+        {
+            if (equipSlotBindings == null) return;
+            for (int i = 0; i < equipSlotBindings.Length; i++)
+            {
+                Button btn = equipSlotBindings[i].slotButton;
+                BagEquipSlot slot = equipSlotBindings[i].slot;
+                if (btn == null || slot == BagEquipSlot.None) continue;
+                btn.onClick.RemoveAllListeners();
+                btn.onClick.AddListener(() => OnEquipSlotClicked(slot));
+            }
+        }
+
+        public void OnEquipSlotClicked(BagEquipSlot slot)
+        {
+            if (slot == BagEquipSlot.None) return;
+            BagItemPlaceholderData equippedItem = FindEquippedItemForSlot(slot);
+            if (equippedItem == null)
+            {
+                return;
+            }
+
+            OpenItemDetail(equippedItem);
         }
 
         public void ToggleStatsPanel()
