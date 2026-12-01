@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Reflection;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -9,8 +10,9 @@ namespace RPGWaifuPluzze.Unity
     /// <summary>
     /// Controls the fullscreen Hero Costume screen (HeroCostume.unity):
     /// manages costume selection via card tap or horizontal swipe (0..2, circular),
-    /// updates title/description/card borders/action label/pagination dots (display-only in B26;
-    /// actual 3D costume swap is B28), back navigation to Hero, and procedural sprites.
+    /// updates title/description/card borders/action button/equipped badge/pagination dots,
+    /// swaps the 3D Rebel Clause costume on stage via RebelClauseAssembler when MẶC is pressed,
+    /// back navigation to Hero, and procedural sprites.
     /// </summary>
     [ExecuteAlways]
     public class HeroCostumeController : MonoBehaviour
@@ -20,39 +22,64 @@ namespace RPGWaifuPluzze.Unity
         private static readonly Color CardTopFill = new Color32(22, 20, 28, 245);
         private static readonly Color CardBottomFill = new Color32(16, 15, 22, 245);
 
+        private static readonly Color EquippedBtnTop = new Color32(110, 110, 120, 255);
+        private static readonly Color EquippedBtnBottom = new Color32(70, 70, 78, 255);
+        private static readonly Color EquippedBtnBorder = new Color32(148, 148, 158, 255);
+        private static readonly Color EquippedBtnText = new Color32(210, 210, 218, 255);
+
+        private static readonly Color EquipBtnTop = new Color32(38, 174, 134, 255);
+        private static readonly Color EquipBtnBottom = new Color32(22, 124, 96, 255);
+        private static readonly Color EquipBtnBorder = new Color32(118, 238, 198, 255);
+        private static readonly Color EquipBtnText = new Color32(255, 255, 255, 255);
+
+        private static readonly Vector2 EquippedBadgePos = new Vector2(60f, -292f);
+        private static readonly Vector2 EquippedBadgeSize = new Vector2(180f, 38f);
+
+        private const string ActionLabelEquipped = "ĐANG DÙNG";
+        private const string ActionLabelEquip = "MẶC";
+
         private static readonly string[] CostumeTitles =
         {
             "Vari05 — Trang phục Mặc định",
-            "Cos20Advance — Chưa mở",
-            "Cos21Ash — Chưa mở"
+            "Cos20Advance",
+            "Cos21Ash"
         };
 
         private static readonly string[] CostumeDescriptions =
         {
             "Trang phục mặc định của Rebel Clause.",
-            "Trang phục chưa mở.",
-            "Trang phục chưa mở."
+            "Trang phục Cos20Advance của Rebel Clause.",
+            "Trang phục Cos21Ash của Rebel Clause."
         };
 
-        private static readonly string[] ActionLabels =
-        {
-            "ĐANG DÙNG",
-            "CHƯA MỞ",
-            "CHƯA MỞ"
-        };
+        private static readonly FieldInfo AssemblerHairField =
+            typeof(RebelClauseAssembler).GetField("hairRoot", BindingFlags.Instance | BindingFlags.NonPublic);
+        private static readonly FieldInfo AssemblerFacialField =
+            typeof(RebelClauseAssembler).GetField("facialRoot", BindingFlags.Instance | BindingFlags.NonPublic);
+        private static readonly FieldInfo AssemblerWeaponField =
+            typeof(RebelClauseAssembler).GetField("weaponRoot", BindingFlags.Instance | BindingFlags.NonPublic);
 
         [Header("Scene References")]
         [SerializeField] private SceneNavigator sceneNavigator;
         [SerializeField] private Transform heroRoot;
+        [SerializeField] private GameObject currentHeroModel;
         [SerializeField] private GameObject heroDragZone;
         [SerializeField] private Button backButton;
         [SerializeField] private Button actionButton;
+        [SerializeField] private BagProceduralGraphic actionButtonGraphic;
         [SerializeField] private TMP_Text actionButtonLabel;
         [SerializeField] private TMP_Text costumeTitleText;
         [SerializeField] private TMP_Text costumeDescText;
         [SerializeField] private Button[] costumeCardButtons;
         [SerializeField] private BagProceduralGraphic[] costumeCardFrames;
         [SerializeField] private Image[] paginationDotImages;
+
+        [Header("Costume 3D Assets (0=Vari05, 1=Cos20Advance, 2=Cos21Ash)")]
+        [SerializeField] private RuntimeAnimatorController heroAnimatorController;
+        [SerializeField] private GameObject facialPrefab;
+        [SerializeField] private GameObject[] bodyPrefabs;
+        [SerializeField] private GameObject[] weaponPrefabs;
+        [SerializeField] private GameObject[] hairPrefabs;
 
         [Header("Procedural Graphics")]
         [SerializeField] private Image equippedBadgeImage;
@@ -64,6 +91,7 @@ namespace RPGWaifuPluzze.Unity
         [SerializeField] private float swipeMaxDurationSec = 0.55f;
 
         [SerializeField] private int selectedIndex;
+        [SerializeField] private int equippedIndex;
 
         private readonly List<Texture2D> _runtimeTextures = new List<Texture2D>();
         private readonly List<Sprite> _runtimeSprites = new List<Sprite>();
@@ -74,7 +102,9 @@ namespace RPGWaifuPluzze.Unity
         private float _swipeStartTime;
 
         public int SelectedIndex => selectedIndex;
+        public int EquippedIndex => equippedIndex;
         public Transform HeroRoot => heroRoot;
+        public GameObject CurrentHeroModel => currentHeroModel;
         public GameObject HeroDragZone => heroDragZone;
         public Button BackButton => backButton;
         public Button ActionButton => actionButton;
@@ -129,6 +159,27 @@ namespace RPGWaifuPluzze.Unity
             ApplySelectionVisuals();
         }
 
+        public void ApplyCostume()
+        {
+            if (selectedIndex == equippedIndex)
+            {
+                return;
+            }
+
+            if (!SwapHeroCostume(selectedIndex))
+            {
+                return;
+            }
+
+            equippedIndex = selectedIndex;
+            ApplySelectionVisuals();
+        }
+
+        public void OnCostumeActionClicked()
+        {
+            ApplyCostume();
+        }
+
         public void OnBackClicked()
         {
             if (sceneNavigator != null)
@@ -137,40 +188,122 @@ namespace RPGWaifuPluzze.Unity
             }
         }
 
-        public void Configure(
-            SceneNavigator nav,
-            Transform hero,
-            GameObject dragZone,
-            Button back,
-            Button actionBtn,
-            TMP_Text actionLbl,
-            TMP_Text titleTxt,
-            TMP_Text descTxt,
-            Button[] cardButtons,
-            BagProceduralGraphic[] cardFrames,
-            Image[] dotImgs,
-            Image equippedBadge,
-            Image[] silhouettes,
-            Image[] padlocks)
+        private bool SwapHeroCostume(int costumeIndex)
         {
-            sceneNavigator = nav;
-            heroRoot = hero;
-            heroDragZone = dragZone;
-            backButton = back;
-            actionButton = actionBtn;
-            actionButtonLabel = actionLbl;
-            costumeTitleText = titleTxt;
-            costumeDescText = descTxt;
-            costumeCardButtons = cardButtons;
-            costumeCardFrames = cardFrames;
-            paginationDotImages = dotImgs;
-            equippedBadgeImage = equippedBadge;
-            silhouetteImages = silhouettes;
-            padlockImages = padlocks;
-            selectedIndex = 0;
+            if (heroRoot == null)
+            {
+                Debug.LogError("[HeroCostumeController] heroRoot is not assigned.", this);
+                return false;
+            }
 
-            ApplyProceduralSprites();
-            ApplySelectionVisuals();
+            if (bodyPrefabs == null || costumeIndex < 0 || costumeIndex >= bodyPrefabs.Length || bodyPrefabs[costumeIndex] == null)
+            {
+                Debug.LogError($"[HeroCostumeController] Missing bodyPrefab for costume index {costumeIndex}.", this);
+                return false;
+            }
+
+            if (weaponPrefabs == null || costumeIndex >= weaponPrefabs.Length || weaponPrefabs[costumeIndex] == null)
+            {
+                Debug.LogError($"[HeroCostumeController] Missing weaponPrefab for costume index {costumeIndex}.", this);
+                return false;
+            }
+
+            if (hairPrefabs == null || costumeIndex >= hairPrefabs.Length || hairPrefabs[costumeIndex] == null)
+            {
+                Debug.LogError($"[HeroCostumeController] Missing hairPrefab for costume index {costumeIndex}.", this);
+                return false;
+            }
+
+            if (facialPrefab == null)
+            {
+                Debug.LogError("[HeroCostumeController] facialPrefab is not assigned.", this);
+                return false;
+            }
+
+            // Destroy previous body instance under heroRoot without altering heroRoot position/rotation
+            if (currentHeroModel != null)
+            {
+                if (Application.isPlaying) Destroy(currentHeroModel);
+                else DestroyImmediate(currentHeroModel);
+                currentHeroModel = null;
+            }
+            else if (heroRoot.childCount > 0)
+            {
+                for (int i = heroRoot.childCount - 1; i >= 0; i--)
+                {
+                    GameObject child = heroRoot.GetChild(i).gameObject;
+                    if (Application.isPlaying) Destroy(child);
+                    else DestroyImmediate(child);
+                }
+            }
+
+            // Instantiate inactive so RebelClauseAssembler.Awake() runs only after fields are assigned
+            bool rootWasActive = heroRoot.gameObject.activeSelf;
+            heroRoot.gameObject.SetActive(false);
+
+            GameObject bodyInstance = Instantiate(bodyPrefabs[costumeIndex], heroRoot);
+            bodyInstance.name = bodyPrefabs[costumeIndex].name;
+            bodyInstance.SetActive(false);
+            bodyInstance.transform.localPosition = Vector3.zero;
+            bodyInstance.transform.localRotation = Quaternion.identity;
+            bodyInstance.transform.localScale = Vector3.one;
+
+            heroRoot.gameObject.SetActive(rootWasActive);
+
+            GameObject hairInstance = Instantiate(hairPrefabs[costumeIndex], bodyInstance.transform);
+            hairInstance.name = hairPrefabs[costumeIndex].name;
+            hairInstance.transform.localPosition = Vector3.zero;
+            hairInstance.transform.localRotation = Quaternion.identity;
+            hairInstance.transform.localScale = Vector3.one;
+
+            GameObject facialInstance = Instantiate(facialPrefab, bodyInstance.transform);
+            facialInstance.name = facialPrefab.name;
+            facialInstance.transform.localPosition = Vector3.zero;
+            facialInstance.transform.localRotation = Quaternion.identity;
+            facialInstance.transform.localScale = Vector3.one;
+
+            GameObject weaponInstance = Instantiate(weaponPrefabs[costumeIndex], bodyInstance.transform);
+            weaponInstance.name = weaponPrefabs[costumeIndex].name;
+            weaponInstance.transform.localPosition = Vector3.zero;
+            weaponInstance.transform.localRotation = Quaternion.identity;
+            weaponInstance.transform.localScale = Vector3.one;
+
+            // Configure Animator to play Idle (loop) via RebelClause.controller
+            Animator animator = bodyInstance.GetComponent<Animator>();
+            if (animator == null)
+            {
+                animator = bodyInstance.AddComponent<Animator>();
+            }
+            animator.avatar = null;
+            animator.runtimeAnimatorController = heroAnimatorController;
+            animator.applyRootMotion = false;
+            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+
+            // Attach and configure RebelClauseAssembler (reusing B06 remap logic without modifying it)
+            RebelClauseAssembler assembler = bodyInstance.GetComponent<RebelClauseAssembler>();
+            if (assembler == null)
+            {
+                assembler = bodyInstance.AddComponent<RebelClauseAssembler>();
+            }
+            if (AssemblerHairField != null) AssemblerHairField.SetValue(assembler, hairInstance);
+            if (AssemblerFacialField != null) AssemblerFacialField.SetValue(assembler, facialInstance);
+            if (AssemblerWeaponField != null) AssemblerWeaponField.SetValue(assembler, weaponInstance);
+
+            // Activate -> triggers RebelClauseAssembler.Awake() -> Assemble()
+            bodyInstance.SetActive(true);
+            if (!Application.isPlaying)
+            {
+                assembler.Assemble();
+            }
+
+            if (animator.runtimeAnimatorController != null)
+            {
+                animator.Rebind();
+                animator.Update(0f);
+            }
+
+            currentHeroModel = bodyInstance;
+            return true;
         }
 
         private void BindSwipeTrigger()
@@ -243,9 +376,62 @@ namespace RPGWaifuPluzze.Unity
                 costumeDescText.text = CostumeDescriptions[selectedIndex];
             }
 
+            bool isSelectedEquipped = (selectedIndex == equippedIndex);
             if (actionButtonLabel != null)
             {
-                actionButtonLabel.text = ActionLabels[selectedIndex];
+                actionButtonLabel.text = isSelectedEquipped ? ActionLabelEquipped : ActionLabelEquip;
+                actionButtonLabel.color = isSelectedEquipped ? EquippedBtnText : EquipBtnText;
+            }
+
+            if (actionButtonGraphic == null && actionButton != null)
+            {
+                actionButtonGraphic = actionButton.GetComponent<BagProceduralGraphic>();
+            }
+
+            if (actionButtonGraphic != null)
+            {
+                if (isSelectedEquipped)
+                {
+                    actionButtonGraphic.ConfigureRoundedPanel(
+                        12f,
+                        2.5f,
+                        EquippedBtnTop,
+                        EquippedBtnBottom,
+                        EquippedBtnBorder);
+                }
+                else
+                {
+                    actionButtonGraphic.ConfigureRoundedPanel(
+                        12f,
+                        2.5f,
+                        EquipBtnTop,
+                        EquipBtnBottom,
+                        EquipBtnBorder);
+                }
+            }
+
+            // Move "Đang dùng" badge to the currently equipped card
+            if (equippedBadgeImage != null &&
+                costumeCardButtons != null &&
+                equippedIndex >= 0 &&
+                equippedIndex < costumeCardButtons.Length &&
+                costumeCardButtons[equippedIndex] != null)
+            {
+                Transform targetCard = costumeCardButtons[equippedIndex].transform;
+                RectTransform badgeRt = equippedBadgeImage.rectTransform;
+                if (badgeRt != null)
+                {
+                    if (badgeRt.parent != targetCard)
+                    {
+                        badgeRt.SetParent(targetCard, false);
+                    }
+                    badgeRt.anchorMin = new Vector2(0f, 1f);
+                    badgeRt.anchorMax = new Vector2(0f, 1f);
+                    badgeRt.pivot = new Vector2(0f, 1f);
+                    badgeRt.anchoredPosition = EquippedBadgePos;
+                    badgeRt.sizeDelta = EquippedBadgeSize;
+                    badgeRt.SetAsLastSibling();
+                }
             }
 
             if (costumeCardFrames != null)
