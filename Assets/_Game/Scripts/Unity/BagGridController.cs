@@ -143,6 +143,20 @@ namespace RPGWaifuPluzze.Unity
         [SerializeField] private Button noticeCloseButton;
         [SerializeField] private Button noticeUnderstandButton;
 
+        [Header("Hero Zoom (B21)")]
+        [SerializeField] private Button zoomButton;
+        [SerializeField] private Camera bagCamera;
+        [SerializeField] private Image stageDaisImage;
+        [SerializeField] private Sprite stageNormalSprite;
+        [SerializeField] private Sprite stageZoomSprite;
+        [SerializeField] private GameObject rotate360Indicator;
+        [SerializeField] private GameObject zoomLowerBackdrop;
+        [SerializeField] private Vector3 normalCameraPosition = new Vector3(0f, 0.35f, 8.03f);
+        [SerializeField] private Vector3 normalCameraEulerAngles = new Vector3(12f, 180f, 0f);
+        [SerializeField] private Vector3 zoomCameraPosition = new Vector3(-0.06f, 1.23f, 2.80f);
+        [SerializeField] private Vector3 zoomCameraEulerAngles = new Vector3(9.5f, 180f, 0f);
+        [SerializeField] private float cameraFieldOfView = 55f;
+
         [Header("Placeholder Items (26 items, Phase 2 demo data)")]
         [SerializeField] private List<BagItemPlaceholderData> items = new List<BagItemPlaceholderData>();
 
@@ -150,6 +164,7 @@ namespace RPGWaifuPluzze.Unity
         private int _currentVisibleCount;
         private BagItemPlaceholderData _selectedItem;
         private bool _isStatsExpanded;
+        private bool _isHeroZoomed;
         private float _savedScrollPosition = 1f;
         private Vector2 _savedContentPosition;
 
@@ -164,6 +179,7 @@ namespace RPGWaifuPluzze.Unity
         public bool IsPopupOpen => popupRoot != null && popupRoot.activeSelf;
         public bool IsStatsExpanded => _isStatsExpanded;
         public bool IsNoticePopupOpen => noticePopupRoot != null && noticePopupRoot.activeSelf;
+        public bool IsHeroZoomed => _isHeroZoomed;
         public BagItemPlaceholderData SelectedItem => _selectedItem;
 
         public static List<BagItemPlaceholderData> CreateDefaultPlaceholderItems()
@@ -316,9 +332,11 @@ namespace RPGWaifuPluzze.Unity
             WirePopupButtons();
             WireStatsAndNoticeButtons();
             WireEquipSlotButtons();
+            WireZoomButton();
             CloseItemDetail();
             CloseNoticePopup();
             SetStatsExpanded(false);
+            SetHeroZoomed(false);
         }
 
         private void Start()
@@ -441,6 +459,51 @@ namespace RPGWaifuPluzze.Unity
                 if (btn == null || slot == BagEquipSlot.None) continue;
                 btn.onClick.RemoveAllListeners();
                 btn.onClick.AddListener(() => OnEquipSlotClicked(slot));
+            }
+        }
+
+        private void WireZoomButton()
+        {
+            if (zoomButton != null)
+            {
+                zoomButton.onClick.RemoveAllListeners();
+                zoomButton.onClick.AddListener(ToggleHeroZoom);
+            }
+        }
+
+        public void ToggleHeroZoom()
+        {
+            SetHeroZoomed(!_isHeroZoomed);
+        }
+
+        public void SetHeroZoomed(bool zoomed)
+        {
+            _isHeroZoomed = zoomed;
+
+            if (stageDaisImage != null)
+            {
+                Sprite targetSprite = zoomed ? stageZoomSprite : stageNormalSprite;
+                if (targetSprite != null)
+                {
+                    stageDaisImage.sprite = targetSprite;
+                }
+            }
+
+            if (bagCamera != null)
+            {
+                bagCamera.transform.position = zoomed ? zoomCameraPosition : normalCameraPosition;
+                bagCamera.transform.eulerAngles = zoomed ? zoomCameraEulerAngles : normalCameraEulerAngles;
+                bagCamera.fieldOfView = cameraFieldOfView;
+            }
+
+            if (rotate360Indicator != null)
+            {
+                rotate360Indicator.SetActive(!zoomed);
+            }
+
+            if (zoomLowerBackdrop != null)
+            {
+                zoomLowerBackdrop.SetActive(zoomed);
             }
         }
 
@@ -809,6 +872,8 @@ namespace RPGWaifuPluzze.Unity
 
             Camera cam = rootCanvas.worldCamera;
             float planeDist = rootCanvas.planeDistance;
+            if (planeDist <= 2.0f) return;
+
             float targetDist = Mathf.Max(cam.nearClipPlane + 0.5f, 1.5f);
             if (targetDist >= planeDist) return;
 
