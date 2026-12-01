@@ -28,10 +28,7 @@ namespace RPGWaifuPluzze.Unity
         [SerializeField] private GameObject upgradeTabContent;
         [SerializeField] private GameObject skillsTabContent;
         [SerializeField] private TMP_Text headerTitleText;
-        [SerializeField] private GameObject backLabelObject;
         [SerializeField] private RectTransform tabBarRect;
-        [SerializeField] private float defaultTabBarOffsetY = 0f;
-        [SerializeField] private float detailTabBarOffsetY = 340f;
         [SerializeField] private Button backButton;
         [SerializeField] private Button outfitButton;
         [SerializeField] private Button expandStatsButton;
@@ -53,10 +50,10 @@ namespace RPGWaifuPluzze.Unity
         [SerializeField] private Vector3 formationTabHeroPos = new Vector3(-0.42f, -0.55f, 0f);
         [SerializeField] private Vector3 formationTabHeroEuler = Vector3.zero;
 
-        [SerializeField] private Vector3 detailTabCameraPos = new Vector3(0f, 0.45f, 11.40f);
-        [SerializeField] private Vector3 detailTabCameraEuler = new Vector3(12f, 180f, 0f);
+        [SerializeField] private Vector3 detailTabCameraPos = new Vector3(0f, 0.40f, 8.15f);
+        [SerializeField] private Vector3 detailTabCameraEuler = new Vector3(11f, 180f, 0f);
         [SerializeField] private float detailTabCameraFov = 55f;
-        [SerializeField] private Vector3 detailTabHeroPos = new Vector3(0f, 0.44f, 0f);
+        [SerializeField] private Vector3 detailTabHeroPos = new Vector3(0f, -0.56f, 0f);
         [SerializeField] private Vector3 detailTabHeroEuler = Vector3.zero;
 
         [Header("Formation Display-Only Buttons")]
@@ -122,7 +119,6 @@ namespace RPGWaifuPluzze.Unity
         public GameObject UpgradeTabContent => upgradeTabContent;
         public GameObject SkillsTabContent => skillsTabContent;
         public TMP_Text HeaderTitleText => headerTitleText;
-        public GameObject BackLabelObject => backLabelObject;
         public RectTransform TabBarRect => tabBarRect;
         public Button BackButton => backButton;
         public Button OutfitButton => outfitButton;
@@ -185,8 +181,6 @@ namespace RPGWaifuPluzze.Unity
             if (currencyPillsRoot != null) currencyPillsRoot.SetActive(!isFormationTab);
             // Drag rotate only active on Anh hùng.
             if (heroDragZone != null) heroDragZone.SetActive(isHeroTab);
-            // "QUAY LẠI" label only visible on Nâng cấp / Kỹ năng.
-            if (backLabelObject != null) backLabelObject.SetActive(isDetailTab);
 
             if (headerTitleText != null)
             {
@@ -201,7 +195,7 @@ namespace RPGWaifuPluzze.Unity
             if (tabBarRect != null)
             {
                 Vector2 pos = tabBarRect.anchoredPosition;
-                pos.y = isDetailTab ? detailTabBarOffsetY : defaultTabBarOffsetY;
+                pos.y = 0f;
                 tabBarRect.anchoredPosition = pos;
             }
 
@@ -318,10 +312,7 @@ namespace RPGWaifuPluzze.Unity
 
         public void ConfigureUpgradeTab(
             TMP_Text headerTitle,
-            GameObject backLabel,
             RectTransform tabBar,
-            float defaultTabYOffset,
-            float detailTabYOffset,
             GameObject detailStage,
             GameObject upgradeContent,
             Vector3 detCamPos,
@@ -341,10 +332,7 @@ namespace RPGWaifuPluzze.Unity
             Image fireStoneImg)
         {
             headerTitleText = headerTitle;
-            backLabelObject = backLabel;
             tabBarRect = tabBar;
-            defaultTabBarOffsetY = defaultTabYOffset;
-            detailTabBarOffsetY = detailTabYOffset;
             detailStageContent = detailStage;
             upgradeTabContent = upgradeContent;
 
