@@ -69,6 +69,12 @@ namespace RPGWaifuPluzze.Unity
         [SerializeField] private Button[] skillSlotButtons;
         [SerializeField] private Button skillUpgradeButton;
 
+        [Header("Stats Panel (B27)")]
+        [SerializeField] private RectTransform expandStatsChevron;
+        [SerializeField] private GameObject statsPanelRoot;
+        [SerializeField] private GameObject heroGridObject;
+        [SerializeField] private GameObject heroHintObject;
+
         [Header("Procedural Card & HUD Graphics")]
         [SerializeField] private Image[] silhouetteImages;
         [SerializeField] private Image[] padlockImages;
@@ -106,6 +112,9 @@ namespace RPGWaifuPluzze.Unity
 
         [SerializeField] private int activeTabIndex;
 
+        private static bool _persistedStatsExpanded;
+        private bool _isStatsExpanded;
+
         private readonly List<Texture2D> _runtimeTextures = new List<Texture2D>();
         private readonly List<Sprite> _runtimeSprites = new List<Sprite>();
 
@@ -132,6 +141,9 @@ namespace RPGWaifuPluzze.Unity
         public Button UpgradeLevel5Button => upgradeLevel5Button;
         public Button[] SkillSlotButtons => skillSlotButtons;
         public Button SkillUpgradeButton => skillUpgradeButton;
+        public RectTransform ExpandStatsChevron => expandStatsChevron;
+        public GameObject StatsPanelRoot => statsPanelRoot;
+        public bool IsStatsExpanded => _isStatsExpanded;
 
         private void OnEnable()
         {
@@ -142,6 +154,7 @@ namespace RPGWaifuPluzze.Unity
         {
             if (Application.isPlaying)
             {
+                _isStatsExpanded = _persistedStatsExpanded;
                 SelectTab(activeTabIndex);
             }
         }
@@ -219,6 +232,49 @@ namespace RPGWaifuPluzze.Unity
             }
 
             UpdateTabVisuals();
+            ApplyStatsPanelState();
+        }
+
+        public void ToggleStatsPanel()
+        {
+            SetStatsExpanded(!_isStatsExpanded);
+        }
+
+        public void SetStatsExpanded(bool expanded)
+        {
+            _isStatsExpanded = expanded;
+            _persistedStatsExpanded = expanded;
+            ApplyStatsPanelState();
+        }
+
+        private void ApplyStatsPanelState()
+        {
+            bool showExpandedOnHero = (activeTabIndex == 0) && _isStatsExpanded;
+
+            if (statsPanelRoot != null)
+            {
+                statsPanelRoot.SetActive(_isStatsExpanded);
+            }
+
+            if (heroGridObject != null)
+            {
+                heroGridObject.SetActive(!_isStatsExpanded);
+            }
+
+            if (heroHintObject != null)
+            {
+                heroHintObject.SetActive(!_isStatsExpanded);
+            }
+
+            if (tabBarRect != null)
+            {
+                tabBarRect.gameObject.SetActive(!showExpandedOnHero);
+            }
+
+            if (expandStatsChevron != null)
+            {
+                expandStatsChevron.localEulerAngles = new Vector3(0f, 0f, _isStatsExpanded ? 180f : 0f);
+            }
         }
 
         public void OnBackClicked()
@@ -230,6 +286,7 @@ namespace RPGWaifuPluzze.Unity
                 return;
             }
 
+            _persistedStatsExpanded = false;
             if (sceneNavigator != null)
             {
                 sceneNavigator.OpenMainHall();
