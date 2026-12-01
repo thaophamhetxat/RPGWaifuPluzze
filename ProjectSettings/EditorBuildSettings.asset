@@ -17,4 +17,7 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/_Game/Scenes/Hero.unity
     guid: c812dd3e4aedd0040b4f6761e18f95f6
+  - enabled: 1
+    path: Assets/_Game/Scenes/HeroCostume.unity
+    guid: 5744f411a7b978246b3f9e0b08077ed8
   m_configObjects: {}

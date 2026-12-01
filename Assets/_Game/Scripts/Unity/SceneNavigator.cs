@@ -18,6 +18,11 @@ namespace RPGWaifuPluzze.Unity
             SceneManager.LoadScene("Hero");
         }
 
+        public void OpenHeroCostume()
+        {
+            SceneManager.LoadScene("HeroCostume");
+        }
+
         public void OpenMainHall()
         {
             SceneManager.LoadScene("MainHall");
