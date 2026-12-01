@@ -6,9 +6,9 @@ using UnityEngine.UI;
 namespace RPGWaifuPluzze.Unity
 {
     /// <summary>
-    /// Controls the Hero screen (Hero.unity): manages tabs (Anh hùng / Đội hình / Nâng cấp),
+    /// Controls the Hero screen (Hero.unity): manages tabs (Anh hùng / Đội hình / Nâng cấp / Kỹ năng),
     /// shared header & detail stage, back-button tab behavior, camera/hero framing per tab,
-    /// drag-rotate toggling, and crisp procedural sprites for cards, formation, and upgrade UI.
+    /// drag-rotate toggling, and crisp procedural sprites for cards, formation, upgrade, and skills UI.
     /// </summary>
     [ExecuteAlways]
     public class HeroController : MonoBehaviour
@@ -26,6 +26,7 @@ namespace RPGWaifuPluzze.Unity
         [SerializeField] private GameObject formationTabContent;
         [SerializeField] private GameObject detailStageContent;
         [SerializeField] private GameObject upgradeTabContent;
+        [SerializeField] private GameObject skillsTabContent;
         [SerializeField] private TMP_Text headerTitleText;
         [SerializeField] private GameObject backLabelObject;
         [SerializeField] private RectTransform tabBarRect;
@@ -67,6 +68,10 @@ namespace RPGWaifuPluzze.Unity
         [SerializeField] private Button upgradeLevel1Button;
         [SerializeField] private Button upgradeLevel5Button;
 
+        [Header("Skills Display-Only Buttons")]
+        [SerializeField] private Button[] skillSlotButtons;
+        [SerializeField] private Button skillUpgradeButton;
+
         [Header("Procedural Card & HUD Graphics")]
         [SerializeField] private Image[] silhouetteImages;
         [SerializeField] private Image[] padlockImages;
@@ -92,6 +97,16 @@ namespace RPGWaifuPluzze.Unity
         [SerializeField] private Image materialPotionLargeImage;
         [SerializeField] private Image materialFireStoneImage;
 
+        [Header("Procedural Skills Graphics")]
+        [SerializeField] private Image[] skillCircleMaskImages;
+        [SerializeField] private Image skillSelectedGlowImage;
+        [SerializeField] private Image skillSelectedBorderImage;
+        [SerializeField] private Image[] skillUnselectedBorderImages;
+        [SerializeField] private Image skillLockedBorderImage;
+        [SerializeField] private Image skillLockedPadlockImage;
+        [SerializeField] private Image skillBookImage;
+        [SerializeField] private Image skillUpgradeNotifyDotImage;
+
         [SerializeField] private int activeTabIndex;
 
         private readonly List<Texture2D> _runtimeTextures = new List<Texture2D>();
@@ -105,6 +120,7 @@ namespace RPGWaifuPluzze.Unity
         public GameObject FormationTabContent => formationTabContent;
         public GameObject DetailStageContent => detailStageContent;
         public GameObject UpgradeTabContent => upgradeTabContent;
+        public GameObject SkillsTabContent => skillsTabContent;
         public TMP_Text HeaderTitleText => headerTitleText;
         public GameObject BackLabelObject => backLabelObject;
         public RectTransform TabBarRect => tabBarRect;
@@ -118,6 +134,8 @@ namespace RPGWaifuPluzze.Unity
         public Button FormationCard2Button => formationCard2Button;
         public Button UpgradeLevel1Button => upgradeLevel1Button;
         public Button UpgradeLevel5Button => upgradeLevel5Button;
+        public Button[] SkillSlotButtons => skillSlotButtons;
+        public Button SkillUpgradeButton => skillUpgradeButton;
 
         private void OnEnable()
         {
@@ -140,11 +158,12 @@ namespace RPGWaifuPluzze.Unity
         public void SelectHeroTab() => SelectTab(0);
         public void SelectFormationTab() => SelectTab(1);
         public void SelectUpgradeTab() => SelectTab(2);
+        public void SelectSkillsTab() => SelectTab(3);
 
         public void SelectTab(int tabIndex)
         {
-            // B24: tabs 0 (Anh hùng), 1 (Đội hình), and 2 (Nâng cấp) are implemented; tab 3 (Kỹ năng) is display-only (B25).
-            if (tabIndex < 0 || tabIndex > 2)
+            // B25: all 4 tabs (0 Anh hùng, 1 Đội hình, 2 Nâng cấp, 3 Kỹ năng) are active.
+            if (tabIndex < 0 || tabIndex > 3)
             {
                 return;
             }
@@ -153,12 +172,14 @@ namespace RPGWaifuPluzze.Unity
             bool isHeroTab = (tabIndex == 0);
             bool isFormationTab = (tabIndex == 1);
             bool isUpgradeTab = (tabIndex == 2);
+            bool isSkillsTab = (tabIndex == 3);
             bool isDetailTab = (tabIndex == 2 || tabIndex == 3);
 
             if (heroTabContent != null) heroTabContent.SetActive(isHeroTab);
             if (formationTabContent != null) formationTabContent.SetActive(isFormationTab);
             if (detailStageContent != null) detailStageContent.SetActive(isDetailTab);
             if (upgradeTabContent != null) upgradeTabContent.SetActive(isUpgradeTab);
+            if (skillsTabContent != null) skillsTabContent.SetActive(isSkillsTab);
 
             // Pills visible on Anh hùng / Nâng cấp / Kỹ năng; hidden on Đội hình.
             if (currencyPillsRoot != null) currencyPillsRoot.SetActive(!isFormationTab);
@@ -344,6 +365,34 @@ namespace RPGWaifuPluzze.Unity
             materialPotionSmallImage = potionSmallImg;
             materialPotionLargeImage = potionLargeImg;
             materialFireStoneImage = fireStoneImg;
+
+            ApplyProceduralSprites();
+        }
+
+        public void ConfigureSkillsTab(
+            GameObject skillsContent,
+            Button[] slotButtons,
+            Button upgradeSkillBtn,
+            Image[] circleMasks,
+            Image selectedGlow,
+            Image selectedBorder,
+            Image[] unselectedBorders,
+            Image lockedBorder,
+            Image lockedPadlock,
+            Image bookImg,
+            Image notifyDotImg)
+        {
+            skillsTabContent = skillsContent;
+            skillSlotButtons = slotButtons;
+            skillUpgradeButton = upgradeSkillBtn;
+            skillCircleMaskImages = circleMasks;
+            skillSelectedGlowImage = selectedGlow;
+            skillSelectedBorderImage = selectedBorder;
+            skillUnselectedBorderImages = unselectedBorders;
+            skillLockedBorderImage = lockedBorder;
+            skillLockedPadlockImage = lockedPadlock;
+            skillBookImage = bookImg;
+            skillUpgradeNotifyDotImage = notifyDotImg;
 
             ApplyProceduralSprites();
         }
@@ -534,6 +583,78 @@ namespace RPGWaifuPluzze.Unity
                 materialFireStoneImage.sprite = CreateFireCrystalSprite(192, 192);
                 materialFireStoneImage.type = Image.Type.Simple;
                 materialFireStoneImage.preserveAspect = true;
+            }
+
+            if (skillCircleMaskImages != null && skillCircleMaskImages.Length > 0)
+            {
+                Sprite circleMask = CreateCircleFillSprite(256, 256);
+                for (int i = 0; i < skillCircleMaskImages.Length; i++)
+                {
+                    if (skillCircleMaskImages[i] != null)
+                    {
+                        skillCircleMaskImages[i].sprite = circleMask;
+                        skillCircleMaskImages[i].type = Image.Type.Simple;
+                        skillCircleMaskImages[i].preserveAspect = true;
+                    }
+                }
+            }
+
+            if (skillSelectedGlowImage != null)
+            {
+                skillSelectedGlowImage.sprite = CreateCircleGlowSprite(256, 256, new Color32(250, 224, 150, 255));
+                skillSelectedGlowImage.type = Image.Type.Simple;
+                skillSelectedGlowImage.preserveAspect = true;
+            }
+
+            if (skillSelectedBorderImage != null)
+            {
+                // 9px in 256px texture renders at ~6px on 170x170 UI rect
+                skillSelectedBorderImage.sprite = CreateCircleRingSprite(256, 256, 9f, new Color32(250, 224, 150, 255));
+                skillSelectedBorderImage.type = Image.Type.Simple;
+                skillSelectedBorderImage.preserveAspect = true;
+            }
+
+            if (skillUnselectedBorderImages != null && skillUnselectedBorderImages.Length > 0)
+            {
+                // 6px in 256px texture renders at ~4px on 170x170 UI rect
+                Sprite unselectedRing = CreateCircleRingSprite(256, 256, 6f, new Color32(120, 110, 100, 255));
+                for (int i = 0; i < skillUnselectedBorderImages.Length; i++)
+                {
+                    if (skillUnselectedBorderImages[i] != null)
+                    {
+                        skillUnselectedBorderImages[i].sprite = unselectedRing;
+                        skillUnselectedBorderImages[i].type = Image.Type.Simple;
+                        skillUnselectedBorderImages[i].preserveAspect = true;
+                    }
+                }
+            }
+
+            if (skillLockedBorderImage != null)
+            {
+                skillLockedBorderImage.sprite = CreateCircleRingSprite(256, 256, 6f, new Color32(110, 105, 100, 255));
+                skillLockedBorderImage.type = Image.Type.Simple;
+                skillLockedBorderImage.preserveAspect = true;
+            }
+
+            if (skillLockedPadlockImage != null)
+            {
+                skillLockedPadlockImage.sprite = CreatePadlockSprite(96, 96);
+                skillLockedPadlockImage.type = Image.Type.Simple;
+                skillLockedPadlockImage.preserveAspect = true;
+            }
+
+            if (skillBookImage != null)
+            {
+                skillBookImage.sprite = CreateSkillBookSprite(168, 168);
+                skillBookImage.type = Image.Type.Simple;
+                skillBookImage.preserveAspect = true;
+            }
+
+            if (skillUpgradeNotifyDotImage != null)
+            {
+                skillUpgradeNotifyDotImage.sprite = CreateNotifyDotSprite(64, 64, new Color32(232, 54, 48, 255), Color.white, 5f);
+                skillUpgradeNotifyDotImage.type = Image.Type.Simple;
+                skillUpgradeNotifyDotImage.preserveAspect = true;
             }
         }
 
@@ -1164,6 +1285,223 @@ namespace RPGWaifuPluzze.Unity
 
                     c.a = alpha;
                     pixels[y * w + x] = c;
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            return RegisterTexture(tex);
+        }
+
+        private Sprite CreateCircleFillSprite(int w, int h)
+        {
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            var pixels = new Color32[w * h];
+            float cx = w * 0.5f;
+            float cy = h * 0.5f;
+            float r = Mathf.Min(cx, cy) - 1.5f;
+
+            for (int y = 0; y < h; y++)
+            {
+                float dy = (y + 0.5f) - cy;
+                for (int x = 0; x < w; x++)
+                {
+                    float dx = (x + 0.5f) - cx;
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy) - r;
+                    float alpha = Mathf.Clamp01(0.75f - dist);
+                    pixels[y * w + x] = alpha > 0f
+                        ? (Color32)new Color(1f, 1f, 1f, alpha)
+                        : new Color32(0, 0, 0, 0);
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            return RegisterTexture(tex);
+        }
+
+        private Sprite CreateCircleRingSprite(int w, int h, float strokePx, Color ringColor)
+        {
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            var pixels = new Color32[w * h];
+            float cx = w * 0.5f;
+            float cy = h * 0.5f;
+            float outerR = Mathf.Min(cx, cy) - 1.5f;
+            float innerR = outerR - strokePx;
+
+            for (int y = 0; y < h; y++)
+            {
+                float dy = (y + 0.5f) - cy;
+                for (int x = 0; x < w; x++)
+                {
+                    float dx = (x + 0.5f) - cx;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    float aOuter = Mathf.Clamp01(0.75f - (r - outerR));
+                    float aInner = Mathf.Clamp01(0.75f - (innerR - r));
+                    float alpha = aOuter * aInner;
+                    if (alpha > 0.005f)
+                    {
+                        Color c = ringColor;
+                        c.a *= alpha;
+                        pixels[y * w + x] = c;
+                    }
+                    else
+                    {
+                        pixels[y * w + x] = new Color32(0, 0, 0, 0);
+                    }
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            return RegisterTexture(tex);
+        }
+
+        private Sprite CreateCircleGlowSprite(int w, int h, Color glowColor)
+        {
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            var pixels = new Color32[w * h];
+            float cx = w * 0.5f;
+            float cy = h * 0.5f;
+            float maxR = Mathf.Min(cx, cy);
+            float ringR = maxR * 0.80f;
+
+            for (int y = 0; y < h; y++)
+            {
+                float dy = (y + 0.5f) - cy;
+                for (int x = 0; x < w; x++)
+                {
+                    float dx = (x + 0.5f) - cx;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    if (r >= maxR)
+                    {
+                        pixels[y * w + x] = new Color32(0, 0, 0, 0);
+                        continue;
+                    }
+
+                    float t;
+                    if (r <= ringR)
+                    {
+                        t = 0.42f;
+                    }
+                    else
+                    {
+                        float norm = (r - ringR) / Mathf.Max(maxR - ringR, 1f);
+                        t = Mathf.Pow(1f - Mathf.Clamp01(norm), 2.1f) * 0.48f;
+                    }
+
+                    Color c = glowColor;
+                    c.a = t;
+                    pixels[y * w + x] = c;
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            return RegisterTexture(tex);
+        }
+
+        private Sprite CreateNotifyDotSprite(int w, int h, Color fill, Color border, float borderPx)
+        {
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            var pixels = new Color32[w * h];
+            float cx = w * 0.5f;
+            float cy = h * 0.5f;
+            float r = Mathf.Min(cx, cy) - 1.5f;
+
+            for (int y = 0; y < h; y++)
+            {
+                float dy = (y + 0.5f) - cy;
+                for (int x = 0; x < w; x++)
+                {
+                    float dx = (x + 0.5f) - cx;
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy) - r;
+                    float outerAlpha = Mathf.Clamp01(0.75f - dist);
+                    if (outerAlpha <= 0f)
+                    {
+                        pixels[y * w + x] = new Color32(0, 0, 0, 0);
+                        continue;
+                    }
+
+                    float borderMix = Mathf.Clamp01(0.75f - (-borderPx - dist));
+                    Color c = Color.Lerp(fill, border, borderMix);
+                    c.a *= outerAlpha;
+                    pixels[y * w + x] = c;
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            return RegisterTexture(tex);
+        }
+
+        private Sprite CreateSkillBookSprite(int w, int h)
+        {
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            var pixels = new Color32[w * h];
+
+            Color frameTop = new Color32(118, 168, 244, 255);
+            Color frameBot = new Color32(66, 114, 206, 255);
+            Color coverTop = new Color32(42, 72, 142, 255);
+            Color coverBot = new Color32(22, 38, 86, 255);
+            Color spineCol = new Color32(20, 32, 72, 255);
+            Color pageCol = new Color32(216, 228, 246, 255);
+            Color runeBright = new Color32(104, 242, 168, 255);
+            Color runeMid = new Color32(48, 198, 146, 255);
+
+            float halfW = w * 0.42f;
+            float halfH = h * 0.42f;
+            float cornerR = w * 0.09f;
+            float borderPx = w * 0.055f;
+            float cx = w * 0.5f;
+            float cy = h * 0.5f;
+
+            Vector2 checkA = new Vector2(w * 0.36f, h * 0.46f);
+            Vector2 checkB = new Vector2(w * 0.49f, h * 0.32f);
+            Vector2 checkC = new Vector2(w * 0.72f, h * 0.58f);
+
+            for (int y = 0; y < h; y++)
+            {
+                float ny = (y + 0.5f) / h;
+                for (int x = 0; x < w; x++)
+                {
+                    float nx = (x + 0.5f) / w;
+                    Vector2 p = new Vector2(x + 0.5f, y + 0.5f);
+
+                    float px = Mathf.Abs(p.x - cx) - (halfW - cornerR);
+                    float py = Mathf.Abs(p.y - cy) - (halfH - cornerR);
+                    float dist = Mathf.Sqrt(Mathf.Max(px, 0f) * Mathf.Max(px, 0f) + Mathf.Max(py, 0f) * Mathf.Max(py, 0f))
+                                 + Mathf.Min(Mathf.Max(px, py), 0f) - cornerR;
+
+                    float outerAlpha = Mathf.Clamp01(0.8f - dist);
+                    if (outerAlpha <= 0.005f)
+                    {
+                        pixels[y * w + x] = new Color32(0, 0, 0, 0);
+                        continue;
+                    }
+
+                    float borderMix = Mathf.Clamp01(0.8f - (-borderPx - dist));
+                    Color cover = Color.Lerp(coverBot, coverTop, ny);
+                    Color frame = Color.Lerp(frameBot, frameTop, ny);
+
+                    // Left book spine strip
+                    if (nx >= 0.14f && nx <= 0.25f && ny >= 0.14f && ny <= 0.86f)
+                    {
+                        cover = Color.Lerp(cover, spineCol, 0.75f);
+                    }
+
+                    // Horizontal script lines on cover
+                    float line1 = SegmentDist(p, new Vector2(w * 0.32f, h * 0.68f), new Vector2(w * 0.74f, h * 0.68f)) - w * 0.022f;
+                    float line2 = SegmentDist(p, new Vector2(w * 0.32f, h * 0.55f), new Vector2(w * 0.66f, h * 0.55f)) - w * 0.020f;
+                    float line3 = SegmentDist(p, new Vector2(w * 0.32f, h * 0.42f), new Vector2(w * 0.54f, h * 0.42f)) - w * 0.020f;
+                    float aLines = Mathf.Clamp01(0.8f - Mathf.Min(line1, Mathf.Min(line2, line3)));
+                    cover = Color.Lerp(cover, pageCol, aLines * 0.85f);
+
+                    // Glowing green/teal rune check emblem
+                    float dRune = Mathf.Min(SegmentDist(p, checkA, checkB), SegmentDist(p, checkB, checkC)) - w * 0.036f;
+                    float aRune = Mathf.Clamp01(0.8f - dRune);
+                    float runeGlow = Mathf.Exp(-Mathf.Max(dRune, 0f) * 0.22f) * 0.35f;
+                    Color runeCol = Color.Lerp(runeMid, runeBright, ny);
+                    cover = Color.Lerp(cover, runeCol, Mathf.Clamp01(aRune + runeGlow));
+
+                    Color finalCol = Color.Lerp(cover, frame, borderMix);
+                    finalCol.a = outerAlpha;
+                    pixels[y * w + x] = finalCol;
                 }
             }
 
