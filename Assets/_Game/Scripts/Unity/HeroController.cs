@@ -1,24 +1,54 @@
 using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace RPGWaifuPluzze.Unity
 {
     /// <summary>
-    /// Controls the Hero screen (Hero.unity): manages tabs, hero grid cards,
-    /// outfit/expand-stats buttons (display-only in B22), and generates crisp
-    /// procedural sprites for card icons (silhouette, padlock, stars, pills).
+    /// Controls the Hero screen (Hero.unity): manages tabs (Anh hùng / Đội hình),
+    /// back-button tab behavior, camera/hero framing per tab, drag-rotate toggling,
+    /// and crisp procedural sprites for cards and formation UI.
     /// </summary>
     [ExecuteAlways]
     public class HeroController : MonoBehaviour
     {
+        private static readonly Color GoldColor = new Color32(0xDE, 0xBA, 0x6A, 255);
+        private static readonly Color MutedTabColor = new Color32(0xBD, 0xB4, 0xA2, 255);
+
         [Header("Scene References")]
+        [SerializeField] private SceneNavigator sceneNavigator;
+        [SerializeField] private Camera mainCamera;
         [SerializeField] private Transform heroRoot;
+        [SerializeField] private GameObject heroDragZone;
+        [SerializeField] private GameObject currencyPillsRoot;
+        [SerializeField] private GameObject heroTabContent;
+        [SerializeField] private GameObject formationTabContent;
         [SerializeField] private Button backButton;
         [SerializeField] private Button outfitButton;
         [SerializeField] private Button expandStatsButton;
         [SerializeField] private Button[] tabButtons;
         [SerializeField] private Button[] heroCardButtons;
+        [SerializeField] private Sprite tabActiveSprite;
+        [SerializeField] private Sprite tabInactiveSprite;
+
+        [Header("Tab Camera & Hero Framing")]
+        [SerializeField] private Vector3 heroTabCameraPos = new Vector3(0f, 0.50f, 9.20f);
+        [SerializeField] private Vector3 heroTabCameraEuler = new Vector3(12f, 180f, 0f);
+        [SerializeField] private float heroTabCameraFov = 55f;
+        [SerializeField] private Vector3 heroTabHeroPos = Vector3.zero;
+        [SerializeField] private Vector3 heroTabHeroEuler = Vector3.zero;
+
+        [SerializeField] private Vector3 formationTabCameraPos = new Vector3(0f, 0.45f, 8.20f);
+        [SerializeField] private Vector3 formationTabCameraEuler = new Vector3(11f, 180f, 0f);
+        [SerializeField] private float formationTabCameraFov = 55f;
+        [SerializeField] private Vector3 formationTabHeroPos = new Vector3(-0.42f, -0.55f, 0f);
+        [SerializeField] private Vector3 formationTabHeroEuler = Vector3.zero;
+
+        [Header("Formation Display-Only Buttons")]
+        [SerializeField] private Button formationStageSlot2Button;
+        [SerializeField] private Button formationCard1Button;
+        [SerializeField] private Button formationCard2Button;
 
         [Header("Procedural Card & HUD Graphics")]
         [SerializeField] private Image[] silhouetteImages;
@@ -28,6 +58,13 @@ namespace RPGWaifuPluzze.Unity
         [SerializeField] private Image expFillImage;
         [SerializeField] private Image equippedBadgeImage;
 
+        [Header("Procedural Formation Graphics")]
+        [SerializeField] private Image formationRingImage;
+        [SerializeField] private Image formationPlusCircleImage;
+        [SerializeField] private Image formationCard2PlusImage;
+        [SerializeField] private Image badgeMainImage;
+        [SerializeField] private Image badgeSupportImage;
+
         [SerializeField] private int activeTabIndex;
 
         private readonly List<Texture2D> _runtimeTextures = new List<Texture2D>();
@@ -35,20 +72,159 @@ namespace RPGWaifuPluzze.Unity
 
         public int ActiveTabIndex => activeTabIndex;
         public Transform HeroRoot => heroRoot;
+        public GameObject HeroDragZone => heroDragZone;
+        public GameObject CurrencyPillsRoot => currencyPillsRoot;
+        public GameObject HeroTabContent => heroTabContent;
+        public GameObject FormationTabContent => formationTabContent;
         public Button BackButton => backButton;
         public Button OutfitButton => outfitButton;
         public Button ExpandStatsButton => expandStatsButton;
         public Button[] TabButtons => tabButtons;
         public Button[] HeroCardButtons => heroCardButtons;
+        public Button FormationStageSlot2Button => formationStageSlot2Button;
+        public Button FormationCard1Button => formationCard1Button;
+        public Button FormationCard2Button => formationCard2Button;
 
         private void OnEnable()
         {
             ApplyProceduralSprites();
         }
 
+        private void Start()
+        {
+            if (Application.isPlaying)
+            {
+                SelectTab(activeTabIndex);
+            }
+        }
+
         private void OnDestroy()
         {
             ReleaseRuntimeSprites();
+        }
+
+        public void SelectHeroTab() => SelectTab(0);
+        public void SelectFormationTab() => SelectTab(1);
+
+        public void SelectTab(int tabIndex)
+        {
+            // B23: only tabs 0 (Anh hùng) and 1 (Đội hình) are implemented; tabs 2 & 3 are display-only.
+            if (tabIndex != 0 && tabIndex != 1)
+            {
+                return;
+            }
+
+            activeTabIndex = tabIndex;
+            bool isHeroTab = (tabIndex == 0);
+
+            if (heroTabContent != null) heroTabContent.SetActive(isHeroTab);
+            if (formationTabContent != null) formationTabContent.SetActive(!isHeroTab);
+            if (currencyPillsRoot != null) currencyPillsRoot.SetActive(isHeroTab);
+            if (heroDragZone != null) heroDragZone.SetActive(isHeroTab);
+
+            if (mainCamera != null)
+            {
+                mainCamera.transform.position = isHeroTab ? heroTabCameraPos : formationTabCameraPos;
+                mainCamera.transform.rotation = Quaternion.Euler(isHeroTab ? heroTabCameraEuler : formationTabCameraEuler);
+                mainCamera.fieldOfView = isHeroTab ? heroTabCameraFov : formationTabCameraFov;
+            }
+
+            if (heroRoot != null)
+            {
+                heroRoot.position = isHeroTab ? heroTabHeroPos : formationTabHeroPos;
+                heroRoot.rotation = Quaternion.Euler(isHeroTab ? heroTabHeroEuler : formationTabHeroEuler);
+            }
+
+            UpdateTabVisuals();
+        }
+
+        public void OnBackClicked()
+        {
+            // On Đội hình / Nâng cấp / Kỹ năng -> return to tab Anh hùng; on Anh hùng -> return to MainHall.
+            if (activeTabIndex != 0)
+            {
+                SelectTab(0);
+                return;
+            }
+
+            if (sceneNavigator != null)
+            {
+                sceneNavigator.OpenMainHall();
+            }
+        }
+
+        private void UpdateTabVisuals()
+        {
+            if (tabButtons == null) return;
+            for (int i = 0; i < tabButtons.Length; i++)
+            {
+                if (tabButtons[i] == null) continue;
+                bool isActive = (i == activeTabIndex);
+
+                Image img = tabButtons[i].GetComponent<Image>();
+                if (img != null)
+                {
+                    if (isActive && tabActiveSprite != null) img.sprite = tabActiveSprite;
+                    else if (!isActive && tabInactiveSprite != null) img.sprite = tabInactiveSprite;
+                }
+
+                TMP_Text label = tabButtons[i].GetComponentInChildren<TMP_Text>(true);
+                if (label != null)
+                {
+                    label.color = isActive ? GoldColor : MutedTabColor;
+                }
+            }
+        }
+
+        public void ConfigureFormationTab(
+            SceneNavigator nav,
+            Camera cam,
+            GameObject dragZone,
+            GameObject pillsRoot,
+            GameObject heroContent,
+            GameObject formationContent,
+            Sprite activeTabSpr,
+            Sprite inactiveTabSpr,
+            Vector3 formCamPos,
+            Vector3 formCamEuler,
+            float formCamFov,
+            Vector3 formHeroPos,
+            Vector3 formHeroEuler,
+            Button stageSlot2Btn,
+            Button card1Btn,
+            Button card2Btn,
+            Image ringImg,
+            Image plusCircleImg,
+            Image card2PlusImg,
+            Image mainBadgeImg,
+            Image supportBadgeImg)
+        {
+            sceneNavigator = nav;
+            mainCamera = cam;
+            heroDragZone = dragZone;
+            currencyPillsRoot = pillsRoot;
+            heroTabContent = heroContent;
+            formationTabContent = formationContent;
+            tabActiveSprite = activeTabSpr;
+            tabInactiveSprite = inactiveTabSpr;
+
+            formationTabCameraPos = formCamPos;
+            formationTabCameraEuler = formCamEuler;
+            formationTabCameraFov = formCamFov;
+            formationTabHeroPos = formHeroPos;
+            formationTabHeroEuler = formHeroEuler;
+
+            formationStageSlot2Button = stageSlot2Btn;
+            formationCard1Button = card1Btn;
+            formationCard2Button = card2Btn;
+
+            formationRingImage = ringImg;
+            formationPlusCircleImage = plusCircleImg;
+            formationCard2PlusImage = card2PlusImg;
+            badgeMainImage = mainBadgeImg;
+            badgeSupportImage = supportBadgeImg;
+
+            ApplyProceduralSprites();
         }
 
         public void SetReferences(
@@ -147,6 +323,38 @@ namespace RPGWaifuPluzze.Unity
                 equippedBadgeImage.sprite = badgeSprite;
                 equippedBadgeImage.type = Image.Type.Simple;
             }
+
+            if (formationRingImage != null)
+            {
+                formationRingImage.sprite = CreateEllipseRingSprite(200, 60, 4f, GoldColor);
+                formationRingImage.type = Image.Type.Simple;
+            }
+
+            if (formationPlusCircleImage != null)
+            {
+                formationPlusCircleImage.sprite = CreatePlusCircleSprite(96, 96, new Color32(16, 15, 22, 235), GoldColor, 3.5f);
+                formationPlusCircleImage.type = Image.Type.Simple;
+                formationPlusCircleImage.preserveAspect = true;
+            }
+
+            if (formationCard2PlusImage != null)
+            {
+                formationCard2PlusImage.sprite = CreatePlusGlyphSprite(96, 96, GoldColor);
+                formationCard2PlusImage.type = Image.Type.Simple;
+                formationCard2PlusImage.preserveAspect = true;
+            }
+
+            if (badgeMainImage != null)
+            {
+                badgeMainImage.sprite = CreateRoundedRectSprite(126, 38, 8f, new Color32(20, 92, 48, 255), GoldColor, 2f);
+                badgeMainImage.type = Image.Type.Simple;
+            }
+
+            if (badgeSupportImage != null)
+            {
+                badgeSupportImage.sprite = CreateRoundedRectSprite(126, 38, 8f, new Color32(40, 38, 48, 255), new Color32(110, 110, 120, 255), 2f);
+                badgeSupportImage.type = Image.Type.Simple;
+            }
         }
 
         private Sprite RegisterTexture(Texture2D tex)
@@ -191,6 +399,140 @@ namespace RPGWaifuPluzze.Unity
             _runtimeTextures.Clear();
         }
 
+        private Sprite CreateEllipseRingSprite(int w, int h, float strokePx, Color gold)
+        {
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            var pixels = new Color32[w * h];
+            float cx = w * 0.5f;
+            float cy = h * 0.5f;
+            float rx = cx - strokePx - 2f;
+            float ry = cy - strokePx - 2f;
+            float innerRx = rx * 0.78f;
+            float innerRy = ry * 0.72f;
+
+            for (int y = 0; y < h; y++)
+            {
+                float dy = (y + 0.5f) - cy;
+                for (int x = 0; x < w; x++)
+                {
+                    float dx = (x + 0.5f) - cx;
+
+                    // Approximate pixel distance to outer ellipse
+                    float kOuter = Mathf.Sqrt((dx * dx) / (rx * rx) + (dy * dy) / (ry * ry));
+                    float gradOuter = Mathf.Sqrt((dx * dx) / (rx * rx * rx * rx) + (dy * dy) / (ry * ry * ry * ry));
+                    float distOuter = gradOuter > 1e-5f ? Mathf.Abs(kOuter - 1f) / gradOuter : 999f;
+
+                    // Outer crisp 4px gold ring + soft glow
+                    float outerAlpha = Mathf.Clamp01((strokePx * 0.5f + 0.7f - distOuter) / 1.4f);
+                    float glowAlpha = Mathf.Exp(-distOuter * 0.28f) * 0.32f;
+
+                    // Inner faint ring
+                    float kInner = Mathf.Sqrt((dx * dx) / (innerRx * innerRx) + (dy * dy) / (innerRy * innerRy));
+                    float gradInner = Mathf.Sqrt((dx * dx) / (innerRx * innerRx * innerRx * innerRx) + (dy * dy) / (innerRy * innerRy * innerRy * innerRy));
+                    float distInner = gradInner > 1e-5f ? Mathf.Abs(kInner - 1f) / gradInner : 999f;
+                    float innerAlpha = Mathf.Clamp01((1.6f - distInner) / 1.4f) * 0.35f;
+
+                    // Subtle dark-gold interior fill
+                    float fillAlpha = kOuter < 1f ? 0.14f * (1f - kOuter * 0.5f) : 0f;
+
+                    float a = Mathf.Clamp01(Mathf.Max(outerAlpha, Mathf.Max(innerAlpha, glowAlpha + fillAlpha)));
+                    if (a > 0.005f)
+                    {
+                        Color c = gold;
+                        c.a = a;
+                        pixels[y * w + x] = c;
+                    }
+                    else
+                    {
+                        pixels[y * w + x] = new Color32(0, 0, 0, 0);
+                    }
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            return RegisterTexture(tex);
+        }
+
+        private Sprite CreatePlusCircleSprite(int w, int h, Color fill, Color gold, float borderPx)
+        {
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            var pixels = new Color32[w * h];
+            float cx = w * 0.5f;
+            float cy = h * 0.5f;
+            float r = Mathf.Min(cx, cy) - 2f;
+
+            float armHalfLen = r * 0.44f;
+            float armHalfThick = r * 0.105f;
+
+            for (int y = 0; y < h; y++)
+            {
+                float dy = (y + 0.5f) - cy;
+                for (int x = 0; x < w; x++)
+                {
+                    float dx = (x + 0.5f) - cx;
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy) - r;
+                    float outerAlpha = Mathf.Clamp01(0.7f - dist);
+                    if (outerAlpha <= 0f)
+                    {
+                        pixels[y * w + x] = new Color32(0, 0, 0, 0);
+                        continue;
+                    }
+
+                    float borderMix = Mathf.Clamp01(0.7f - (-borderPx - dist));
+                    Color c = Color.Lerp(fill, gold, borderMix);
+
+                    // Plus glyph in center
+                    float hBar = Mathf.Max(Mathf.Abs(dx) - armHalfLen, Mathf.Abs(dy) - armHalfThick);
+                    float vBar = Mathf.Max(Mathf.Abs(dx) - armHalfThick, Mathf.Abs(dy) - armHalfLen);
+                    float plusDist = Mathf.Min(hBar, vBar);
+                    float plusMix = Mathf.Clamp01(0.7f - plusDist);
+                    c = Color.Lerp(c, gold, plusMix);
+
+                    c.a *= outerAlpha;
+                    pixels[y * w + x] = c;
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            return RegisterTexture(tex);
+        }
+
+        private Sprite CreatePlusGlyphSprite(int w, int h, Color gold)
+        {
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            var pixels = new Color32[w * h];
+            float cx = w * 0.5f;
+            float cy = h * 0.5f;
+            float armHalfLen = Mathf.Min(cx, cy) * 0.68f;
+            float armHalfThick = Mathf.Min(cx, cy) * 0.14f;
+
+            for (int y = 0; y < h; y++)
+            {
+                float dy = (y + 0.5f) - cy;
+                for (int x = 0; x < w; x++)
+                {
+                    float dx = (x + 0.5f) - cx;
+                    float hBar = Mathf.Max(Mathf.Abs(dx) - armHalfLen, Mathf.Abs(dy) - armHalfThick);
+                    float vBar = Mathf.Max(Mathf.Abs(dx) - armHalfThick, Mathf.Abs(dy) - armHalfLen);
+                    float d = Mathf.Min(hBar, vBar);
+                    float alpha = Mathf.Clamp01(0.7f - d);
+                    if (alpha > 0f)
+                    {
+                        Color c = gold;
+                        c.a *= alpha;
+                        pixels[y * w + x] = c;
+                    }
+                    else
+                    {
+                        pixels[y * w + x] = new Color32(0, 0, 0, 0);
+                    }
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            return RegisterTexture(tex);
+        }
+
         private Sprite CreateSilhouetteSprite(int w, int h)
         {
             var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
@@ -199,17 +541,15 @@ namespace RPGWaifuPluzze.Unity
 
             for (int y = 0; y < h; y++)
             {
-                float ny = (y + 0.5f) / h; // 0 bottom, 1 top
+                float ny = (y + 0.5f) / h;
                 for (int x = 0; x < w; x++)
                 {
                     float nx = (x + 0.5f) / w;
 
-                    // Head circle at (0.5, 0.72), radius 0.175
                     float dxH = nx - 0.5f;
                     float dyH = ny - 0.72f;
                     float distHead = Mathf.Sqrt(dxH * dxH + dyH * dyH) - 0.175f;
 
-                    // Shoulders ellipse at (0.5, 0.14), rx 0.36, ry 0.36, clipped to ny >= 0.08
                     float dxS = (nx - 0.5f) / 0.36f;
                     float dyS = (ny - 0.14f) / 0.34f;
                     float distShoulders = (Mathf.Sqrt(dxS * dxS + dyS * dyS) - 1f) * 0.34f;
@@ -249,13 +589,11 @@ namespace RPGWaifuPluzze.Unity
                 {
                     float nx = (x + 0.5f) / w;
 
-                    // Shackle (arch): center (0.5, 0.60), radius 0.17, thickness 0.045, ny >= 0.52
                     float sx = nx - 0.5f;
                     float sy = Mathf.Max(ny - 0.62f, 0f);
                     float shackleRing = Mathf.Abs(Mathf.Sqrt(sx * sx + sy * sy) - 0.17f) - 0.042f;
                     if (ny < 0.50f) shackleRing = 1f;
 
-                    // Body rounded rect: center (0.5, 0.33), halfSize (0.28, 0.21), r=0.06
                     float bx = Mathf.Abs(nx - 0.5f) - 0.22f;
                     float by = Mathf.Abs(ny - 0.33f) - 0.15f;
                     float bodyDist = Mathf.Sqrt(Mathf.Max(bx, 0f) * Mathf.Max(bx, 0f) + Mathf.Max(by, 0f) * Mathf.Max(by, 0f))
@@ -269,7 +607,6 @@ namespace RPGWaifuPluzze.Unity
                         continue;
                     }
 
-                    // Keyhole cutout inside body
                     float khCircle = Mathf.Sqrt((nx - 0.5f) * (nx - 0.5f) + (ny - 0.37f) * (ny - 0.37f)) - 0.052f;
                     float khSlotX = Mathf.Abs(nx - 0.5f) - 0.024f;
                     float khSlotY = Mathf.Abs(ny - 0.28f) - 0.065f;
@@ -295,7 +632,6 @@ namespace RPGWaifuPluzze.Unity
             Color goldLight = new Color32(252, 218, 122, 255);
             Color goldDark = new Color32(218, 166, 68, 255);
 
-            // 5-pointed star polygon
             const int points = 5;
             float outerR = 0.44f;
             float innerR = 0.19f;
