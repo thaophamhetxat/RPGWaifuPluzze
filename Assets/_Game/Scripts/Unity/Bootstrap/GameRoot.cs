@@ -1,3 +1,4 @@
+using RPGWaifuPluzze.Core;
 using UnityEngine;
 
 namespace RPGWaifuPluzze.Unity
@@ -13,6 +14,9 @@ namespace RPGWaifuPluzze.Unity
         public static GameRoot Instance { get; private set; }
         public HeroFactory HeroFactory { get; private set; }
         public BossFactory BossFactory { get; private set; }
+        public ISaveService SaveService { get; private set; }
+        public PlayerSaveData SaveData { get; private set; }
+        public AutoSaveRunner AutoSaveRunner { get; private set; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void AutoInit()
@@ -34,6 +38,10 @@ namespace RPGWaifuPluzze.Unity
             DontDestroyOnLoad(gameObject);
             HeroFactory = new HeroFactory(new RebelClauseCostumeAssembler());
             BossFactory = new BossFactory();
+            SaveService = new LocalSaveService();
+            SaveData = SaveService.Load();
+            AutoSaveRunner = gameObject.AddComponent<AutoSaveRunner>();
+            AutoSaveRunner.Initialize(SaveService, SaveData);
         }
     }
 }

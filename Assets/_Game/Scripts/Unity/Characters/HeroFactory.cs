@@ -34,7 +34,7 @@ namespace RPGWaifuPluzze.Unity
             return null;
         }
 
-        /// <summary>Applies the persisted worn costume (PlayerPrefs) to the hero on heroRoot. Returns the active model.</summary>
+        /// <summary>Applies the persisted worn costume (save) to the hero on heroRoot. Returns the active model.</summary>
         public GameObject CreateWorn(string heroId, Transform heroRoot, GameObject currentHeroModel, RuntimeAnimatorController animatorController, GameObject facialPrefab, CostumeConfig[] costumes)
         {
             if (heroId != RebelClauseId)

@@ -12,7 +12,7 @@ namespace RPGWaifuPluzze.Unity
         public int CostumeCount => RebelClauseAssembler.CostumeCount;
 
         /// <summary>
-        /// Reads the persisted worn costume from PlayerPrefs and applies it to heroRoot.
+        /// Reads the persisted worn costume from the save and applies it to heroRoot.
         /// If costume 0 (Vari05) is already active, normalizes the hierarchy and binds the stable Animator on heroRoot.
         /// </summary>
         public GameObject ApplyWornCostume(

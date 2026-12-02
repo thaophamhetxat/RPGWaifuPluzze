@@ -51,13 +51,26 @@ namespace RPGWaifuPluzze.Unity
 
         public static int GetWornCostumeIndex()
         {
-            return Mathf.Clamp(PlayerPrefs.GetInt(GameConstants.PlayerPrefsKeys.WornCostume, 0), 0, CostumeCount - 1);
+            if (GameRoot.Instance != null && GameRoot.Instance.SaveData != null)
+            {
+                return Mathf.Clamp(GameRoot.Instance.SaveData.costumes.wornIndex, 0, CostumeCount - 1);
+            }
+            Debug.LogError("[RebelClauseAssembler] GameRoot/SaveData is missing; worn costume defaults to 0.");
+            return 0;
         }
 
         public static void SaveWornCostumeIndex(int costumeIndex)
         {
-            PlayerPrefs.SetInt(GameConstants.PlayerPrefsKeys.WornCostume, Mathf.Clamp(costumeIndex, 0, CostumeCount - 1));
-            PlayerPrefs.Save();
+            if (GameRoot.Instance == null || GameRoot.Instance.SaveData == null)
+            {
+                Debug.LogError("[RebelClauseAssembler] GameRoot/SaveData is missing; worn costume was not saved.");
+                return;
+            }
+            GameRoot.Instance.SaveData.costumes.wornIndex = Mathf.Clamp(costumeIndex, 0, CostumeCount - 1);
+            if (GameRoot.Instance.AutoSaveRunner != null)
+            {
+                GameRoot.Instance.AutoSaveRunner.SaveNow();
+            }
         }
 
         public void Assemble()
