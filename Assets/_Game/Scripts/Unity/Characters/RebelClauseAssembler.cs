@@ -9,7 +9,6 @@ namespace RPGWaifuPluzze.Unity
         private const string DefaultWeaponBoneName = "Bip001 R Hand";
         private const string ExpectedAnimRootName = "Hero_Clause_Traitor_Vari05_Body";
 
-        public const string WornCostumePrefKey = "HeroWornCostume";
         public const int CostumeCount = 3;
 
         [SerializeField] private GameObject hairRoot;
@@ -49,12 +48,12 @@ namespace RPGWaifuPluzze.Unity
 
         public static int GetWornCostumeIndex()
         {
-            return Mathf.Clamp(PlayerPrefs.GetInt(WornCostumePrefKey, 0), 0, CostumeCount - 1);
+            return Mathf.Clamp(PlayerPrefs.GetInt(GameConstants.PlayerPrefsKeys.WornCostume, 0), 0, CostumeCount - 1);
         }
 
         public static void SaveWornCostumeIndex(int costumeIndex)
         {
-            PlayerPrefs.SetInt(WornCostumePrefKey, Mathf.Clamp(costumeIndex, 0, CostumeCount - 1));
+            PlayerPrefs.SetInt(GameConstants.PlayerPrefsKeys.WornCostume, Mathf.Clamp(costumeIndex, 0, CostumeCount - 1));
             PlayerPrefs.Save();
         }
 

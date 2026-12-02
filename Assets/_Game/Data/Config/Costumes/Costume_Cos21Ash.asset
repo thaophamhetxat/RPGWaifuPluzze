@@ -1,0 +1,22 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fcec867f768214f42bce452c58aa5fac, type: 3}
+  m_Name: Costume_Cos21Ash
+  m_EditorClassIdentifier: Game.Unity::RPGWaifuPluzze.Unity.CostumeConfig
+  bodyPrefab: {fileID: 919132149155446097, guid: cb540d12040286e4ba95fd655524e7b2,
+    type: 3}
+  weaponPrefab: {fileID: 919132149155446097, guid: 4dc7b053a061ec04ca31341f4e1d6539,
+    type: 3}
+  hairPrefab: {fileID: 919132149155446097, guid: 8ec645bf791e4674586169eaaf1cfb68,
+    type: 3}
+  title: Cos21Ash
+  description: "Trang ph\u1EE5c Cos21Ash c\u1EE7a Rebel Clause."

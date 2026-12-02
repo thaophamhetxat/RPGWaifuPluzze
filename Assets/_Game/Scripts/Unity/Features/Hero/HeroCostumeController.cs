@@ -37,20 +37,6 @@ namespace RPGWaifuPluzze.Unity
         private const string ActionLabelEquipped = "ĐANG DÙNG";
         private const string ActionLabelEquip = "MẶC";
 
-        private static readonly string[] CostumeTitles =
-        {
-            "Vari05 — Trang phục Mặc định",
-            "Cos20Advance",
-            "Cos21Ash"
-        };
-
-        private static readonly string[] CostumeDescriptions =
-        {
-            "Trang phục mặc định của Rebel Clause.",
-            "Trang phục Cos20Advance của Rebel Clause.",
-            "Trang phục Cos21Ash của Rebel Clause."
-        };
-
         [Header("Scene References")]
         [SerializeField] private SceneNavigator sceneNavigator;
         [SerializeField] private Transform heroRoot;
@@ -69,9 +55,7 @@ namespace RPGWaifuPluzze.Unity
         [Header("Costume 3D Assets (0=Vari05, 1=Cos20Advance, 2=Cos21Ash)")]
         [SerializeField] private RuntimeAnimatorController heroAnimatorController;
         [SerializeField] private GameObject facialPrefab;
-        [SerializeField] private GameObject[] bodyPrefabs;
-        [SerializeField] private GameObject[] weaponPrefabs;
-        [SerializeField] private GameObject[] hairPrefabs;
+        [SerializeField] private CostumeConfig[] costumes;
 
         [Header("Procedural Graphics")]
         [SerializeField] private Image equippedBadgeImage;
@@ -127,14 +111,15 @@ namespace RPGWaifuPluzze.Unity
                 }
                 else
                 {
+                    ExtractCostumePrefabs(out GameObject[] bodies, out GameObject[] weapons, out GameObject[] hairs);
                     currentHeroModel = RebelClauseAssembler.ApplyWornCostume(
                         heroRoot,
                         currentHeroModel,
                         heroAnimatorController,
                         facialPrefab,
-                        bodyPrefabs,
-                        weaponPrefabs,
-                        hairPrefabs);
+                        bodies,
+                        weapons,
+                        hairs);
                 }
 
                 SelectCostume(selectedIndex);
@@ -152,19 +137,21 @@ namespace RPGWaifuPluzze.Unity
 
         public void SelectNextCostume()
         {
-            int count = CostumeTitles.Length;
+            int count = costumes != null ? costumes.Length : 0;
+            if (count == 0) return;
             SelectCostume((selectedIndex + 1) % count);
         }
 
         public void SelectPrevCostume()
         {
-            int count = CostumeTitles.Length;
+            int count = costumes != null ? costumes.Length : 0;
+            if (count == 0) return;
             SelectCostume((selectedIndex - 1 + count) % count);
         }
 
         public void SelectCostume(int index)
         {
-            int count = CostumeTitles.Length;
+            int count = costumes != null ? costumes.Length : 0;
             if (count == 0) return;
 
             selectedIndex = ((index % count) + count) % count;
@@ -203,15 +190,16 @@ namespace RPGWaifuPluzze.Unity
 
         private bool SwapHeroCostume(int costumeIndex)
         {
+            ExtractCostumePrefabs(out GameObject[] bodies, out GameObject[] weapons, out GameObject[] hairs);
             if (!RebelClauseAssembler.SwapCostume(
                 heroRoot,
                 currentHeroModel,
                 costumeIndex,
                 heroAnimatorController,
                 facialPrefab,
-                bodyPrefabs,
-                weaponPrefabs,
-                hairPrefabs,
+                bodies,
+                weapons,
+                hairs,
                 out GameObject newHeroModel))
             {
                 return false;
@@ -219,6 +207,21 @@ namespace RPGWaifuPluzze.Unity
 
             currentHeroModel = newHeroModel;
             return true;
+        }
+
+        private void ExtractCostumePrefabs(out GameObject[] bodies, out GameObject[] weapons, out GameObject[] hairs)
+        {
+            int count = costumes != null ? costumes.Length : 0;
+            bodies = new GameObject[count];
+            weapons = new GameObject[count];
+            hairs = new GameObject[count];
+            for (int i = 0; i < count; i++)
+            {
+                if (costumes[i] == null) continue;
+                bodies[i] = costumes[i].bodyPrefab;
+                weapons[i] = costumes[i].weaponPrefab;
+                hairs[i] = costumes[i].hairPrefab;
+            }
         }
 
         private void BindSwipeTrigger()
@@ -281,14 +284,18 @@ namespace RPGWaifuPluzze.Unity
 
         private void ApplySelectionVisuals()
         {
-            if (costumeTitleText != null)
+            CostumeConfig selectedConfig = (costumes != null && selectedIndex >= 0 && selectedIndex < costumes.Length)
+                ? costumes[selectedIndex]
+                : null;
+
+            if (costumeTitleText != null && selectedConfig != null)
             {
-                costumeTitleText.text = CostumeTitles[selectedIndex];
+                costumeTitleText.text = selectedConfig.title;
             }
 
-            if (costumeDescText != null)
+            if (costumeDescText != null && selectedConfig != null)
             {
-                costumeDescText.text = CostumeDescriptions[selectedIndex];
+                costumeDescText.text = selectedConfig.description;
             }
 
             bool isSelectedEquipped = (selectedIndex == equippedIndex);

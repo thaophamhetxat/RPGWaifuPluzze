@@ -1,0 +1,22 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fcec867f768214f42bce452c58aa5fac, type: 3}
+  m_Name: Costume_Cos20Advance
+  m_EditorClassIdentifier: Game.Unity::RPGWaifuPluzze.Unity.CostumeConfig
+  bodyPrefab: {fileID: 919132149155446097, guid: 2f4e1f8d8b666094a9842483bc78764d,
+    type: 3}
+  weaponPrefab: {fileID: 919132149155446097, guid: eae614ff35680b345b2041d88519a4c7,
+    type: 3}
+  hairPrefab: {fileID: 919132149155446097, guid: 10869d9efb73a4a45abbbb9efbd14bdb,
+    type: 3}
+  title: Cos20Advance
+  description: "Trang ph\u1EE5c Cos20Advance c\u1EE7a Rebel Clause."
