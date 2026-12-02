@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1ab86985a78d82244b0c676e7910939c, type: 3}
+  m_Name: Item_helmet_256
+  m_EditorClassIdentifier: Game.Unity::RPGWaifuPluzze.Unity.ItemConfig
+  itemId: helmet_256
+  displayName: "M\u0169 H\u1EAFc Long"
+  icon: {fileID: 21300000, guid: f73626dc1bf27034093150b99bae6b1c, type: 3}
+  rarity: 3
+  category: 1
+  equipSlot: 2
+  statSummary: "Th\u1EE7 +10"
+  description: "Chi\u1EBFn kh\xF4i r\xE8n t\u1EEB v\u1EA3y H\u1EAFc Long c\u1EE9ng
+    c\xE1p.\nB\u1EA3o v\u1EC7 v\u1EEFng ch\u1EAFc tr\u01B0\u1EDBc nh\u1EEFng \u0111\xF2n
+    c\xF4ng k\xEDch\nch\xED m\u1EA1ng."

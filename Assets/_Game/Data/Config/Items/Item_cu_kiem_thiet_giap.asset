@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1ab86985a78d82244b0c676e7910939c, type: 3}
+  m_Name: Item_cu_kiem_thiet_giap
+  m_EditorClassIdentifier: Game.Unity::RPGWaifuPluzze.Unity.ItemConfig
+  itemId: cu_kiem_thiet_giap
+  displayName: "C\u1EF1 Ki\u1EBFm Thi\u1EBFt Gi\xE1p"
+  icon: {fileID: 21300000, guid: 9ec8a3a68b64c2f46b44c2c755088566, type: 3}
+  rarity: 3
+  category: 1
+  equipSlot: 1
+  statSummary: ATK +10%
+  description: "\u0110\u1EA1i ki\u1EBFm r\xE8n t\u1EEB huy\u1EC1n thi\u1EBFt n\u1EB7ng
+    tr\u1ECBch.\nM\u1ED7i c\xFA b\u1ED5 xu\u1ED1ng mang theo uy l\u1EF1c nghi\u1EC1n
+    n\xE1t\nm\u1ECDi ch\u01B0\u1EDBng ng\u1EA1i."

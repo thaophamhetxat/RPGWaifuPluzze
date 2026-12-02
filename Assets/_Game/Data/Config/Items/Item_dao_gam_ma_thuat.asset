@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1ab86985a78d82244b0c676e7910939c, type: 3}
+  m_Name: Item_dao_gam_ma_thuat
+  m_EditorClassIdentifier: Game.Unity::RPGWaifuPluzze.Unity.ItemConfig
+  itemId: dao_gam_ma_thuat
+  displayName: "Dao G\u0103m Ma Thu\u1EADt"
+  icon: {fileID: 21300000, guid: 04b1e26475786b24c9bfad0ce00ee23e, type: 3}
+  rarity: 4
+  category: 1
+  equipSlot: 1
+  statSummary: ATK +10%
+  description: "\u0110o\u1EA3n \u0111ao kh\u1EAFc ph\xF9 v\u0103n \u1EA9n gi\u1EA5u
+    ma l\u1EF1c.\nNh\u1EB9 nh\xE0ng, chu\u1EA9n x\xE1c v\xE0 \u0111\u1EB7c bi\u1EC7t
+    nguy hi\u1EC3m\ntrong nh\u1EEFng \u0111\xF2n t\u1EADp k\xEDch."

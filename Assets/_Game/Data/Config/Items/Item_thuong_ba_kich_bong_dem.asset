@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1ab86985a78d82244b0c676e7910939c, type: 3}
+  m_Name: Item_thuong_ba_kich_bong_dem
+  m_EditorClassIdentifier: Game.Unity::RPGWaifuPluzze.Unity.ItemConfig
+  itemId: thuong_ba_kich_bong_dem
+  displayName: "Th\u01B0\u01A1ng Ba K\xEDch B\xF3ng \u0110\xEAm"
+  icon: {fileID: 21300000, guid: 3fd0b29b16786ff43895fcd108750f43, type: 3}
+  rarity: 2
+  category: 1
+  equipSlot: 1
+  statSummary: ATK +10%
+  description: "Tr\u01B0\u1EDDng th\u01B0\u01A1ng ph\u1EE7 m\xE0n s\u01B0\u01A1ng
+    u t\u1ED1i.\n\u0110\u1EA7u th\u01B0\u01A1ng s\u1EAFc nh\u1ECDn c\xF3 th\u1EC3
+    ph\xE1 v\u1EE1 h\xE0ng ph\xF2ng\nth\u1EE7 d\xE0y \u0111\u1EB7c c\u1EE7a \u0111\u1ED1i
+    ph\u01B0\u01A1ng."

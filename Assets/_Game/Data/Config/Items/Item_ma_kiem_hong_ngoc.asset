@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1ab86985a78d82244b0c676e7910939c, type: 3}
+  m_Name: Item_ma_kiem_hong_ngoc
+  m_EditorClassIdentifier: Game.Unity::RPGWaifuPluzze.Unity.ItemConfig
+  itemId: ma_kiem_hong_ngoc
+  displayName: "Ma Ki\u1EBFm H\u1ED3ng Ng\u1ECDc"
+  icon: {fileID: 21300000, guid: f47a3d52504b3584ca8c9ad8794f30d2, type: 3}
+  rarity: 2
+  category: 1
+  equipSlot: 1
+  statSummary: ATK +10%
+  description: "Th\xE2n ki\u1EBFm kh\u1EA3m h\u1ED3ng ng\u1ECDc r\u1EF1c ch\xE1y.\nM\u1ED7i
+    nh\xE1t ch\xE9m \u0111\u1EC1u b\xF9ng l\xEAn lu\u1ED3ng h\u1ECFa kh\xED\ns\u1EAFc
+    b\xE9n kh\xF3 l\u01B0\u1EDDng."

@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1ab86985a78d82244b0c676e7910939c, type: 3}
+  m_Name: Item_peach_hp
+  m_EditorClassIdentifier: Game.Unity::RPGWaifuPluzze.Unity.ItemConfig
+  itemId: peach_hp
+  displayName: "\u0110\xE0o Ti\xEAn"
+  icon: {fileID: 21300000, guid: 3987bd323c070484487f6e63c2d10aaa, type: 3}
+  rarity: 0
+  category: 2
+  equipSlot: 0
+  statSummary: "H\u1ED3i ph\u1EE5c"
+  description: "Tr\xE1i \u0111\xE0o th\u01A1m ng\xE1t k\u1EBFt tinh t\u1EEB ti\xEAn
+    kh\xED.\nGi\xFAp h\u1ED3i ph\u1EE5c sinh l\u1EF1c v\xE0 xua tan m\u1EC7t m\u1ECFi\nngay
+    l\u1EADp t\u1EE9c."

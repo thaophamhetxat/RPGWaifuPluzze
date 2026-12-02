@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1ab86985a78d82244b0c676e7910939c, type: 3}
+  m_Name: Item_cap_song_dao_nguyet_anh
+  m_EditorClassIdentifier: Game.Unity::RPGWaifuPluzze.Unity.ItemConfig
+  itemId: cap_song_dao_nguyet_anh
+  displayName: "Song \u0110ao Nguy\u1EC7t \xC1nh"
+  icon: {fileID: 21300000, guid: 4791e0eea0762074698eebc34a4370d1, type: 3}
+  rarity: 2
+  category: 1
+  equipSlot: 1
+  statSummary: ATK +10%
+  description: "C\u1EB7p song \u0111ao \u0111\u1ED3ng b\u1ED9 nh\u1EB9 nh\u01B0 c\xE1nh
+    \xE9n.\nCho ph\xE9p ng\u01B0\u1EDDi s\u1EED d\u1EE5ng li\xEAn ho\xE0n c\xF4ng
+    k\xEDch\nv\u1EDBi t\u1ED1c \u0111\u1ED9 ch\u1EDBp nho\xE1ng."
