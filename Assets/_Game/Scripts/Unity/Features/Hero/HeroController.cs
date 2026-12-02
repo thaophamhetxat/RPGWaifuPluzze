@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using System.Globalization;
+using RPGWaifuPluzze.Core;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -118,8 +120,37 @@ namespace RPGWaifuPluzze.Unity
         [SerializeField] private GameObject facialPrefab;
         [SerializeField] private CostumeConfig[] costumes;
 
+        [Header("Data Binding (D04)")]
+        [SerializeField] private HeroConfig heroConfig;
+        [SerializeField] private TMP_Text[] heroNameTexts;
+        [SerializeField] private TMP_Text[] heroClassTexts;
+        [SerializeField] private TMP_Text[] heroLevelTexts;
+        [SerializeField] private TMP_Text heroSubText;
+        [SerializeField] private TMP_Text levelCurText;
+        [SerializeField] private TMP_Text statsPowerText;
+        [SerializeField] private TMP_Text statHpText;
+        [SerializeField] private TMP_Text statManaText;
+        [SerializeField] private TMP_Text statAtkText;
+        [SerializeField] private TMP_Text statDefText;
+        [SerializeField] private TMP_Text[] statValueTexts;
+        [SerializeField] private TMP_Text[] skillNameTexts;
+        [SerializeField] private TMP_Text[] skillLevelTexts;
+        [SerializeField] private Image[] skillIconImages;
+        [SerializeField] private TMP_Text skillTitleText;
+        [SerializeField] private TMP_Text skillTypeText;
+        [SerializeField] private TMP_Text skillDescText;
+        [SerializeField] private TMP_Text skillCooldownText;
+        [SerializeField] private TMP_Text skillEnergyText;
+        [SerializeField] private TMP_Text skillLockDescText;
+        [SerializeField] private TMP_Text goldValueText;
+        [SerializeField] private TMP_Text gemValueText;
+
         private static bool _persistedStatsExpanded;
         private bool _isStatsExpanded;
+        private int _selectedSkillIndex;
+        private Sprite _selectedSkillRingSprite;
+        private Sprite _unselectedSkillRingSprite;
+        private Sprite _lockedSkillRingSprite;
 
         private readonly List<Texture2D> _runtimeTextures = new List<Texture2D>();
         private readonly List<Sprite> _runtimeSprites = new List<Sprite>();
@@ -176,6 +207,18 @@ namespace RPGWaifuPluzze.Unity
                         {
                             currentHeroModel = wornModel;
                         }
+                    }
+                }
+
+                RefreshHeroFromConfig();
+
+                if (skillSlotButtons != null)
+                {
+                    for (int i = 0; i < skillSlotButtons.Length; i++)
+                    {
+                        if (skillSlotButtons[i] == null) continue;
+                        int capturedIndex = i;
+                        skillSlotButtons[i].onClick.AddListener(() => SelectSkill(capturedIndex));
                     }
                 }
             }
@@ -336,6 +379,269 @@ namespace RPGWaifuPluzze.Unity
                     label.color = isActive ? GoldColor : MutedTabColor;
                 }
             }
+        }
+
+        public static string FormatSkillLevel(SkillConfig skill)
+        {
+            if (skill == null) return "";
+            return skill.isPassive ? "Bị động" : $"Lv.{skill.level}/{skill.maxLevel}";
+        }
+
+        public static string FormatStatValue(int index, HeroConfig hero)
+        {
+            if (hero == null) return "";
+            return index switch
+            {
+                0 => $"{hero.hp}",
+                1 => $"{hero.mana}",
+                2 => $"{hero.attack}",
+                3 => $"{hero.defense}",
+                4 => $"{hero.speed}",
+                5 => $"{hero.critRate}%",
+                6 => $"{hero.critDamage}%",
+                7 => $"{hero.dodge}%",
+                8 => $"{hero.accuracy}%",
+                _ => ""
+            };
+        }
+
+        public static string FormatPower(int power)
+        {
+            return $"Lực chiến: {power.ToString("N0", CultureInfo.InvariantCulture)}";
+        }
+
+        public static string FormatSkillCooldown(SkillConfig skill)
+        {
+            if (skill == null || skill.cooldownSeconds <= 0) return "";
+            return $"Hồi chiêu: {skill.cooldownSeconds}s";
+        }
+
+        public static string FormatSkillEnergy(SkillConfig skill)
+        {
+            if (skill == null || skill.energyCost <= 0) return "";
+            return $"Năng lượng: <color=#DEBA6A>{skill.energyCost} {skill.energyKind}</color>";
+        }
+
+        public static string ApplySkillDescColors(string plainDescription)
+        {
+            if (string.IsNullOrEmpty(plainDescription)) return "";
+            string result = plainDescription;
+            result = result.Replace("180% -> 210%", "<color=#4CE07A>180% -> 210%</color>");
+            result = result.Replace("sát thương Kiếm lên", "sát thương <color=#F0786E>Kiếm</color> lên");
+            result = result.Replace("trong 3 lượt", "trong <color=#F5A623>3</color> lượt");
+            return result;
+        }
+
+        private void RefreshHeroFromConfig()
+        {
+            if (heroConfig == null)
+            {
+                Debug.LogError("[HeroController] HeroConfig is not assigned.", this);
+                return;
+            }
+
+            int level = 1;
+            PlayerSaveData save = GameRoot.Instance != null ? GameRoot.Instance.SaveData : null;
+            if (save != null && save.heroes != null && save.heroes.ownedHeroes != null)
+            {
+                HeroSaveData found = null;
+                for (int i = 0; i < save.heroes.ownedHeroes.Count; i++)
+                {
+                    if (save.heroes.ownedHeroes[i] != null && save.heroes.ownedHeroes[i].heroId == heroConfig.heroId)
+                    {
+                        found = save.heroes.ownedHeroes[i];
+                        break;
+                    }
+                }
+                if (found == null && !string.IsNullOrEmpty(save.heroes.activeHeroId))
+                {
+                    for (int i = 0; i < save.heroes.ownedHeroes.Count; i++)
+                    {
+                        if (save.heroes.ownedHeroes[i] != null && save.heroes.ownedHeroes[i].heroId == save.heroes.activeHeroId)
+                        {
+                            found = save.heroes.ownedHeroes[i];
+                            break;
+                        }
+                    }
+                }
+                if (found != null)
+                {
+                    level = found.level;
+                }
+                else
+                {
+                    Debug.LogError($"[HeroController] HeroSaveData not found for '{heroConfig.heroId}'; defaulting level to 1.", this);
+                }
+            }
+            else
+            {
+                Debug.LogWarning("[HeroController] SaveData.heroes is not available; defaulting level to 1.", this);
+            }
+
+            SetTextArray(heroNameTexts, heroConfig.displayName, nameof(heroNameTexts));
+            SetTextArray(heroClassTexts, heroConfig.heroClass, nameof(heroClassTexts));
+            SetTextArray(heroLevelTexts, $"Cấp {level} / {heroConfig.maxLevel}", nameof(heroLevelTexts));
+            SetTextSingle(heroSubText, $"{heroConfig.heroClass} • Cấp {level}", nameof(heroSubText));
+            SetTextSingle(levelCurText, $"Cấp {level}", nameof(levelCurText));
+            SetTextSingle(statsPowerText, FormatPower(heroConfig.power), nameof(statsPowerText));
+
+            SetTextSingle(statHpText, $"HP {heroConfig.hp}", nameof(statHpText));
+            SetTextSingle(statManaText, $"Mana {heroConfig.mana}", nameof(statManaText));
+            SetTextSingle(statAtkText, $"Công {heroConfig.attack}", nameof(statAtkText));
+            SetTextSingle(statDefText, $"Thủ {heroConfig.defense}", nameof(statDefText));
+
+            if (statValueTexts != null && statValueTexts.Length == 9)
+            {
+                for (int i = 0; i < 9; i++)
+                {
+                    if (statValueTexts[i] != null)
+                    {
+                        statValueTexts[i].text = FormatStatValue(i, heroConfig);
+                    }
+                }
+            }
+            else
+            {
+                Debug.LogError("[HeroController] statValueTexts must have 9 elements.", this);
+                return;
+            }
+
+            if (save != null && save.player != null)
+            {
+                SetTextSingle(goldValueText, save.player.gold.ToString(), nameof(goldValueText));
+                SetTextSingle(gemValueText, save.player.gems.ToString(), nameof(gemValueText));
+            }
+            else
+            {
+                Debug.LogWarning("[HeroController] SaveData.player is not available; keeping scene currency text.", this);
+            }
+
+            if (heroConfig.skills != null && heroConfig.skills.Count == 4 &&
+                skillNameTexts != null && skillNameTexts.Length == 4 &&
+                skillLevelTexts != null && skillLevelTexts.Length == 4 &&
+                skillIconImages != null && skillIconImages.Length == 4)
+            {
+                for (int i = 0; i < 4; i++)
+                {
+                    SkillConfig sk = heroConfig.skills[i];
+                    if (sk == null) continue;
+                    if (skillNameTexts[i] != null) skillNameTexts[i].text = sk.displayName.ToUpperInvariant();
+                    if (skillLevelTexts[i] != null) skillLevelTexts[i].text = FormatSkillLevel(sk);
+                    if (skillIconImages[i] != null)
+                    {
+                        if (sk.icon != null)
+                        {
+                            skillIconImages[i].sprite = sk.icon;
+                        }
+                        else
+                        {
+                            Debug.LogWarning($"[HeroController] Skill '{sk.skillId}' has null icon; keeping scene sprite.", this);
+                        }
+                    }
+                }
+            }
+            else
+            {
+                Debug.LogError("[HeroController] Skills config or skill UI arrays do not have 4 elements.", this);
+                return;
+            }
+
+            SelectSkill(0);
+        }
+
+        public void SelectSkill(int index)
+        {
+            if (heroConfig == null || heroConfig.skills == null || index < 0 || index >= heroConfig.skills.Count)
+            {
+                Debug.LogWarning($"[HeroController] SelectSkill index {index} out of range.", this);
+                return;
+            }
+
+            _selectedSkillIndex = index;
+            SkillConfig skill = heroConfig.skills[index];
+            if (skill == null) return;
+
+            SetTextSingle(skillTitleText, skill.displayName.ToUpperInvariant(), nameof(skillTitleText));
+            SetTextSingle(skillTypeText, string.IsNullOrEmpty(skill.skillType) ? "" : skill.skillType, nameof(skillTypeText));
+            SetTextSingle(skillDescText, ApplySkillDescColors(skill.description), nameof(skillDescText));
+            SetTextSingle(skillCooldownText, FormatSkillCooldown(skill), nameof(skillCooldownText));
+            SetTextSingle(skillEnergyText, FormatSkillEnergy(skill), nameof(skillEnergyText));
+
+            // Slot 3 (Lac Hong) holds skillLockedPadlockImage and skillLockDescText directly in Hero.unity.
+            if (heroConfig.skills.Count > 3 && heroConfig.skills[3] != null)
+            {
+                bool slot3Locked = heroConfig.skills[3].isPassive;
+                if (skillLockedPadlockImage != null)
+                {
+                    skillLockedPadlockImage.gameObject.SetActive(slot3Locked);
+                }
+                if (skillLockDescText != null)
+                {
+                    skillLockDescText.text = slot3Locked ? heroConfig.skills[3].unlockText : "";
+                    skillLockDescText.gameObject.SetActive(slot3Locked);
+                }
+            }
+
+            // Move SelectedGlow under the selected skill slot and update all 4 border ring sprites.
+            if (skillSelectedGlowImage != null && skillSlotButtons != null && index < skillSlotButtons.Length && skillSlotButtons[index] != null)
+            {
+                skillSelectedGlowImage.transform.SetParent(skillSlotButtons[index].transform, false);
+                skillSelectedGlowImage.transform.SetAsFirstSibling();
+                skillSelectedGlowImage.gameObject.SetActive(true);
+            }
+
+            for (int i = 0; i < heroConfig.skills.Count; i++)
+            {
+                Image borderImg = GetSkillBorderImage(i);
+                if (borderImg == null) continue;
+                if (i == _selectedSkillIndex && _selectedSkillRingSprite != null)
+                {
+                    borderImg.sprite = _selectedSkillRingSprite;
+                }
+                else if (heroConfig.skills[i] != null && heroConfig.skills[i].isPassive && _lockedSkillRingSprite != null)
+                {
+                    borderImg.sprite = _lockedSkillRingSprite;
+                }
+                else if (_unselectedSkillRingSprite != null)
+                {
+                    borderImg.sprite = _unselectedSkillRingSprite;
+                }
+            }
+        }
+
+        private Image GetSkillBorderImage(int slotIndex)
+        {
+            return slotIndex switch
+            {
+                0 => skillSelectedBorderImage,
+                1 => (skillUnselectedBorderImages != null && skillUnselectedBorderImages.Length > 0) ? skillUnselectedBorderImages[0] : null,
+                2 => (skillUnselectedBorderImages != null && skillUnselectedBorderImages.Length > 1) ? skillUnselectedBorderImages[1] : null,
+                3 => skillLockedBorderImage,
+                _ => null
+            };
+        }
+
+        private void SetTextArray(TMP_Text[] targets, string value, string fieldName)
+        {
+            if (targets == null || targets.Length == 0)
+            {
+                Debug.LogWarning($"[HeroController] Field '{fieldName}' is null or empty.", this);
+                return;
+            }
+            for (int i = 0; i < targets.Length; i++)
+            {
+                if (targets[i] != null) targets[i].text = value;
+            }
+        }
+
+        private void SetTextSingle(TMP_Text target, string value, string fieldName)
+        {
+            if (target == null)
+            {
+                Debug.LogWarning($"[HeroController] Field '{fieldName}' is not assigned.", this);
+                return;
+            }
+            target.text = value;
         }
 
         public void ConfigureFormationTab(
@@ -676,7 +982,8 @@ namespace RPGWaifuPluzze.Unity
             if (skillSelectedBorderImage != null)
             {
                 // 9px in 256px texture renders at ~6px on 170x170 UI rect
-                skillSelectedBorderImage.sprite = CreateCircleRingSprite(256, 256, 9f, new Color32(250, 224, 150, 255));
+                _selectedSkillRingSprite = CreateCircleRingSprite(256, 256, 9f, new Color32(250, 224, 150, 255));
+                skillSelectedBorderImage.sprite = _selectedSkillRingSprite;
                 skillSelectedBorderImage.type = Image.Type.Simple;
                 skillSelectedBorderImage.preserveAspect = true;
             }
@@ -684,12 +991,12 @@ namespace RPGWaifuPluzze.Unity
             if (skillUnselectedBorderImages != null && skillUnselectedBorderImages.Length > 0)
             {
                 // 6px in 256px texture renders at ~4px on 170x170 UI rect
-                Sprite unselectedRing = CreateCircleRingSprite(256, 256, 6f, new Color32(120, 110, 100, 255));
+                _unselectedSkillRingSprite = CreateCircleRingSprite(256, 256, 6f, new Color32(120, 110, 100, 255));
                 for (int i = 0; i < skillUnselectedBorderImages.Length; i++)
                 {
                     if (skillUnselectedBorderImages[i] != null)
                     {
-                        skillUnselectedBorderImages[i].sprite = unselectedRing;
+                        skillUnselectedBorderImages[i].sprite = _unselectedSkillRingSprite;
                         skillUnselectedBorderImages[i].type = Image.Type.Simple;
                         skillUnselectedBorderImages[i].preserveAspect = true;
                     }
@@ -698,7 +1005,8 @@ namespace RPGWaifuPluzze.Unity
 
             if (skillLockedBorderImage != null)
             {
-                skillLockedBorderImage.sprite = CreateCircleRingSprite(256, 256, 6f, new Color32(110, 105, 100, 255));
+                _lockedSkillRingSprite = CreateCircleRingSprite(256, 256, 6f, new Color32(110, 105, 100, 255));
+                skillLockedBorderImage.sprite = _lockedSkillRingSprite;
                 skillLockedBorderImage.type = Image.Type.Simple;
                 skillLockedBorderImage.preserveAspect = true;
             }

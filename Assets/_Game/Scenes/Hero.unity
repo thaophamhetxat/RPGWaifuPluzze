@@ -3648,6 +3648,7 @@ MonoBehaviour:
   weaponBoneName: Bip001 R Hand
   weaponLocalEulerOffset: {x: 5.18, y: -11.38, z: -0.52}
   syncWornCostumeOnStart: 0
+  playSitIntroOnStart: 0
   syncHeroRoot: {fileID: 0}
   syncAnimatorController: {fileID: 0}
   syncFacialPrefab: {fileID: 0}
@@ -13276,6 +13277,57 @@ MonoBehaviour:
   - {fileID: 11400000, guid: f9c17facf3bfc0c4ab93dfd52ceefc77, type: 2}
   - {fileID: 11400000, guid: 8653694d26937ad4f8dba8b73b432586, type: 2}
   - {fileID: 11400000, guid: c893f93494022274e84065db6d03c6ca, type: 2}
+  heroConfig: {fileID: 11400000, guid: 482934199adac55469bbaf89e9508c13, type: 2}
+  heroNameTexts:
+  - {fileID: 1528421219}
+  - {fileID: 763679614}
+  - {fileID: 938242139}
+  heroClassTexts:
+  - {fileID: 589882104}
+  - {fileID: 561888756}
+  heroLevelTexts:
+  - {fileID: 1334345648}
+  - {fileID: 1638818185}
+  heroSubText: {fileID: 595346428}
+  levelCurText: {fileID: 936963140}
+  statsPowerText: {fileID: 1304489670}
+  statHpText: {fileID: 2039241997}
+  statManaText: {fileID: 555723299}
+  statAtkText: {fileID: 515281373}
+  statDefText: {fileID: 1271396621}
+  statValueTexts:
+  - {fileID: 1988103732}
+  - {fileID: 1949346980}
+  - {fileID: 852229609}
+  - {fileID: 1541119341}
+  - {fileID: 1574506561}
+  - {fileID: 1743263278}
+  - {fileID: 1011814279}
+  - {fileID: 1295679183}
+  - {fileID: 852045194}
+  skillNameTexts:
+  - {fileID: 1174525800}
+  - {fileID: 22374309}
+  - {fileID: 1360453539}
+  - {fileID: 1452498660}
+  skillLevelTexts:
+  - {fileID: 1620244469}
+  - {fileID: 2075091040}
+  - {fileID: 1864827819}
+  - {fileID: 1480164673}
+  skillIconImages:
+  - {fileID: 161011988}
+  - {fileID: 1200932446}
+  - {fileID: 702578301}
+  - {fileID: 1738265301}
+  skillTitleText: {fileID: 1740195539}
+  skillTypeText: {fileID: 1442949555}
+  skillDescText: {fileID: 1154926406}
+  skillCooldownText: {fileID: 606054035}
+  skillEnergyText: {fileID: 1889715923}
+  skillLockDescText: {fileID: 780972740}
+  goldValueText: {fileID: 582704262}
+  gemValueText: {fileID: 1928681912}
 --- !u!114 &676379075
 MonoBehaviour:
   m_ObjectHideFlags: 0
