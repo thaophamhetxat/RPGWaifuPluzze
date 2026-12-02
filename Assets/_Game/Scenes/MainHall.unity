@@ -3697,6 +3697,7 @@ GameObject:
   - component: {fileID: 1750848261}
   - component: {fileID: 1750848260}
   - component: {fileID: 1750848264}
+  - component: {fileID: 1750848265}
   m_Layer: 5
   m_Name: Canvas
   m_TagString: Untagged
@@ -3803,6 +3804,23 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 0cf6583ef6c78c1429172becf10e6fd2, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::RPGWaifuPluzze.Unity.SceneNavigator
+--- !u!114 &1750848265
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1750848259}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9770a7bac1fd9034e89ce38121836595, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Game.Unity::RPGWaifuPluzze.Unity.MainHallHeaderController
+  levelText: {fileID: 1282233177}
+  powerText: {fileID: 1821314819}
+  goldValueText: {fileID: 1172091862}
+  gemValueText: {fileID: 1861593767}
+  staminaValueText: {fileID: 2011182835}
 --- !u!1 &1782272062
 GameObject:
   m_ObjectHideFlags: 0
