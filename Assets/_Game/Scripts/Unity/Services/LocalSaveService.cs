@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using RPGWaifuPluzze.Core;
 using UnityEngine;
@@ -38,6 +39,7 @@ namespace RPGWaifuPluzze.Unity
                 return data;
             }
             DeleteStalePlayerPrefsKey();
+            EnsureInventorySeeded(data);
             return data;
         }
 
@@ -95,6 +97,24 @@ namespace RPGWaifuPluzze.Unity
             PlayerPrefs.DeleteKey(key);
             PlayerPrefs.Save();
             Debug.Log($"[LocalSaveService] Migrated worn costume {data.costumes.wornIndex} from PlayerPrefs into save.json.");
+        }
+
+        // C04/C05 saves on device have an empty inventory; without seeding, the bag would be empty after D03.
+        // Equipment items are non-consumable so a valid post-D03 inventory is never empty, making Count == 0 safe.
+        private void EnsureInventorySeeded(PlayerSaveData data)
+        {
+            if (data.inventory == null)
+            {
+                data.inventory = new InventoryData();
+            }
+            if (data.inventory.items == null)
+            {
+                data.inventory.items = new List<InventoryItemData>();
+            }
+            if (data.inventory.items.Count > 0) return;
+            data.inventory.items = DefaultPlayerData.CreateStartingInventory();
+            Save(data);
+            Debug.Log("[LocalSaveService] Seeded starting inventory (26 items) into existing save.");
         }
 
         private void DeleteStalePlayerPrefsKey()

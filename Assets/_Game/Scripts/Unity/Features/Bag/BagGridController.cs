@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using RPGWaifuPluzze.Core;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -18,6 +19,7 @@ namespace RPGWaifuPluzze.Unity
     [Serializable]
     public class BagItemPlaceholderData
     {
+        public string itemId;
         public string displayName;
         public string iconFileName;
         public Sprite iconSprite;
@@ -33,8 +35,8 @@ namespace RPGWaifuPluzze.Unity
 
     /// <summary>
     /// Manages the 4 category tabs, 5-column ScrollView item grid, item detail popup,
-    /// and placeholder equip/unequip synchronization (B16) in Bag.unity.
-    /// Real HeroData/Inventory binding happens in Phase 3.
+    /// and equip/unequip synchronization (B16) — inventory bound to ItemConfig + save (D03).
+    /// Real HeroData binding happens in Phase 3 (D04).
     /// Popup Upgrade/Use buttons and Quick Equip remain display-only in B16.
     /// </summary>
     public class BagGridController : MonoBehaviour
@@ -129,7 +131,8 @@ namespace RPGWaifuPluzze.Unity
         [SerializeField] private Vector3 zoomCameraEulerAngles = new Vector3(9.5f, 180f, 0f);
         [SerializeField] private float cameraFieldOfView = 55f;
 
-        [Header("Placeholder Items (26 items, Phase 2 demo data)")]
+        [Header("Inventory Data (D03: ItemDatabase + Save)")]
+        [SerializeField] private ItemDatabase itemDatabase;
         [SerializeField] private List<BagItemPlaceholderData> items = new List<BagItemPlaceholderData>();
 
         private BagItemCategory _currentCategory = BagItemCategory.All;
@@ -154,124 +157,126 @@ namespace RPGWaifuPluzze.Unity
         public bool IsHeroZoomed => _isHeroZoomed;
         public BagItemPlaceholderData SelectedItem => _selectedItem;
 
-        public static List<BagItemPlaceholderData> CreateDefaultPlaceholderItems()
+        public static List<BagItemPlaceholderData> BuildItemsFromSave(List<InventoryItemData> saveItems, ItemDatabase database)
         {
-            return new List<BagItemPlaceholderData>
+            var result = new List<BagItemPlaceholderData>();
+            if (database == null || saveItems == null)
             {
-                // 1-12: Weapons (Trang bị) — Note: Thái Dương Thần Kiếm has +9, NO E badge (Luật cứng 6)
-                MakeItem("Thái Dương Thần Kiếm", "thai_duong_than_kiem.png", BagItemRarity.Legendary, BagItemCategory.Equipment, false, 9, 0,
-                    "ATK +60%",
-                    "Thần kiếm rèn từ tinh hoa mặt trời.\nLưỡi kiếm luôn rực sáng, thiêu đốt kẻ địch\nbằng ánh sáng chói lòa."),
-                MakeItem("Thánh Kiếm", "thanh_kiem.png", BagItemRarity.Rare, BagItemCategory.Equipment, false, 6, 0,
-                    "ATK +10% • HP +30%",
-                    "Thanh bảo kiếm mang theo thánh quang cổ xưa.\nGia tăng sức tấn công và bảo hộ sinh lực\ncho người cầm kiếm."),
-                MakeItem("Ma Kiếm Hồng Ngọc", "ma_kiem_hong_ngoc.png", BagItemRarity.Rare, BagItemCategory.Equipment, false, 0, 0,
-                    "ATK +10%",
-                    "Thân kiếm khảm hồng ngọc rực cháy.\nMỗi nhát chém đều bùng lên luồng hỏa khí\nsắc bén khó lường."),
-                MakeItem("Quyền Trượng Băng Giá", "quyen_truong_bang_gia.png", BagItemRarity.Epic, BagItemCategory.Equipment, false, 0, 0,
-                    "ATK +30% • HP +10%",
-                    "Pháp trượng kết tinh từ băng tuyết ngàn năm.\nĐóng băng khí thế kẻ thù và gia cố nguyên lực\ncho chủ nhân."),
-                MakeItem("Bảo Kiếm Băng Pha Lê", "bao_kiem_bang_pha_le.png", BagItemRarity.Epic, BagItemCategory.Equipment, false, 0, 0,
-                    "ATK +10%",
-                    "Lưỡi kiếm trong suốt như pha lê băng giá.\nKhi vung lên sẽ để lại vệt hàn quang lạnh buốt\nxuyên thấu giáp trụ."),
-                MakeItem("Dao Găm Ma Thuật", "dao_gam_ma_thuat.png", BagItemRarity.Legendary, BagItemCategory.Equipment, false, 0, 0,
-                    "ATK +10%",
-                    "Đoản đao khắc phù văn ẩn giấu ma lực.\nNhẹ nhàng, chuẩn xác và đặc biệt nguy hiểm\ntrong những đòn tập kích."),
-                MakeItem("Ma Kiếm Nguyệt Bạc", "ma_kiem_nguyet_bac.png", BagItemRarity.Legendary, BagItemCategory.Equipment, false, 0, 0,
-                    "ATK +10%",
-                    "Kiếm báu rèn dưới ánh trăng bạc huyền bí.\nHấp thu tinh hoa đêm tối để tung ra những\nđường kiếm lạnh lẽo."),
-                MakeItem("Thương Ba Kích Bóng Đêm", "thuong_ba_kich_bong_dem.png", BagItemRarity.Rare, BagItemCategory.Equipment, false, 0, 0,
-                    "ATK +10%",
-                    "Trường thương phủ màn sương u tối.\nĐầu thương sắc nhọn có thể phá vỡ hàng phòng\nthủ dày đặc của đối phương."),
-                MakeItem("Song Đao Nguyệt Ánh", "cap_song_dao_nguyet_anh.png", BagItemRarity.Rare, BagItemCategory.Equipment, false, 0, 0,
-                    "ATK +10%",
-                    "Cặp song đao đồng bộ nhẹ như cánh én.\nCho phép người sử dụng liên hoàn công kích\nvới tốc độ chớp nhoáng."),
-                MakeItem("Quạt Xếp Ma Thuật", "quat_xep_ma_thuat.png", BagItemRarity.Uncommon, BagItemCategory.Equipment, false, 0, 0,
-                    "ATK +10%",
-                    "Chiếc quạt xếp ẩn chứa linh trận gió lốc.\nMỗi cái phẩy tay đều cuốn theo luồng linh khí\nđẩy lùi kẻ địch."),
-                MakeItem("Thần Kiếm Lông Vũ", "than_kiem_long_vu.png", BagItemRarity.Uncommon, BagItemCategory.Equipment, false, 0, 0,
-                    "ATK +10%",
-                    "Thanh kiếm nhẹ tựa lông hồng nhưng sắc bén.\nThích hợp cho những chiêu thức linh hoạt\nvà biến hóa khôn lường."),
-                MakeItem("Cự Kiếm Thiết Giáp", "cu_kiem_thiet_giap.png", BagItemRarity.Epic, BagItemCategory.Equipment, false, 0, 0,
-                    "ATK +10%",
-                    "Đại kiếm rèn từ huyền thiết nặng trịch.\nMỗi cú bổ xuống mang theo uy lực nghiền nát\nmọi chướng ngại."),
+                Debug.LogError("[Bag] Cannot build items: database or saveItems is null.");
+                return result;
+            }
 
-                // 13-16: Spirit Stones (Nguyên liệu)
-                MakeItem("Linh Thạch Hạ Phẩm", "linh_thach_ha_pham_256.png", BagItemRarity.Common, BagItemCategory.Material, false, 0, 200,
-                    "Nguyên liệu đột phá",
-                    "Viên linh thạch chứa linh khí thuần khiết cơ bản.\nThường dùng để rèn luyện và đột phá\ncảnh giới sơ kỳ."),
-                MakeItem("Linh Thạch Trung Phẩm", "linh_thach_trung_pham_256.png", BagItemRarity.Uncommon, BagItemCategory.Material, false, 0, 86,
-                    "Nguyên liệu đột phá",
-                    "Linh thạch ngưng tụ linh khí dày đặc hơn.\nNguyên liệu quan trọng cho quá trình cường hóa\nvà đột phá trung cấp."),
-                MakeItem("Linh Thạch Thượng Phẩm", "linh_thach_thuong_pham_256.png", BagItemRarity.Rare, BagItemCategory.Material, false, 0, 12,
-                    "Nguyên liệu đột phá",
-                    "Bảo thạch tỏa ánh sáng xanh biếc hiếm gặp.\nCung cấp nguồn linh lực dồi dào cho các bước\nđột phá cao cấp."),
-                MakeItem("Linh Thạch Cực Phẩm", "linh_thach_cuc_pham_256.png", BagItemRarity.Epic, BagItemCategory.Material, false, 0, 3,
-                    "Nguyên liệu đột phá",
-                    "Tinh hoa linh mạch kết tụ qua hàng nghìn năm.\nVật phẩm quý hiếm giúp khai mở sức mạnh\nđỉnh cao của trang bị."),
+            var seenIds = new HashSet<string>();
+            for (int i = 0; i < saveItems.Count; i++)
+            {
+                InventoryItemData entry = saveItems[i];
+                if (entry == null || string.IsNullOrEmpty(entry.itemId))
+                {
+                    Debug.LogError($"[Bag] Null or empty itemId in save at index {i}; skipping.");
+                    continue;
+                }
 
-                // 17-22: 6 Black Dragon Equipped Items (Trang bị, equipped = true -> E badge)
-                MakeItem("Kiếm Hắc Long", "sword_256.png", BagItemRarity.Epic, BagItemCategory.Equipment, true, 0, 0,
-                    "ATK +10%",
-                    "Chiến kiếm mang khí tức Hắc Long cổ đại.\nTỏa ra uy áp trầm nặng, nâng cao sức chiến đấu\ncho người sở hữu."),
-                MakeItem("Mũ Hắc Long", "helmet_256.png", BagItemRarity.Epic, BagItemCategory.Equipment, true, 0, 0,
-                    "Thủ +10",
-                    "Chiến khôi rèn từ vảy Hắc Long cứng cáp.\nBảo vệ vững chắc trước những đòn công kích\nchí mạng."),
-                MakeItem("Áo Hắc Long", "armor_256.png", BagItemRarity.Epic, BagItemCategory.Equipment, true, 0, 0,
-                    "Thủ +10",
-                    "Bộ giáp trụ đen tuyền phủ ánh kim huyền bí.\nGiảm đáng kể sát thương và tăng độ bền bỉ\ntrong giao chiến."),
-                MakeItem("Nhẫn Hắc Long", "ring_256.png", BagItemRarity.Epic, BagItemCategory.Equipment, true, 0, 0,
-                    "Thủ +10",
-                    "Chiếc nhẫn chạm khắc long văn tinh xảo.\nKhơi dậy nguồn hộ thể linh lực tiềm ẩn\nbên trong chủ nhân."),
-                MakeItem("Găng Hắc Long", "gauntlet_256.png", BagItemRarity.Rare, BagItemCategory.Equipment, true, 0, 0,
-                    "Thủ +10",
-                    "Đôi hộ thủ bọc thép nhẹ mà kiên cố.\nGiúp đôi tay vững vàng khi đỡ đòn và tung\nnhững đòn đánh mạnh."),
-                MakeItem("Giày Hắc Long", "boots_256.png", BagItemRarity.Rare, BagItemCategory.Equipment, true, 0, 0,
-                    "Thủ +10",
-                    "Đôi chiến hài rèn theo bộ giáp Hắc Long.\nTăng độ ổn định thân pháp và che chắn tốt\ntrên chiến trường."),
+                if (!seenIds.Add(entry.itemId))
+                {
+                    Debug.LogWarning($"[Bag] Duplicate itemId '{entry.itemId}' in save; keeping first entry.");
+                    continue;
+                }
 
-                // 23-24: Extra Weapons (Trang bị)
-                MakeItem("Dao Bản Rồng Uốn Cong", "dao_ban_rong_uon_cong.png", BagItemRarity.Epic, BagItemCategory.Equipment, false, 0, 0,
-                    "ATK +10%",
-                    "Loan đao uốn lượn như thân rồng đang bay.\nĐường đao hiểm hóc, dễ dàng xoay chuyển\ntrong cận chiến."),
-                MakeItem("Quyền Trượng Hắc Ám", "quyen_truong_hac_am.png", BagItemRarity.Epic, BagItemCategory.Equipment, false, 0, 0,
-                    "ATK +10%",
-                    "Pháp trượng hấp thu hắc khí từ vực sâu.\nKhuếch đại ma pháp bóng tối với sức công phá\nđáng gờm."),
+                ItemConfig config = database.GetItem(entry.itemId);
+                if (config == null)
+                {
+                    Debug.LogError($"[Bag] ItemId '{entry.itemId}' not found in ItemDatabase; skipping.");
+                    continue;
+                }
 
-                // 25-26: Consumables (Tiêu hao)
-                MakeItem("Bình Mana", "potion_mana.png", BagItemRarity.Common, BagItemCategory.Consumable, false, 0, 5,
-                    "Hồi phục",
-                    "Bình dược thủy xanh biếc chứa linh dịch.\nDùng trong chiến đấu để nhanh chóng khôi phục\nnăng lượng đã tiêu hao."),
-                MakeItem("Đào Tiên", "peach_hp.png", BagItemRarity.Common, BagItemCategory.Consumable, false, 0, 3,
-                    "Hồi phục",
-                    "Trái đào thơm ngát kết tinh từ tiên khí.\nGiúp hồi phục sinh lực và xua tan mệt mỏi\nngay lập tức."),
-            };
+                bool isEquipment = config.category == BagItemCategory.Equipment;
+                result.Add(new BagItemPlaceholderData
+                {
+                    itemId = entry.itemId,
+                    displayName = config.displayName,
+                    iconFileName = entry.itemId + ".png",
+                    iconSprite = config.icon,
+                    rarity = config.rarity,
+                    category = config.category,
+                    equipSlot = config.equipSlot,
+                    equipped = isEquipment && entry.equipped,
+                    plusLevel = entry.enhance,
+                    quantity = isEquipment ? 0 : entry.count,
+                    statSummary = config.statSummary,
+                    description = config.description
+                });
+            }
+
+            return result;
         }
 
-        private static BagItemPlaceholderData MakeItem(
-            string name,
-            string iconFile,
-            BagItemRarity rarity,
-            BagItemCategory category,
-            bool equipped,
-            int plusLevel,
-            int quantity,
-            string statSummary,
-            string description)
+        public static void SetEquippedInSave(List<InventoryItemData> saveItems, ItemDatabase database, string itemId, bool equipped)
         {
-            return new BagItemPlaceholderData
+            if (saveItems == null || database == null || string.IsNullOrEmpty(itemId))
             {
-                displayName = name,
-                iconFileName = iconFile,
-                rarity = rarity,
-                category = category,
-                equipSlot = ResolveDefaultEquipSlot(iconFile, category),
-                equipped = equipped,
-                plusLevel = plusLevel,
-                quantity = quantity,
-                statSummary = statSummary,
-                description = description
-            };
+                Debug.LogError("[Bag] SetEquippedInSave called with null saveItems, database, or empty itemId.");
+                return;
+            }
+
+            InventoryItemData targetEntry = null;
+            for (int i = 0; i < saveItems.Count; i++)
+            {
+                if (saveItems[i] != null && saveItems[i].itemId == itemId)
+                {
+                    targetEntry = saveItems[i];
+                    break;
+                }
+            }
+
+            if (targetEntry == null)
+            {
+                Debug.LogError($"[Bag] SetEquippedInSave: itemId '{itemId}' not found in save.");
+                return;
+            }
+
+            ItemConfig targetConfig = database.GetItem(itemId);
+            if (targetConfig == null)
+            {
+                Debug.LogError($"[Bag] SetEquippedInSave: itemId '{itemId}' not found in ItemDatabase.");
+                return;
+            }
+
+            if (targetConfig.category != BagItemCategory.Equipment)
+            {
+                Debug.LogWarning($"[Bag] SetEquippedInSave: item '{itemId}' is not Equipment; ignoring.");
+                return;
+            }
+
+            if (equipped)
+            {
+                for (int i = 0; i < saveItems.Count; i++)
+                {
+                    InventoryItemData other = saveItems[i];
+                    if (other == null || other == targetEntry || !other.equipped) continue;
+                    ItemConfig otherConfig = database.GetItem(other.itemId);
+                    if (otherConfig != null && otherConfig.equipSlot == targetConfig.equipSlot)
+                    {
+                        other.equipped = false;
+                    }
+                }
+            }
+
+            targetEntry.equipped = equipped;
+        }
+
+        private void RebuildItemsFromSave()
+        {
+            if (itemDatabase == null)
+            {
+                Debug.LogError("[Bag] ItemDatabase is not assigned on BagGridController.");
+                return;
+            }
+            if (GameRoot.Instance == null || GameRoot.Instance.SaveData == null || GameRoot.Instance.SaveData.inventory == null)
+            {
+                Debug.LogError("[Bag] GameRoot save is not available.");
+                return;
+            }
+            items = BuildItemsFromSave(GameRoot.Instance.SaveData.inventory.items, itemDatabase);
         }
 
         public static BagEquipSlot ResolveDefaultEquipSlot(string iconFileName, BagItemCategory category)
@@ -299,6 +304,7 @@ namespace RPGWaifuPluzze.Unity
 
         private void Awake()
         {
+            RebuildItemsFromSave();
             EnsureEquipSlotsAssigned();
             WireTabButtons();
             WirePopupButtons();
@@ -723,6 +729,15 @@ namespace RPGWaifuPluzze.Unity
             // 2. Mark new item equipped
             item.equipped = true;
 
+            if (GameRoot.Instance != null && GameRoot.Instance.SaveData != null && GameRoot.Instance.SaveData.inventory != null)
+            {
+                SetEquippedInSave(GameRoot.Instance.SaveData.inventory.items, itemDatabase, item.itemId, true);
+            }
+            if (GameRoot.Instance != null && GameRoot.Instance.AutoSaveRunner != null)
+            {
+                GameRoot.Instance.AutoSaveRunner.MarkDirty();
+            }
+
             // 3. Sync target equipment slot visual + grid E badges
             RefreshEquipSlotVisual(item.equipSlot);
             RebuildGridPreservingScroll();
@@ -740,6 +755,15 @@ namespace RPGWaifuPluzze.Unity
 
             // 1. Mark item unequipped
             item.equipped = false;
+
+            if (GameRoot.Instance != null && GameRoot.Instance.SaveData != null && GameRoot.Instance.SaveData.inventory != null)
+            {
+                SetEquippedInSave(GameRoot.Instance.SaveData.inventory.items, itemDatabase, item.itemId, false);
+            }
+            if (GameRoot.Instance != null && GameRoot.Instance.AutoSaveRunner != null)
+            {
+                GameRoot.Instance.AutoSaveRunner.MarkDirty();
+            }
 
             // 2. Empty target equipment slot + remove grid E badge
             RefreshEquipSlotVisual(item.equipSlot);

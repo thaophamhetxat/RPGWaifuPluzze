@@ -6,11 +6,44 @@ namespace RPGWaifuPluzze.Core
     /// Canonical starting numbers for a new game (ARCHITECTURE.md §3.4). Single source of defaults.
     /// Numbers below are the CURRENT placeholders consolidated from the Hero screen (B22–B28: gold 1480, gems 168, stamina 120/120, level 4, power 12500) — the MainHall screen still shows its own placeholders (12.5K / 2.853) until Phase 3 unifies the UI on the save.
     /// Hero id literal "RebelClause" duplicates HeroFactory.RebelClauseId (Unity side); Core cannot reference it (asmdef). If a second hero is added, move the id to a Core constant.
-    /// Inventory starts EMPTY: the bag's 26 items have no stable item ids yet (BagGridController says real inventory binding is Phase 3) — Phase 3 defines item ids + seeds the starting inventory then.
+    /// Inventory starts with the 26 starting items (D03 seed, same order as the D01 item table).
     /// NOTE (C04): the UI still shows its own placeholders; these defaults only feed NEW save files for now. No controller changes its displayed numbers in C04.
     /// </summary>
     public static class DefaultPlayerData
     {
+        public static List<InventoryItemData> CreateStartingInventory()
+        {
+            return new List<InventoryItemData>
+            {
+                new InventoryItemData { itemId = "thai_duong_than_kiem", count = 1, enhance = 9, equipped = false },
+                new InventoryItemData { itemId = "thanh_kiem", count = 1, enhance = 6, equipped = false },
+                new InventoryItemData { itemId = "ma_kiem_hong_ngoc", count = 1, enhance = 0, equipped = false },
+                new InventoryItemData { itemId = "quyen_truong_bang_gia", count = 1, enhance = 0, equipped = false },
+                new InventoryItemData { itemId = "bao_kiem_bang_pha_le", count = 1, enhance = 0, equipped = false },
+                new InventoryItemData { itemId = "dao_gam_ma_thuat", count = 1, enhance = 0, equipped = false },
+                new InventoryItemData { itemId = "ma_kiem_nguyet_bac", count = 1, enhance = 0, equipped = false },
+                new InventoryItemData { itemId = "thuong_ba_kich_bong_dem", count = 1, enhance = 0, equipped = false },
+                new InventoryItemData { itemId = "cap_song_dao_nguyet_anh", count = 1, enhance = 0, equipped = false },
+                new InventoryItemData { itemId = "quat_xep_ma_thuat", count = 1, enhance = 0, equipped = false },
+                new InventoryItemData { itemId = "than_kiem_long_vu", count = 1, enhance = 0, equipped = false },
+                new InventoryItemData { itemId = "cu_kiem_thiet_giap", count = 1, enhance = 0, equipped = false },
+                new InventoryItemData { itemId = "linh_thach_ha_pham_256", count = 200, enhance = 0, equipped = false },
+                new InventoryItemData { itemId = "linh_thach_trung_pham_256", count = 86, enhance = 0, equipped = false },
+                new InventoryItemData { itemId = "linh_thach_thuong_pham_256", count = 12, enhance = 0, equipped = false },
+                new InventoryItemData { itemId = "linh_thach_cuc_pham_256", count = 3, enhance = 0, equipped = false },
+                new InventoryItemData { itemId = "sword_256", count = 1, enhance = 0, equipped = true },
+                new InventoryItemData { itemId = "helmet_256", count = 1, enhance = 0, equipped = true },
+                new InventoryItemData { itemId = "armor_256", count = 1, enhance = 0, equipped = true },
+                new InventoryItemData { itemId = "ring_256", count = 1, enhance = 0, equipped = true },
+                new InventoryItemData { itemId = "gauntlet_256", count = 1, enhance = 0, equipped = true },
+                new InventoryItemData { itemId = "boots_256", count = 1, enhance = 0, equipped = true },
+                new InventoryItemData { itemId = "dao_ban_rong_uon_cong", count = 1, enhance = 0, equipped = false },
+                new InventoryItemData { itemId = "quyen_truong_hac_am", count = 1, enhance = 0, equipped = false },
+                new InventoryItemData { itemId = "potion_mana", count = 5, enhance = 0, equipped = false },
+                new InventoryItemData { itemId = "peach_hp", count = 3, enhance = 0, equipped = false }
+            };
+        }
+
         public static PlayerSaveData CreateNew()
         {
             return new PlayerSaveData
@@ -35,7 +68,7 @@ namespace RPGWaifuPluzze.Core
                 },
                 inventory = new InventoryData
                 {
-                    items = new List<InventoryItemData>()
+                    items = CreateStartingInventory()
                 },
                 costumes = new CostumesData
                 {
