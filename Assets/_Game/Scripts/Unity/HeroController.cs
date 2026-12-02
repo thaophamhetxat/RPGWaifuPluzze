@@ -112,6 +112,14 @@ namespace RPGWaifuPluzze.Unity
 
         [SerializeField] private int activeTabIndex;
 
+        [Header("Costume 3D Assets (0=Vari05, 1=Cos20Advance, 2=Cos21Ash)")]
+        [SerializeField] private GameObject currentHeroModel;
+        [SerializeField] private RuntimeAnimatorController heroAnimatorController;
+        [SerializeField] private GameObject facialPrefab;
+        [SerializeField] private GameObject[] bodyPrefabs;
+        [SerializeField] private GameObject[] weaponPrefabs;
+        [SerializeField] private GameObject[] hairPrefabs;
+
         private static bool _persistedStatsExpanded;
         private bool _isStatsExpanded;
 
@@ -156,6 +164,18 @@ namespace RPGWaifuPluzze.Unity
             {
                 _isStatsExpanded = _persistedStatsExpanded;
                 SelectTab(activeTabIndex);
+
+                if (heroRoot != null && bodyPrefabs != null && bodyPrefabs.Length > 0)
+                {
+                    currentHeroModel = RebelClauseAssembler.ApplyWornCostume(
+                        heroRoot,
+                        currentHeroModel,
+                        heroAnimatorController,
+                        facialPrefab,
+                        bodyPrefabs,
+                        weaponPrefabs,
+                        hairPrefabs);
+                }
             }
         }
 

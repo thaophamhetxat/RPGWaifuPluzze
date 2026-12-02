@@ -2857,7 +2857,7 @@ PrefabInstance:
   serializedVersion: 2
   m_Modification:
     serializedVersion: 3
-    m_TransformParent: {fileID: 0}
+    m_TransformParent: {fileID: 303321870}
     m_Modifications:
     - target: {fileID: -8679921383154817045, guid: f5293bcdb22a3ab49b247cf0afadaf05,
         type: 3}
@@ -3647,6 +3647,13 @@ MonoBehaviour:
   weaponRoot: {fileID: 342159021}
   weaponBoneName: Bip001 R Hand
   weaponLocalEulerOffset: {x: 5.18, y: -11.38, z: -0.52}
+  syncWornCostumeOnStart: 0
+  syncHeroRoot: {fileID: 0}
+  syncAnimatorController: {fileID: 0}
+  syncFacialPrefab: {fileID: 0}
+  syncBodyPrefabs: []
+  syncWeaponPrefabs: []
+  syncHairPrefabs: []
 --- !u!95 &189313213
 Animator:
   serializedVersion: 7
@@ -5720,6 +5727,61 @@ MonoBehaviour:
   m_FillOrigin: 0
   m_UseSpriteMesh: 0
   m_PixelsPerUnitMultiplier: 1
+--- !u!1 &303321868
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 303321870}
+  - component: {fileID: 303321869}
+  m_Layer: 0
+  m_Name: HeroStageRoot
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!95 &303321869
+Animator:
+  serializedVersion: 7
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 303321868}
+  m_Enabled: 1
+  m_Avatar: {fileID: 0}
+  m_Controller: {fileID: 9100000, guid: a97590ab9ad7cc14e8c07ad99020ca8e, type: 2}
+  m_CullingMode: 0
+  m_UpdateMode: 0
+  m_ApplyRootMotion: 0
+  m_LinearVelocityBlending: 0
+  m_StabilizeFeet: 0
+  m_AnimatePhysics: 0
+  m_WarningMessage: 
+  m_HasTransformHierarchy: 1
+  m_AllowConstantClipSamplingOptimization: 1
+  m_KeepAnimatorStateOnDisable: 0
+  m_WriteDefaultValuesOnDisable: 0
+--- !u!4 &303321870
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 303321868}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 189313196}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &313487039
 GameObject:
   m_ObjectHideFlags: 0
@@ -13030,7 +13092,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::RPGWaifuPluzze.Unity.HeroController
   sceneNavigator: {fileID: 676379075}
   mainCamera: {fileID: 556024424}
-  heroRoot: {fileID: 189313196}
+  heroRoot: {fileID: 303321870}
   heroDragZone: {fileID: 1673908342}
   currencyPillsRoot: {fileID: 1259061377}
   heroTabContent: {fileID: 574130415}
@@ -13207,6 +13269,23 @@ MonoBehaviour:
   skillBookImage: {fileID: 1276317510}
   skillUpgradeNotifyDotImage: {fileID: 1003350591}
   activeTabIndex: 0
+  currentHeroModel: {fileID: 189313211}
+  heroAnimatorController: {fileID: 9100000, guid: a97590ab9ad7cc14e8c07ad99020ca8e,
+    type: 2}
+  facialPrefab: {fileID: 919132149155446097, guid: 1e54a1cd7a6ccd7458022d12ed6da487,
+    type: 3}
+  bodyPrefabs:
+  - {fileID: 919132149155446097, guid: f5293bcdb22a3ab49b247cf0afadaf05, type: 3}
+  - {fileID: 919132149155446097, guid: 2f4e1f8d8b666094a9842483bc78764d, type: 3}
+  - {fileID: 919132149155446097, guid: cb540d12040286e4ba95fd655524e7b2, type: 3}
+  weaponPrefabs:
+  - {fileID: 919132149155446097, guid: 34727134a0845de4b8dc01db87c37a82, type: 3}
+  - {fileID: 919132149155446097, guid: eae614ff35680b345b2041d88519a4c7, type: 3}
+  - {fileID: 919132149155446097, guid: 4dc7b053a061ec04ca31341f4e1d6539, type: 3}
+  hairPrefabs:
+  - {fileID: 919132149155446097, guid: 10869d9efb73a4a45abbbb9efbd14bdb, type: 3}
+  - {fileID: 919132149155446097, guid: 10869d9efb73a4a45abbbb9efbd14bdb, type: 3}
+  - {fileID: 919132149155446097, guid: 8ec645bf791e4674586169eaaf1cfb68, type: 3}
 --- !u!114 &676379075
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -32752,7 +32831,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a516260d77bc37348812e2040ec83e21, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::RPGWaifuPluzze.Unity.MainHallHeroRotate
-  heroRoot: {fileID: 189313196}
+  heroRoot: {fileID: 303321870}
   degreesPerPixel: 0.35
 --- !u!114 &1673908345
 MonoBehaviour:
@@ -40347,6 +40426,6 @@ SceneRoots:
   - {fileID: 556024426}
   - {fileID: 938522463}
   - {fileID: 1384092795}
-  - {fileID: 189313195}
   - {fileID: 676379079}
   - {fileID: 946472674}
+  - {fileID: 303321870}

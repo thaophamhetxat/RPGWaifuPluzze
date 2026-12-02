@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Reflection;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -51,13 +50,6 @@ namespace RPGWaifuPluzze.Unity
             "Trang phục Cos20Advance của Rebel Clause.",
             "Trang phục Cos21Ash của Rebel Clause."
         };
-
-        private static readonly FieldInfo AssemblerHairField =
-            typeof(RebelClauseAssembler).GetField("hairRoot", BindingFlags.Instance | BindingFlags.NonPublic);
-        private static readonly FieldInfo AssemblerFacialField =
-            typeof(RebelClauseAssembler).GetField("facialRoot", BindingFlags.Instance | BindingFlags.NonPublic);
-        private static readonly FieldInfo AssemblerWeaponField =
-            typeof(RebelClauseAssembler).GetField("weaponRoot", BindingFlags.Instance | BindingFlags.NonPublic);
 
         [Header("Scene References")]
         [SerializeField] private SceneNavigator sceneNavigator;
@@ -125,6 +117,26 @@ namespace RPGWaifuPluzze.Unity
         {
             if (Application.isPlaying)
             {
+                int wornIndex = RebelClauseAssembler.GetWornCostumeIndex();
+                equippedIndex = wornIndex;
+                selectedIndex = wornIndex;
+
+                if (wornIndex != 0)
+                {
+                    SwapHeroCostume(wornIndex);
+                }
+                else
+                {
+                    currentHeroModel = RebelClauseAssembler.ApplyWornCostume(
+                        heroRoot,
+                        currentHeroModel,
+                        heroAnimatorController,
+                        facialPrefab,
+                        bodyPrefabs,
+                        weaponPrefabs,
+                        hairPrefabs);
+                }
+
                 SelectCostume(selectedIndex);
             }
         }
@@ -172,6 +184,7 @@ namespace RPGWaifuPluzze.Unity
             }
 
             equippedIndex = selectedIndex;
+            RebelClauseAssembler.SaveWornCostumeIndex(equippedIndex);
             ApplySelectionVisuals();
         }
 
@@ -190,119 +203,21 @@ namespace RPGWaifuPluzze.Unity
 
         private bool SwapHeroCostume(int costumeIndex)
         {
-            if (heroRoot == null)
+            if (!RebelClauseAssembler.SwapCostume(
+                heroRoot,
+                currentHeroModel,
+                costumeIndex,
+                heroAnimatorController,
+                facialPrefab,
+                bodyPrefabs,
+                weaponPrefabs,
+                hairPrefabs,
+                out GameObject newHeroModel))
             {
-                Debug.LogError("[HeroCostumeController] heroRoot is not assigned.", this);
                 return false;
             }
 
-            if (bodyPrefabs == null || costumeIndex < 0 || costumeIndex >= bodyPrefabs.Length || bodyPrefabs[costumeIndex] == null)
-            {
-                Debug.LogError($"[HeroCostumeController] Missing bodyPrefab for costume index {costumeIndex}.", this);
-                return false;
-            }
-
-            if (weaponPrefabs == null || costumeIndex >= weaponPrefabs.Length || weaponPrefabs[costumeIndex] == null)
-            {
-                Debug.LogError($"[HeroCostumeController] Missing weaponPrefab for costume index {costumeIndex}.", this);
-                return false;
-            }
-
-            if (hairPrefabs == null || costumeIndex >= hairPrefabs.Length || hairPrefabs[costumeIndex] == null)
-            {
-                Debug.LogError($"[HeroCostumeController] Missing hairPrefab for costume index {costumeIndex}.", this);
-                return false;
-            }
-
-            if (facialPrefab == null)
-            {
-                Debug.LogError("[HeroCostumeController] facialPrefab is not assigned.", this);
-                return false;
-            }
-
-            // Destroy previous body instance under heroRoot without altering heroRoot position/rotation
-            if (currentHeroModel != null)
-            {
-                if (Application.isPlaying) Destroy(currentHeroModel);
-                else DestroyImmediate(currentHeroModel);
-                currentHeroModel = null;
-            }
-            else if (heroRoot.childCount > 0)
-            {
-                for (int i = heroRoot.childCount - 1; i >= 0; i--)
-                {
-                    GameObject child = heroRoot.GetChild(i).gameObject;
-                    if (Application.isPlaying) Destroy(child);
-                    else DestroyImmediate(child);
-                }
-            }
-
-            // Instantiate inactive so RebelClauseAssembler.Awake() runs only after fields are assigned
-            bool rootWasActive = heroRoot.gameObject.activeSelf;
-            heroRoot.gameObject.SetActive(false);
-
-            GameObject bodyInstance = Instantiate(bodyPrefabs[costumeIndex], heroRoot);
-            bodyInstance.name = bodyPrefabs[costumeIndex].name;
-            bodyInstance.SetActive(false);
-            bodyInstance.transform.localPosition = Vector3.zero;
-            bodyInstance.transform.localRotation = Quaternion.identity;
-            bodyInstance.transform.localScale = Vector3.one;
-
-            heroRoot.gameObject.SetActive(rootWasActive);
-
-            GameObject hairInstance = Instantiate(hairPrefabs[costumeIndex], bodyInstance.transform);
-            hairInstance.name = hairPrefabs[costumeIndex].name;
-            hairInstance.transform.localPosition = Vector3.zero;
-            hairInstance.transform.localRotation = Quaternion.identity;
-            hairInstance.transform.localScale = Vector3.one;
-
-            GameObject facialInstance = Instantiate(facialPrefab, bodyInstance.transform);
-            facialInstance.name = facialPrefab.name;
-            facialInstance.transform.localPosition = Vector3.zero;
-            facialInstance.transform.localRotation = Quaternion.identity;
-            facialInstance.transform.localScale = Vector3.one;
-
-            GameObject weaponInstance = Instantiate(weaponPrefabs[costumeIndex], bodyInstance.transform);
-            weaponInstance.name = weaponPrefabs[costumeIndex].name;
-            weaponInstance.transform.localPosition = Vector3.zero;
-            weaponInstance.transform.localRotation = Quaternion.identity;
-            weaponInstance.transform.localScale = Vector3.one;
-
-            // Configure Animator to play Idle (loop) via RebelClause.controller
-            Animator animator = bodyInstance.GetComponent<Animator>();
-            if (animator == null)
-            {
-                animator = bodyInstance.AddComponent<Animator>();
-            }
-            animator.avatar = null;
-            animator.runtimeAnimatorController = heroAnimatorController;
-            animator.applyRootMotion = false;
-            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
-
-            // Attach and configure RebelClauseAssembler (reusing B06 remap logic without modifying it)
-            RebelClauseAssembler assembler = bodyInstance.GetComponent<RebelClauseAssembler>();
-            if (assembler == null)
-            {
-                assembler = bodyInstance.AddComponent<RebelClauseAssembler>();
-            }
-            if (AssemblerHairField != null) AssemblerHairField.SetValue(assembler, hairInstance);
-            if (AssemblerFacialField != null) AssemblerFacialField.SetValue(assembler, facialInstance);
-            if (AssemblerWeaponField != null) AssemblerWeaponField.SetValue(assembler, weaponInstance);
-
-            // Activate -> triggers RebelClauseAssembler.Awake() -> Assemble()
-            bodyInstance.SetActive(true);
-            if (!Application.isPlaying)
-            {
-                assembler.Assemble();
-            }
-
-            if (animator.runtimeAnimatorController != null)
-            {
-                animator.Rebind();
-                animator.Update(0f);
-            }
-
-            currentHeroModel = bodyInstance;
+            currentHeroModel = newHeroModel;
             return true;
         }
 
