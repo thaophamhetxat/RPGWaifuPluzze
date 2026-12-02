@@ -1299,9 +1299,10 @@ MonoBehaviour:
   hairRoot: {fileID: 118123946}
   facialRoot: {fileID: 1162831128}
   weaponRoot: {fileID: 513464201}
-  weaponBoneName: Bip001 R Hand
-  weaponLocalEulerOffset: {x: 5.18, y: -11.38, z: -0.52}
+  weaponBoneName: Point_Hand_R
+  weaponLocalEulerOffset: {x: 0, y: 0, z: 0}
   syncWornCostumeOnStart: 1
+  playSitIntroOnStart: 1
   syncHeroRoot: {fileID: 2093550927}
   syncAnimatorController: {fileID: 9100000, guid: a97590ab9ad7cc14e8c07ad99020ca8e,
     type: 2}

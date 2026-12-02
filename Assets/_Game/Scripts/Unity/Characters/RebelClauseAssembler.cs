@@ -6,18 +6,29 @@ namespace RPGWaifuPluzze.Unity
     public class RebelClauseAssembler : MonoBehaviour
     {
         internal const string BonePrefix = "Bip001";
-        private const string DefaultWeaponBoneName = "Bip001 R Hand";
+        private const string WeaponSocketBoneName = "Point_Hand_R";
+        private const string DefaultWeaponBoneName = WeaponSocketBoneName;
+        private const string SitStateName = "Sit";
 
         public const int CostumeCount = 3;
+
+        private static bool sitIntroPlayed;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetSitIntroFlag()
+        {
+            sitIntroPlayed = false;
+        }
 
         [SerializeField] private GameObject hairRoot;
         [SerializeField] private GameObject facialRoot;
         [SerializeField] private GameObject weaponRoot;
         [SerializeField] private string weaponBoneName = DefaultWeaponBoneName;
-        [SerializeField] private Vector3 weaponLocalEulerOffset = new Vector3(5.18f, -11.38f, -0.52f);
+        [SerializeField] private Vector3 weaponLocalEulerOffset = Vector3.zero;
 
         [Header("Optional Auto-Sync Worn Costume On Start (MainHall/Bag)")]
         [SerializeField] private bool syncWornCostumeOnStart;
+        [SerializeField] private bool playSitIntroOnStart;
         [SerializeField] private Transform syncHeroRoot;
         [SerializeField] private RuntimeAnimatorController syncAnimatorController;
         [SerializeField] private GameObject syncFacialPrefab;
@@ -46,6 +57,17 @@ namespace RPGWaifuPluzze.Unity
                     return;
                 }
                 GameRoot.Instance.HeroFactory.CreateWorn(HeroFactory.RebelClauseId, syncHeroRoot, gameObject, syncAnimatorController, syncFacialPrefab, syncCostumes);
+
+                if (playSitIntroOnStart && !sitIntroPlayed)
+                {
+                    Animator rootAnimator = syncHeroRoot.GetComponent<Animator>();
+                    if (rootAnimator != null && rootAnimator.runtimeAnimatorController != null)
+                    {
+                        sitIntroPlayed = true;
+                        rootAnimator.Play(SitStateName, 0, 0f);
+                        rootAnimator.Update(0f);
+                    }
+                }
             }
         }
 
@@ -256,6 +278,15 @@ namespace RPGWaifuPluzze.Unity
                 return;
             }
 
+            Transform weaponSocket = FindBodyTransformByName(transform, WeaponSocketBoneName);
+            if (weaponSocket != null)
+            {
+                weaponRoot.transform.SetParent(weaponSocket, false);
+                weaponRoot.transform.localPosition = Vector3.zero;
+                weaponRoot.transform.localRotation = Quaternion.identity;
+                return;
+            }
+
             if (!bodyBones.TryGetValue(weaponBoneName, out Transform handBone))
             {
                 Debug.LogError($"[RebelClauseAssembler] Missing weapon bone '{weaponBoneName}' in Body hierarchy. Stopping weapon attach.", this);
@@ -265,6 +296,30 @@ namespace RPGWaifuPluzze.Unity
             weaponRoot.transform.SetParent(handBone, false);
             weaponRoot.transform.localPosition = Vector3.zero;
             weaponRoot.transform.localRotation = Quaternion.Euler(weaponLocalEulerOffset);
+        }
+
+        private Transform FindBodyTransformByName(Transform current, string targetName)
+        {
+            if (IsAttachmentRoot(current))
+            {
+                return null;
+            }
+
+            if (current.name == targetName)
+            {
+                return current;
+            }
+
+            for (int i = 0; i < current.childCount; i++)
+            {
+                Transform found = FindBodyTransformByName(current.GetChild(i), targetName);
+                if (found != null)
+                {
+                    return found;
+                }
+            }
+
+            return null;
         }
     }
 }
