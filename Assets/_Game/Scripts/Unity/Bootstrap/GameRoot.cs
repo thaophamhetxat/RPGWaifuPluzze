@@ -42,6 +42,9 @@ namespace RPGWaifuPluzze.Unity
             SaveData = SaveService.Load();
             AutoSaveRunner = gameObject.AddComponent<AutoSaveRunner>();
             AutoSaveRunner.Initialize(SaveService, SaveData);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            gameObject.AddComponent<DevOverlayController>();
+#endif
         }
     }
 }
