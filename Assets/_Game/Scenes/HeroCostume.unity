@@ -1229,9 +1229,7 @@ MonoBehaviour:
   syncHeroRoot: {fileID: 0}
   syncAnimatorController: {fileID: 0}
   syncFacialPrefab: {fileID: 0}
-  syncBodyPrefabs: []
-  syncWeaponPrefabs: []
-  syncHairPrefabs: []
+  syncCostumes: []
 --- !u!95 &189313213
 Animator:
   serializedVersion: 7

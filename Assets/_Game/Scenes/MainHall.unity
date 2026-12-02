@@ -1307,18 +1307,10 @@ MonoBehaviour:
     type: 2}
   syncFacialPrefab: {fileID: 919132149155446097, guid: 1e54a1cd7a6ccd7458022d12ed6da487,
     type: 3}
-  syncBodyPrefabs:
-  - {fileID: 919132149155446097, guid: f5293bcdb22a3ab49b247cf0afadaf05, type: 3}
-  - {fileID: 919132149155446097, guid: 2f4e1f8d8b666094a9842483bc78764d, type: 3}
-  - {fileID: 919132149155446097, guid: cb540d12040286e4ba95fd655524e7b2, type: 3}
-  syncWeaponPrefabs:
-  - {fileID: 919132149155446097, guid: 34727134a0845de4b8dc01db87c37a82, type: 3}
-  - {fileID: 919132149155446097, guid: eae614ff35680b345b2041d88519a4c7, type: 3}
-  - {fileID: 919132149155446097, guid: 4dc7b053a061ec04ca31341f4e1d6539, type: 3}
-  syncHairPrefabs:
-  - {fileID: 919132149155446097, guid: 10869d9efb73a4a45abbbb9efbd14bdb, type: 3}
-  - {fileID: 919132149155446097, guid: 10869d9efb73a4a45abbbb9efbd14bdb, type: 3}
-  - {fileID: 919132149155446097, guid: 8ec645bf791e4674586169eaaf1cfb68, type: 3}
+  syncCostumes:
+  - {fileID: 11400000, guid: f9c17facf3bfc0c4ab93dfd52ceefc77, type: 2}
+  - {fileID: 11400000, guid: 8653694d26937ad4f8dba8b73b432586, type: 2}
+  - {fileID: 11400000, guid: c893f93494022274e84065db6d03c6ca, type: 2}
 --- !u!95 &540370462
 Animator:
   serializedVersion: 7

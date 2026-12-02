@@ -116,9 +116,7 @@ namespace RPGWaifuPluzze.Unity
         [SerializeField] private GameObject currentHeroModel;
         [SerializeField] private RuntimeAnimatorController heroAnimatorController;
         [SerializeField] private GameObject facialPrefab;
-        [SerializeField] private GameObject[] bodyPrefabs;
-        [SerializeField] private GameObject[] weaponPrefabs;
-        [SerializeField] private GameObject[] hairPrefabs;
+        [SerializeField] private CostumeConfig[] costumes;
 
         private static bool _persistedStatsExpanded;
         private bool _isStatsExpanded;
@@ -165,16 +163,20 @@ namespace RPGWaifuPluzze.Unity
                 _isStatsExpanded = _persistedStatsExpanded;
                 SelectTab(activeTabIndex);
 
-                if (heroRoot != null && bodyPrefabs != null && bodyPrefabs.Length > 0)
+                if (heroRoot != null && costumes != null && costumes.Length > 0)
                 {
-                    currentHeroModel = RebelClauseAssembler.ApplyWornCostume(
-                        heroRoot,
-                        currentHeroModel,
-                        heroAnimatorController,
-                        facialPrefab,
-                        bodyPrefabs,
-                        weaponPrefabs,
-                        hairPrefabs);
+                    if (GameRoot.Instance == null || GameRoot.Instance.HeroFactory == null)
+                    {
+                        Debug.LogError("[HeroController] GameRoot/HeroFactory is missing; worn costume was not applied.", this);
+                    }
+                    else
+                    {
+                        GameObject wornModel = GameRoot.Instance.HeroFactory.CreateWorn(HeroFactory.RebelClauseId, heroRoot, currentHeroModel, heroAnimatorController, facialPrefab, costumes);
+                        if (wornModel != null)
+                        {
+                            currentHeroModel = wornModel;
+                        }
+                    }
                 }
             }
         }

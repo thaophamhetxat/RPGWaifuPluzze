@@ -5,9 +5,8 @@ namespace RPGWaifuPluzze.Unity
 {
     public class RebelClauseAssembler : MonoBehaviour
     {
-        private const string BonePrefix = "Bip001";
+        internal const string BonePrefix = "Bip001";
         private const string DefaultWeaponBoneName = "Bip001 R Hand";
-        private const string ExpectedAnimRootName = "Hero_Clause_Traitor_Vari05_Body";
 
         public const int CostumeCount = 3;
 
@@ -17,14 +16,20 @@ namespace RPGWaifuPluzze.Unity
         [SerializeField] private string weaponBoneName = DefaultWeaponBoneName;
         [SerializeField] private Vector3 weaponLocalEulerOffset = new Vector3(5.18f, -11.38f, -0.52f);
 
-        [Header("Optional Auto-Sync Worn Costume On Start (MainHall)")]
+        [Header("Optional Auto-Sync Worn Costume On Start (MainHall/Bag)")]
         [SerializeField] private bool syncWornCostumeOnStart;
         [SerializeField] private Transform syncHeroRoot;
         [SerializeField] private RuntimeAnimatorController syncAnimatorController;
         [SerializeField] private GameObject syncFacialPrefab;
-        [SerializeField] private GameObject[] syncBodyPrefabs;
-        [SerializeField] private GameObject[] syncWeaponPrefabs;
-        [SerializeField] private GameObject[] syncHairPrefabs;
+        [SerializeField] private CostumeConfig[] syncCostumes;
+
+        internal void ConfigureForSwap(GameObject hair, GameObject facial, GameObject weapon)
+        {
+            hairRoot = hair;
+            facialRoot = facial;
+            weaponRoot = weapon;
+            syncWornCostumeOnStart = false;
+        }
 
         private void Awake()
         {
@@ -35,14 +40,12 @@ namespace RPGWaifuPluzze.Unity
         {
             if (Application.isPlaying && syncWornCostumeOnStart && syncHeroRoot != null)
             {
-                ApplyWornCostume(
-                    syncHeroRoot,
-                    gameObject,
-                    syncAnimatorController,
-                    syncFacialPrefab,
-                    syncBodyPrefabs,
-                    syncWeaponPrefabs,
-                    syncHairPrefabs);
+                if (GameRoot.Instance == null || GameRoot.Instance.HeroFactory == null)
+                {
+                    Debug.LogError("[RebelClauseAssembler] GameRoot/HeroFactory is missing; worn costume was not applied.", this);
+                    return;
+                }
+                GameRoot.Instance.HeroFactory.CreateWorn(HeroFactory.RebelClauseId, syncHeroRoot, gameObject, syncAnimatorController, syncFacialPrefab, syncCostumes);
             }
         }
 
@@ -55,266 +58,6 @@ namespace RPGWaifuPluzze.Unity
         {
             PlayerPrefs.SetInt(GameConstants.PlayerPrefsKeys.WornCostume, Mathf.Clamp(costumeIndex, 0, CostumeCount - 1));
             PlayerPrefs.Save();
-        }
-
-        /// <summary>
-        /// Reads the persisted worn costume from PlayerPrefs and applies it to heroRoot.
-        /// If costume 0 (Vari05) is already active, normalizes the hierarchy and binds the stable Animator on heroRoot.
-        /// </summary>
-        public static GameObject ApplyWornCostume(
-            Transform heroRoot,
-            GameObject currentHeroModel,
-            RuntimeAnimatorController animatorController,
-            GameObject facialPrefab,
-            GameObject[] bodyPrefabs,
-            GameObject[] weaponPrefabs,
-            GameObject[] hairPrefabs)
-        {
-            int wornIndex = GetWornCostumeIndex();
-            if (wornIndex == 0 && currentHeroModel != null)
-            {
-                GameObject normalized = NormalizeModelForHeroRoot(heroRoot, currentHeroModel);
-                BindHeroRootAnimator(heroRoot, animatorController);
-                return normalized;
-            }
-
-            if (SwapCostume(
-                heroRoot,
-                currentHeroModel,
-                wornIndex,
-                animatorController,
-                facialPrefab,
-                bodyPrefabs,
-                weaponPrefabs,
-                hairPrefabs,
-                out GameObject newModel))
-            {
-                return newModel;
-            }
-
-            return currentHeroModel;
-        }
-
-        /// <summary>
-        /// Shared costume swap for HeroCostume, Hero, and MainHall scenes.
-        /// Keeps a single stable Animator on heroRoot and normalizes the swapped model hierarchy
-        /// so Generic Idle clip curves (Hero_Clause_Traitor_Vari05_Body/Bip001/...) bind on every costume.
-        /// </summary>
-        public static bool SwapCostume(
-            Transform heroRoot,
-            GameObject currentHeroModel,
-            int costumeIndex,
-            RuntimeAnimatorController animatorController,
-            GameObject facialPrefab,
-            GameObject[] bodyPrefabs,
-            GameObject[] weaponPrefabs,
-            GameObject[] hairPrefabs,
-            out GameObject newHeroModel)
-        {
-            newHeroModel = currentHeroModel;
-
-            if (heroRoot == null)
-            {
-                Debug.LogError("[RebelClauseAssembler] heroRoot is not assigned.");
-                return false;
-            }
-
-            if (bodyPrefabs == null || costumeIndex < 0 || costumeIndex >= bodyPrefabs.Length || bodyPrefabs[costumeIndex] == null)
-            {
-                Debug.LogError($"[RebelClauseAssembler] Missing bodyPrefab for costume index {costumeIndex}.");
-                return false;
-            }
-
-            if (weaponPrefabs == null || costumeIndex >= weaponPrefabs.Length || weaponPrefabs[costumeIndex] == null)
-            {
-                Debug.LogError($"[RebelClauseAssembler] Missing weaponPrefab for costume index {costumeIndex}.");
-                return false;
-            }
-
-            if (hairPrefabs == null || costumeIndex >= hairPrefabs.Length || hairPrefabs[costumeIndex] == null)
-            {
-                Debug.LogError($"[RebelClauseAssembler] Missing hairPrefab for costume index {costumeIndex}.");
-                return false;
-            }
-
-            if (facialPrefab == null)
-            {
-                Debug.LogError("[RebelClauseAssembler] facialPrefab is not assigned.");
-                return false;
-            }
-
-            // Detach & destroy previous model immediately from heroRoot so Animator.Rebind() never binds to a dying child.
-            if (currentHeroModel != null)
-            {
-                DetachAndDestroy(currentHeroModel);
-            }
-
-            for (int i = heroRoot.childCount - 1; i >= 0; i--)
-            {
-                DetachAndDestroy(heroRoot.GetChild(i).gameObject);
-            }
-
-            // Instantiate inactive so RebelClauseAssembler.Awake() runs only after attachment fields are assigned.
-            bool rootWasActive = heroRoot.gameObject.activeSelf;
-            heroRoot.gameObject.SetActive(false);
-
-            GameObject bodyInstance = Instantiate(bodyPrefabs[costumeIndex], heroRoot);
-            bodyInstance.name = bodyPrefabs[costumeIndex].name;
-            bodyInstance.SetActive(false);
-            bodyInstance.transform.localPosition = Vector3.zero;
-            bodyInstance.transform.localRotation = Quaternion.identity;
-            bodyInstance.transform.localScale = Vector3.one;
-
-            heroRoot.gameObject.SetActive(rootWasActive);
-
-            GameObject hairInstance = Instantiate(hairPrefabs[costumeIndex], bodyInstance.transform);
-            hairInstance.name = hairPrefabs[costumeIndex].name;
-            hairInstance.transform.localPosition = Vector3.zero;
-            hairInstance.transform.localRotation = Quaternion.identity;
-            hairInstance.transform.localScale = Vector3.one;
-
-            GameObject facialInstance = Instantiate(facialPrefab, bodyInstance.transform);
-            facialInstance.name = facialPrefab.name;
-            facialInstance.transform.localPosition = Vector3.zero;
-            facialInstance.transform.localRotation = Quaternion.identity;
-            facialInstance.transform.localScale = Vector3.one;
-
-            GameObject weaponInstance = Instantiate(weaponPrefabs[costumeIndex], bodyInstance.transform);
-            weaponInstance.name = weaponPrefabs[costumeIndex].name;
-            weaponInstance.transform.localPosition = Vector3.zero;
-            weaponInstance.transform.localRotation = Quaternion.identity;
-            weaponInstance.transform.localScale = Vector3.one;
-
-            // Attach and configure RebelClauseAssembler (reusing B06 remap logic without modifying it)
-            RebelClauseAssembler assembler = bodyInstance.GetComponent<RebelClauseAssembler>();
-            if (assembler == null)
-            {
-                assembler = bodyInstance.AddComponent<RebelClauseAssembler>();
-            }
-            assembler.hairRoot = hairInstance;
-            assembler.facialRoot = facialInstance;
-            assembler.weaponRoot = weaponInstance;
-            assembler.syncWornCostumeOnStart = false;
-
-            // Activate -> triggers RebelClauseAssembler.Awake() -> Assemble()
-            bodyInstance.SetActive(true);
-            if (!Application.isPlaying)
-            {
-                assembler.Assemble();
-            }
-
-            // Normalize hierarchy under heroRoot and bind the single stable Animator on heroRoot.
-            newHeroModel = NormalizeModelForHeroRoot(heroRoot, bodyInstance);
-            BindHeroRootAnimator(heroRoot, animatorController);
-            return true;
-        }
-
-        private static GameObject NormalizeModelForHeroRoot(Transform heroRoot, GameObject bodyInstance)
-        {
-            if (heroRoot == null || bodyInstance == null)
-            {
-                return bodyInstance;
-            }
-
-            // Remove any nested Animator on bodyInstance or its children so only heroRoot's Animator drives the rig.
-            Animator[] childAnimators = bodyInstance.GetComponentsInChildren<Animator>(true);
-            for (int i = 0; i < childAnimators.Length; i++)
-            {
-                if (childAnimators[i] != null && childAnimators[i].transform != heroRoot)
-                {
-                    childAnimators[i].enabled = false;
-                    if (Application.isPlaying) Destroy(childAnimators[i]);
-                    else DestroyImmediate(childAnimators[i]);
-                }
-            }
-
-            Transform bipRoot = FindTransformByName(bodyInstance.transform, BonePrefix);
-            if (bipRoot == null)
-            {
-                bodyInstance.name = ExpectedAnimRootName;
-                return bodyInstance;
-            }
-
-            Transform bipParent = bipRoot.parent;
-            if (bipParent == bodyInstance.transform)
-            {
-                // Cos20Advance / Cos21Ash: Bip001 is a direct child of bodyInstance -> rename bodyInstance to ExpectedAnimRootName.
-                bodyInstance.name = ExpectedAnimRootName;
-                return bodyInstance;
-            }
-
-            // Vari05: Bip001 is under an inner wrapper child (Hero_Clause_Traitor_Vari05_Body).
-            // Reparent sibling attachments (Hair, Facial) under bipParent, promote bipParent directly under heroRoot,
-            // and destroy the empty outer wrapper so path from heroRoot is always ExpectedAnimRootName/Bip001/...
-            for (int i = bodyInstance.transform.childCount - 1; i >= 0; i--)
-            {
-                Transform child = bodyInstance.transform.GetChild(i);
-                if (child == bipParent)
-                {
-                    continue;
-                }
-
-                child.SetParent(bipParent, true);
-            }
-
-            bipParent.SetParent(heroRoot, true);
-            bipParent.name = ExpectedAnimRootName;
-            DetachAndDestroy(bodyInstance);
-            return bipParent.gameObject;
-        }
-
-        private static void BindHeroRootAnimator(Transform heroRoot, RuntimeAnimatorController animatorController)
-        {
-            if (heroRoot == null)
-            {
-                return;
-            }
-
-            Animator animator = heroRoot.GetComponent<Animator>();
-            if (animator == null)
-            {
-                animator = heroRoot.gameObject.AddComponent<Animator>();
-            }
-
-            animator.avatar = null;
-            animator.runtimeAnimatorController = animatorController;
-            animator.applyRootMotion = false;
-            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
-            animator.speed = 1f;
-            animator.enabled = true;
-
-            if (animator.runtimeAnimatorController != null)
-            {
-                animator.Rebind();
-                animator.Play("Idle", 0, 0f);
-                animator.Update(0f);
-            }
-        }
-
-        private static Transform FindTransformByName(Transform root, string targetName)
-        {
-            if (root == null) return null;
-            if (root.name == targetName) return root;
-
-            for (int i = 0; i < root.childCount; i++)
-            {
-                Transform found = FindTransformByName(root.GetChild(i), targetName);
-                if (found != null)
-                {
-                    return found;
-                }
-            }
-
-            return null;
-        }
-
-        private static void DetachAndDestroy(GameObject obj)
-        {
-            if (obj == null) return;
-            obj.SetActive(false);
-            obj.transform.SetParent(null, false);
-            if (Application.isPlaying) Destroy(obj);
-            else DestroyImmediate(obj);
         }
 
         public void Assemble()

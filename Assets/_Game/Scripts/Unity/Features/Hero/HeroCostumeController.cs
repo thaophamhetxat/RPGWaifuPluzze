@@ -111,15 +111,24 @@ namespace RPGWaifuPluzze.Unity
                 }
                 else
                 {
-                    ExtractCostumePrefabs(out GameObject[] bodies, out GameObject[] weapons, out GameObject[] hairs);
-                    currentHeroModel = RebelClauseAssembler.ApplyWornCostume(
-                        heroRoot,
-                        currentHeroModel,
-                        heroAnimatorController,
-                        facialPrefab,
-                        bodies,
-                        weapons,
-                        hairs);
+                    if (GameRoot.Instance == null || GameRoot.Instance.HeroFactory == null)
+                    {
+                        Debug.LogError("[HeroCostumeController] GameRoot/HeroFactory is missing; worn costume was not applied.", this);
+                    }
+                    else
+                    {
+                        GameObject wornModel = GameRoot.Instance.HeroFactory.CreateWorn(
+                            HeroFactory.RebelClauseId,
+                            heroRoot,
+                            currentHeroModel,
+                            heroAnimatorController,
+                            facialPrefab,
+                            costumes);
+                        if (wornModel != null)
+                        {
+                            currentHeroModel = wornModel;
+                        }
+                    }
                 }
 
                 SelectCostume(selectedIndex);
@@ -190,38 +199,18 @@ namespace RPGWaifuPluzze.Unity
 
         private bool SwapHeroCostume(int costumeIndex)
         {
-            ExtractCostumePrefabs(out GameObject[] bodies, out GameObject[] weapons, out GameObject[] hairs);
-            if (!RebelClauseAssembler.SwapCostume(
-                heroRoot,
-                currentHeroModel,
-                costumeIndex,
-                heroAnimatorController,
-                facialPrefab,
-                bodies,
-                weapons,
-                hairs,
-                out GameObject newHeroModel))
+            if (GameRoot.Instance == null || GameRoot.Instance.HeroFactory == null)
+            {
+                Debug.LogError("[HeroCostumeController] GameRoot/HeroFactory is missing; costume was not swapped.", this);
+                return false;
+            }
+            GameObject newHeroModel = GameRoot.Instance.HeroFactory.Create(HeroFactory.RebelClauseId, costumeIndex, heroRoot, currentHeroModel, heroAnimatorController, facialPrefab, costumes);
+            if (newHeroModel == null)
             {
                 return false;
             }
-
             currentHeroModel = newHeroModel;
             return true;
-        }
-
-        private void ExtractCostumePrefabs(out GameObject[] bodies, out GameObject[] weapons, out GameObject[] hairs)
-        {
-            int count = costumes != null ? costumes.Length : 0;
-            bodies = new GameObject[count];
-            weapons = new GameObject[count];
-            hairs = new GameObject[count];
-            for (int i = 0; i < count; i++)
-            {
-                if (costumes[i] == null) continue;
-                bodies[i] = costumes[i].bodyPrefab;
-                weapons[i] = costumes[i].weaponPrefab;
-                hairs[i] = costumes[i].hairPrefab;
-            }
         }
 
         private void BindSwipeTrigger()

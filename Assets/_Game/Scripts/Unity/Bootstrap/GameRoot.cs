@@ -11,6 +11,8 @@ namespace RPGWaifuPluzze.Unity
     public class GameRoot : MonoBehaviour
     {
         public static GameRoot Instance { get; private set; }
+        public HeroFactory HeroFactory { get; private set; }
+        public BossFactory BossFactory { get; private set; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void AutoInit()
@@ -30,6 +32,8 @@ namespace RPGWaifuPluzze.Unity
             }
             Instance = this;
             DontDestroyOnLoad(gameObject);
+            HeroFactory = new HeroFactory(new RebelClauseCostumeAssembler());
+            BossFactory = new BossFactory();
         }
     }
 }
