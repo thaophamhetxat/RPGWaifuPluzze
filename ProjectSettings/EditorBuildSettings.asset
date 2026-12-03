@@ -23,4 +23,7 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/_Game/Scenes/Battle.unity
     guid: f8d1e797ced6c7c40b2a0b9c8d428ca9
+  - enabled: 1
+    path: Assets/_Game/Scenes/Match3Battle.unity
+    guid: 141a4ac237eed5e469ff46e6b9a2d84d
   m_configObjects: {}

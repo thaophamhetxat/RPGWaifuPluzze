@@ -32,5 +32,10 @@ namespace RPGWaifuPluzze.Unity
         {
             SceneManager.LoadScene(GameConstants.Scenes.Battle);
         }
+
+        public void OpenMatch3Battle()
+        {
+            SceneManager.LoadScene(GameConstants.Scenes.Match3Battle);
+        }
     }
 }

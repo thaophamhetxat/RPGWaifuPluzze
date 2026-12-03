@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Globalization;
 using RPGWaifuPluzze.Core;
 using TMPro;
@@ -12,6 +13,9 @@ namespace RPGWaifuPluzze.Unity
     public class BattleController : MonoBehaviour
     {
         private const string BattleStanceStateName = "Astand";
+        private const string RunStateName = "Run";
+        private const string AttackStateName = "Attack1";
+        private const string AttackClipName = "Hero_Clause_Traitor@Attack1_Attack1-1";
         private static readonly int BaseColorPropertyId = Shader.PropertyToID("_BaseColor");
         private static readonly int ColorPropertyId = Shader.PropertyToID("_Color");
 
@@ -27,8 +31,13 @@ namespace RPGWaifuPluzze.Unity
         public CostumeConfig[] costumes;
         // Số chỉnh prototype — màu tối cho khối vuông placeholder boss trước khi thay bằng BossConfig.prefab.
         public Color bossPlaceholderColor = new Color(0.16f, 0.13f, 0.18f, 1f);
+        // Số chỉnh prototype — tốc độ hero chạy tới boss (đo HeroRoot.x=1.65 -> BossPlaceholder.x=-1.65, quãng đường 2.10u / 2.1f ~ 1.0s).
+        public float runSpeed = 2.1f;
+        // Số chỉnh prototype — khoảng cách dừng trước tâm boss (BossPlaceholder scale.x=1.15 -> bán kính 0.575, dừng cách mép ~0.625u để chém).
+        public float stopDistance = 1.2f;
 
         private GameObject currentHeroModel;
+        private bool isAttacking;
 
         [Header("Stage & Boss UI")]
         public TMP_Text stageTitleText;
@@ -59,6 +68,115 @@ namespace RPGWaifuPluzze.Unity
         {
             ApplyBossPlaceholderTint();
             SpawnActiveHero();
+        }
+
+        public void OnAttackButton()
+        {
+            if (isAttacking)
+            {
+                return;
+            }
+
+            if (heroRoot == null || bossPlaceholder == null)
+            {
+                Debug.LogError("[BattleController] heroRoot or bossPlaceholder is missing; cannot run attack sequence.", this);
+                return;
+            }
+
+            isAttacking = true;
+            StartCoroutine(RunSlashAndOpenMatch3Routine());
+        }
+
+        public static float MoveTowards(float current, float target, float maxDelta)
+        {
+            if (maxDelta <= 0f)
+            {
+                return current;
+            }
+
+            float delta = target - current;
+            if (Mathf.Abs(delta) <= maxDelta)
+            {
+                return target;
+            }
+
+            return current + Mathf.Sign(delta) * maxDelta;
+        }
+
+        private IEnumerator RunSlashAndOpenMatch3Routine()
+        {
+            Animator animator = heroRoot.GetComponent<Animator>();
+            float bossX = bossPlaceholder.position.x;
+            float directionToHero = heroRoot.position.x >= bossX ? 1f : -1f;
+            float stopX = bossX + directionToHero * stopDistance;
+
+            if (animator != null && animator.runtimeAnimatorController != null)
+            {
+                animator.Play(RunStateName, 0, 0f);
+                animator.Update(0f);
+            }
+
+            float speed = Mathf.Max(0.01f, runSpeed);
+            while (Mathf.Abs(heroRoot.position.x - bossX) > stopDistance)
+            {
+                Vector3 pos = heroRoot.position;
+                float nextX = MoveTowards(pos.x, stopX, speed * Time.deltaTime);
+                heroRoot.position = new Vector3(nextX, pos.y, pos.z);
+                if (Mathf.Approximately(nextX, stopX))
+                {
+                    break;
+                }
+
+                yield return null;
+            }
+
+            float attackDuration = 0f;
+            if (animator != null && animator.runtimeAnimatorController != null)
+            {
+                animator.Play(AttackStateName, 0, 0f);
+                animator.Update(0f);
+                attackDuration = ResolveClipLength(animator, AttackClipName);
+            }
+
+            if (attackDuration > 0f)
+            {
+                yield return new WaitForSeconds(attackDuration);
+            }
+
+            SceneNavigator navigator = GetComponent<SceneNavigator>();
+            if (navigator == null)
+            {
+                navigator = FindAnyObjectByType<SceneNavigator>();
+            }
+
+            if (navigator != null)
+            {
+                navigator.OpenMatch3Battle();
+            }
+            else
+            {
+                Debug.LogError("[BattleController] SceneNavigator is missing; cannot open Match3Battle.", this);
+                isAttacking = false;
+            }
+        }
+
+        private static float ResolveClipLength(Animator animator, string clipName)
+        {
+            if (animator == null || animator.runtimeAnimatorController == null)
+            {
+                return 0f;
+            }
+
+            AnimationClip[] clips = animator.runtimeAnimatorController.animationClips;
+            for (int i = 0; i < clips.Length; i++)
+            {
+                if (clips[i] != null && clips[i].name == clipName)
+                {
+                    return clips[i].length;
+                }
+            }
+
+            return 0f;
         }
 
         private void ApplyBossPlaceholderTint()
