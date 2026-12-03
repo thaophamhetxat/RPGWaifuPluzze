@@ -1,0 +1,22 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d656aa05e673a5a478760aa617483c13, type: 3}
+  m_Name: Stage_1_1
+  m_EditorClassIdentifier: Game.Unity::RPGWaifuPluzze.Unity.StageConfig
+  stageId: 1-1
+  displayName: "\u1EA2i 1 - 1"
+  boss: {fileID: 11400000, guid: 89b48b98f4e47bf44a96e98b7321d60a, type: 2}
+  miniBossCount: 3
+  goldReward: 120
+  gemReward: 12
+  description: "PLACEHOLDER \u2014 th\u01B0\u1EDFng demo, ch\u1EDD Thao \u0111\u1ECBnh
+    ngh\u0129a s\u1ED1 th\u1EADt (Q2 2026-12-03)."
