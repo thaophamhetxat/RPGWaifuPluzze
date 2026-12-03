@@ -11,7 +11,7 @@ namespace RPGWaifuPluzze.Unity
     /// </summary>
     public class BattleController : MonoBehaviour
     {
-        private const string IdleStateName = "Idle";
+        private const string BattleStanceStateName = "Astand";
         private static readonly int BaseColorPropertyId = Shader.PropertyToID("_BaseColor");
         private static readonly int ColorPropertyId = Shader.PropertyToID("_Color");
 
@@ -110,7 +110,7 @@ namespace RPGWaifuPluzze.Unity
             if (createdModel != null)
             {
                 currentHeroModel = createdModel;
-                ResetHeroAnimatorToIdle();
+                ResetHeroAnimatorToBattleStance();
             }
         }
 
@@ -130,7 +130,7 @@ namespace RPGWaifuPluzze.Unity
             return HeroFactory.RebelClauseId;
         }
 
-        private void ResetHeroAnimatorToIdle()
+        private void ResetHeroAnimatorToBattleStance()
         {
             if (heroRoot == null)
             {
@@ -140,7 +140,7 @@ namespace RPGWaifuPluzze.Unity
             Animator animator = heroRoot.GetComponent<Animator>();
             if (animator != null && animator.runtimeAnimatorController != null)
             {
-                animator.Play(IdleStateName, 0, 0f);
+                animator.Play(BattleStanceStateName, 0, 0f);
                 animator.Update(0f);
             }
         }
