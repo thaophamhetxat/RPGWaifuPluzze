@@ -23,7 +23,4 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/_Game/Scenes/Battle.unity
     guid: f8d1e797ced6c7c40b2a0b9c8d428ca9
-  - enabled: 1
-    path: Assets/_Game/Scenes/Region.unity
-    guid: 9ff9ed65e944f3a458badda773f77bd3
   m_configObjects: {}

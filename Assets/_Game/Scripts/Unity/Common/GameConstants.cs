@@ -12,7 +12,6 @@ namespace RPGWaifuPluzze.Unity
             public const string Hero = "Hero";
             public const string HeroCostume = "HeroCostume";
             public const string Battle = "Battle";
-            public const string Region = "Region";
             // Scene test, không có trong Build Settings.
             public const string RebelClauseTest = "RebelClauseTest";
         }
