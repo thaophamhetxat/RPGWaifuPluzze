@@ -32,5 +32,10 @@ namespace RPGWaifuPluzze.Unity
         {
             SceneManager.LoadScene(GameConstants.Scenes.Battle);
         }
+
+        public void OpenRegion()
+        {
+            SceneManager.LoadScene(GameConstants.Scenes.Region);
+        }
     }
 }
