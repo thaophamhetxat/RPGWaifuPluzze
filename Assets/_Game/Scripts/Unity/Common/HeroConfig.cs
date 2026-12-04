@@ -15,7 +15,9 @@ namespace RPGWaifuPluzze.Unity
         public int maxLevel;
         public int hp;
         public int mana;
+        public int rage; // Nộ base (bắt đầu trận = 0, max battle = 100 — xem Match3ArenaController.rageMaxPlaceholder)
         public int attack;
+        public int pen; // Xuyên giáp base (Lv1 = 0, tăng level không tăng — chỉ tăng bằng trang bị; công thức lực chiến: pen × 10)
         public int defense;
         public int speed;
         public int critRate;

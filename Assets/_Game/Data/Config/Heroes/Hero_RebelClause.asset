@@ -17,16 +17,18 @@ MonoBehaviour:
   heroClass: "Ki\u1EBFm S\u0129"
   element: "Ki\u1EBFm"
   maxLevel: 30
-  hp: 1480
-  mana: 320
-  attack: 420
-  defense: 190
+  hp: 1200
+  mana: 0
+  rage: 0
+  attack: 100
+  pen: 0
+  defense: 50
   speed: 10
-  critRate: 10
+  critRate: 0
   critDamage: 200
   dodge: 0
   accuracy: 100
-  power: 12500
+  power: 2800
   skills:
   - {fileID: 11400000, guid: 9fb0a11da19679c4387b4cc1aa3a94d4, type: 2}
   - {fileID: 11400000, guid: c4a16c055886bad48ade48d530fc822b, type: 2}
