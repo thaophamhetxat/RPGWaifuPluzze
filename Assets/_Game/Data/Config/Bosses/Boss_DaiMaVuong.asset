@@ -18,13 +18,15 @@ MonoBehaviour:
   element: "Ki\u1EBFm"
   hp: 1950
   mana: 0
-  attack: 0
+  rage: 0
+  attack: 120
+  pen: 0
   defense: 0
-  speed: 0
+  speed: 10
   critRate: 0
-  critDamage: 0
+  critDamage: 200
   dodge: 0
-  accuracy: 0
-  power: 0
+  accuracy: 100
+  power: 3250
   description: "PLACEHOLDER \u2014 s\u1ED1 demo, ch\u1EDD Thao \u0111\u1ECBnh ngh\u0129a
     s\u1ED1 th\u1EADt (Q2 2026-12-03)."

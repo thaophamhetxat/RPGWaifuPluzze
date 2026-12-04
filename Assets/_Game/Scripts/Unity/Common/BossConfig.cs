@@ -12,7 +12,9 @@ namespace RPGWaifuPluzze.Unity
         public string element;
         public int hp;
         public int mana;
+        public int rage; // Nộ base (TẠM — chờ Q2), battle start 0, battle max 100 — như HeroConfig.rage (D06)
         public int attack;
+        public int pen; // Xuyên giáp base (TẠM — chờ Q2), chỉ tăng bằng trang bị; công thức lực chiến: pen × 10 — như HeroConfig.pen (D06)
         public int defense;
         public int speed;
         public int critRate;
