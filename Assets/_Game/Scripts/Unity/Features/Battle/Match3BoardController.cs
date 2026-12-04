@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
@@ -58,6 +59,26 @@ namespace RPGWaifuPluzze.Unity
         private const int MinMatchLength = 3;
         private const int MaxCascadePasses = 64;     // Chan vong lap vo han khi cascade
         private const int MaxBoardGenerateAttempts = 64;
+
+        /// <summary>Mo ta 1 chuyen dong roi theo cot (dung cho animation runtime va test EditMode).</summary>
+        public struct GemFallMove
+        {
+            public int Col;
+            public int FromRow; // Am (-1, -2, ...) voi vien moi sinh phia tren board
+            public int ToRow;
+            public bool IsNew;
+
+            public int DropCells => ToRow - FromRow;
+        }
+
+        /// <summary>Trang thai noi suy 1 vien gem dang roi tren UI.</summary>
+        public struct ActiveGemFall
+        {
+            public RectTransform Rect;
+            public Vector2 StartPos;
+            public Vector2 EndPos;
+            public float Duration;
+        }
 
         /// <summary>Thong tin 1 nhom match thuong bi xoa.</summary>
         public struct NormalGroupClear
@@ -131,6 +152,10 @@ namespace RPGWaifuPluzze.Unity
         // Thao chot 2026-12-04: No toi da 100.
         public int rageMax = 100;
 
+        [Header("Animation (Prompt 48)")]
+        // Toc do roi mac dinh: 0.1 giay / 1 o (Thao chinh trong Inspector neu muon nhanh/cham hon).
+        public float fallSecondsPerCell = 0.1f;
+
         private GemType[,] _grid;
         private SpecialKind[,] _specials;
         private Image[,] _gemImages;
@@ -140,6 +165,8 @@ namespace RPGWaifuPluzze.Unity
         private Image _selectionRing;
         private Vector2Int _selected = NoSelection;
         private bool _boardLocked;
+        private bool _isFalling;
+        private Coroutine _fallCoroutine;
 
         private int turnCount;
         private int bossCurrentHp;
@@ -173,7 +200,8 @@ namespace RPGWaifuPluzze.Unity
         public int HeroMana => heroMana;
         public int HeroRage => heroRage;
         public int TempDefenseBonus => tempDefenseBonus;
-        public bool IsBoardLocked => _boardLocked;
+        public bool IsBoardLocked => _boardLocked || _isFalling;
+        public bool IsFalling => _isFalling;
         public TurnOwner CurrentTurnOwner => currentTurnOwner;
         public bool IsHeroTurn => isHeroTurn;
         public int BonusTurns => bonusTurns;
@@ -210,6 +238,12 @@ namespace RPGWaifuPluzze.Unity
             heroShield = 0;
             lastSupportCastTurn = 0;
             _boardLocked = false;
+            _isFalling = false;
+            if (_fallCoroutine != null)
+            {
+                StopCoroutine(_fallCoroutine);
+                _fallCoroutine = null;
+            }
             _selected = NoSelection;
 
             if (heroHpFillImage != null)
@@ -242,6 +276,12 @@ namespace RPGWaifuPluzze.Unity
 
         private void OnDestroy()
         {
+            if (_fallCoroutine != null)
+            {
+                StopCoroutine(_fallCoroutine);
+                _fallCoroutine = null;
+            }
+            _isFalling = false;
             ReleaseRuntimeSprites();
         }
 
@@ -249,9 +289,56 @@ namespace RPGWaifuPluzze.Unity
         // Input (Click + Drag tren Gem_<r>_<c>)
         // ===================================================================================
 
+        private void OnGemImagePointerDown(Image img)
+        {
+            if (TryFindCellForImage(img, out int row, out int col))
+            {
+                OnGemPointerDown(row, col);
+            }
+        }
+
+        private void OnGemImageDragReleased(Image img, PointerEventData eventData)
+        {
+            if (TryFindCellForImage(img, out int row, out int col))
+            {
+                OnGemDragReleased(row, col, eventData);
+            }
+        }
+
+        private void OnGemImageClicked(Image img)
+        {
+            if (TryFindCellForImage(img, out int row, out int col))
+            {
+                OnGemClicked(row, col);
+            }
+        }
+
+        private bool TryFindCellForImage(Image target, out int row, out int col)
+        {
+            if (_gemImages != null && target != null)
+            {
+                for (int r = 0; r < BoardSize; r++)
+                {
+                    for (int c = 0; c < BoardSize; c++)
+                    {
+                        if (_gemImages[r, c] == target)
+                        {
+                            row = r;
+                            col = c;
+                            return true;
+                        }
+                    }
+                }
+            }
+
+            row = -1;
+            col = -1;
+            return false;
+        }
+
         private void OnGemPointerDown(int row, int col)
         {
-            if (_boardLocked || !isHeroTurn)
+            if (IsBoardLocked || !isHeroTurn)
             {
                 return;
             }
@@ -265,7 +352,7 @@ namespace RPGWaifuPluzze.Unity
 
         private void OnGemDragReleased(int fromRow, int fromCol, PointerEventData eventData)
         {
-            if (_boardLocked || !isHeroTurn)
+            if (IsBoardLocked || !isHeroTurn)
             {
                 return;
             }
@@ -289,7 +376,7 @@ namespace RPGWaifuPluzze.Unity
         /// </summary>
         public bool TryDragGem(Vector2Int from, Vector2Int to)
         {
-            if (_boardLocked || !isHeroTurn || !InBounds(from))
+            if (IsBoardLocked || !isHeroTurn || !InBounds(from))
             {
                 return false;
             }
@@ -317,7 +404,7 @@ namespace RPGWaifuPluzze.Unity
 
         private void OnGemClicked(int row, int col)
         {
-            if (_boardLocked || !isHeroTurn)
+            if (IsBoardLocked || !isHeroTurn)
             {
                 return;
             }
@@ -423,7 +510,7 @@ namespace RPGWaifuPluzze.Unity
         /// </summary>
         public bool TrySwap(Vector2Int a, Vector2Int b)
         {
-            if (_boardLocked || !isHeroTurn || !InBounds(a) || !InBounds(b) || !AreAdjacent(a, b))
+            if (IsBoardLocked || !isHeroTurn || !InBounds(a) || !InBounds(b) || !AreAdjacent(a, b))
             {
                 return false;
             }
@@ -451,6 +538,15 @@ namespace RPGWaifuPluzze.Unity
                 return false;
             }
 
+            SwapGemViewObjects(a, b);
+
+            if (ShouldAnimateFalls())
+            {
+                _isFalling = true;
+                _fallCoroutine = StartCoroutine(ResolveSwapAndCascadeRoutine(a, b));
+                return true;
+            }
+
             RunCascadeLoop(a, b, startPassIndex: 0);
             FinishHeroActionAndAdvanceTurn();
             return true;
@@ -458,7 +554,7 @@ namespace RPGWaifuPluzze.Unity
 
         private bool ExecuteDirectSpecialAction(Vector2Int from, Vector2Int to)
         {
-            if (_boardLocked || !isHeroTurn || !InBounds(from) || !InBounds(to) || from == to)
+            if (IsBoardLocked || !isHeroTurn || !InBounds(from) || !InBounds(to) || from == to)
             {
                 return false;
             }
@@ -469,8 +565,16 @@ namespace RPGWaifuPluzze.Unity
                 return false;
             }
 
+            if (ShouldAnimateFalls())
+            {
+                _isFalling = true;
+                _fallCoroutine = StartCoroutine(ResolveDirectSpecialAndCascadeRoutine(directResult));
+                return true;
+            }
+
             ApplyStepResultEffects(directResult, passIndex: 0);
             CollapseAndRefillMask(directResult.ClearedCells);
+            RefreshAllGemViews();
 
             // Cascade sau khi no van tinh match/bonus turn nhu thuong (Prompt 42 Viec 1(e)-(f)).
             RunCascadeLoop(NoSelection, NoSelection, startPassIndex: 1);
@@ -499,6 +603,60 @@ namespace RPGWaifuPluzze.Unity
 
                 ApplyStepResultEffects(step, pass);
                 CollapseAndRefillMask(step.ClearedCells);
+                RefreshAllGemViews();
+                pass++;
+            }
+        }
+
+        private IEnumerator ResolveSwapAndCascadeRoutine(Vector2Int swapA, Vector2Int swapB)
+        {
+            yield return RunCascadeLoopRoutine(swapA, swapB, startPassIndex: 0);
+            FinishHeroActionAndAdvanceTurn();
+            _isFalling = false;
+            _fallCoroutine = null;
+        }
+
+        private IEnumerator ResolveDirectSpecialAndCascadeRoutine(StepResolutionResult directResult)
+        {
+            ApplyStepResultEffects(directResult, passIndex: 0);
+            RefreshHud();
+            CollapseAndRefillMask(directResult.ClearedCells);
+            List<ActiveGemFall> falls = PrepareColumnFallViews(directResult.ClearedCells);
+            yield return AnimateFallsRoutine(falls);
+            RefreshAllGemViews();
+
+            // Cascade sau khi no van tinh match/bonus turn nhu thuong (Prompt 42 Viec 1(e)-(f)).
+            yield return RunCascadeLoopRoutine(NoSelection, NoSelection, startPassIndex: 1);
+            FinishHeroActionAndAdvanceTurn();
+            _isFalling = false;
+            _fallCoroutine = null;
+        }
+
+        private IEnumerator RunCascadeLoopRoutine(Vector2Int swapA, Vector2Int swapB, int startPassIndex)
+        {
+            int pass = startPassIndex;
+            while (pass < MaxCascadePasses)
+            {
+                bool isInitialSwap = (pass == 0);
+                bool hasMatches = FindMatches(_grid).Count > 0;
+                bool hasTripleA = TryFindTripleALine(_specials, out _, out _);
+                if (!hasMatches && !hasTripleA)
+                {
+                    break;
+                }
+
+                StepResolutionResult step = ResolveBoardPass(_grid, _specials, swapA, swapB, isInitialSwap);
+                if (step.ClearedCells.Count == 0)
+                {
+                    break;
+                }
+
+                ApplyStepResultEffects(step, pass);
+                RefreshHud();
+                CollapseAndRefillMask(step.ClearedCells);
+                List<ActiveGemFall> falls = PrepareColumnFallViews(step.ClearedCells);
+                yield return AnimateFallsRoutine(falls);
+                RefreshAllGemViews();
                 pass++;
             }
         }
@@ -544,7 +702,7 @@ namespace RPGWaifuPluzze.Unity
         /// </summary>
         public void ApplySkillDamage(int damage)
         {
-            if (_boardLocked)
+            if (IsBoardLocked)
             {
                 return;
             }
@@ -568,7 +726,7 @@ namespace RPGWaifuPluzze.Unity
         /// </summary>
         public void EndHeroTurnAfterSkill()
         {
-            if (_boardLocked)
+            if (IsBoardLocked)
             {
                 return;
             }
@@ -883,13 +1041,23 @@ namespace RPGWaifuPluzze.Unity
 
         private void CollapseAndRefillMask(HashSet<Vector2Int> clearedCells)
         {
+            CollapseAndRefillMaskWithMoves(clearedCells);
+        }
+
+        private List<GemFallMove> CollapseAndRefillMaskWithMoves(HashSet<Vector2Int> clearedCells)
+        {
             int rows = _grid.GetLength(0);
             int cols = _grid.GetLength(1);
-            bool[,] cleared = new bool[rows, cols];
-            foreach (Vector2Int p in clearedCells)
+            bool[,] cleared = BuildClearedMask(rows, cols, clearedCells);
+            for (int r = 0; r < rows; r++)
             {
-                cleared[p.x, p.y] = true;
-                _specials[p.x, p.y] = SpecialKind.None;
+                for (int c = 0; c < cols; c++)
+                {
+                    if (cleared[r, c])
+                    {
+                        _specials[r, c] = SpecialKind.None;
+                    }
+                }
             }
 
             // Moi cot: vien phia tren (ke ca trang thai SpecialKind A/B neu co) roi xuong lap cho trong;
@@ -913,6 +1081,85 @@ namespace RPGWaifuPluzze.Unity
                     _specials[r, c] = SpecialKind.None;
                 }
             }
+
+            return ComputeColumnCollapseMoves(cleared);
+        }
+
+        private static bool[,] BuildClearedMask(int rows, int cols, HashSet<Vector2Int> clearedCells)
+        {
+            bool[,] cleared = new bool[rows, cols];
+            if (clearedCells != null)
+            {
+                foreach (Vector2Int p in clearedCells)
+                {
+                    if (p.x >= 0 && p.x < rows && p.y >= 0 && p.y < cols)
+                    {
+                        cleared[p.x, p.y] = true;
+                    }
+                }
+            }
+            return cleared;
+        }
+
+        /// <summary>
+        /// Tinh danh sach chuyen dong roi theo dung tung cot tu mat na o bi xoa.
+        /// Cot khong co o bi xoa khong phat sinh chuyen dong nao.
+        /// </summary>
+        public static List<GemFallMove> ComputeColumnCollapseMoves(bool[,] cleared)
+        {
+            List<GemFallMove> moves = new List<GemFallMove>();
+            if (cleared == null)
+            {
+                return moves;
+            }
+
+            int rows = cleared.GetLength(0);
+            int cols = cleared.GetLength(1);
+            for (int c = 0; c < cols; c++)
+            {
+                int clearedCount = 0;
+                for (int r = 0; r < rows; r++)
+                {
+                    if (cleared[r, c]) clearedCount++;
+                }
+
+                if (clearedCount == 0)
+                {
+                    continue;
+                }
+
+                int writeRow = rows - 1;
+                for (int r = rows - 1; r >= 0; r--)
+                {
+                    if (!cleared[r, c])
+                    {
+                        if (writeRow != r)
+                        {
+                            moves.Add(new GemFallMove
+                            {
+                                Col = c,
+                                FromRow = r,
+                                ToRow = writeRow,
+                                IsNew = false
+                            });
+                        }
+                        writeRow--;
+                    }
+                }
+
+                for (int r = writeRow; r >= 0; r--)
+                {
+                    moves.Add(new GemFallMove
+                    {
+                        Col = c,
+                        FromRow = r - clearedCount,
+                        ToRow = r,
+                        IsNew = true
+                    });
+                }
+            }
+
+            return moves;
         }
 
         // ===================================================================================
@@ -1800,6 +2047,12 @@ namespace RPGWaifuPluzze.Unity
 
         private void SpawnGemViews()
         {
+            if (boardArea.GetComponent<RectMask2D>() == null)
+            {
+                RectMask2D mask = boardArea.gameObject.AddComponent<RectMask2D>();
+                mask.padding = Vector4.zero;
+            }
+
             _gemImages = new Image[BoardSize, BoardSize];
             for (int r = 0; r < BoardSize; r++)
             {
@@ -1824,14 +2077,13 @@ namespace RPGWaifuPluzze.Unity
                     Navigation nav = btn.navigation;
                     nav.mode = Navigation.Mode.None;
                     btn.navigation = nav;
-                    int capturedRow = r;
-                    int capturedCol = c;
-                    btn.onClick.AddListener(() => OnGemClicked(capturedRow, capturedCol));
+                    Image capturedImg = img;
+                    btn.onClick.AddListener(() => OnGemImageClicked(capturedImg));
 
                     // Dung EventTrigger co san cua Unity UI (nhu goi y Viec 1(a) Prompt 40) cho keo tha gem dac biet B / A+A.
                     EventTrigger trigger = go.GetComponent<EventTrigger>();
                     EventTrigger.Entry downEntry = new EventTrigger.Entry { eventID = EventTriggerType.PointerDown };
-                    downEntry.callback.AddListener(_ => OnGemPointerDown(capturedRow, capturedCol));
+                    downEntry.callback.AddListener(_ => OnGemImagePointerDown(capturedImg));
                     trigger.triggers.Add(downEntry);
 
                     EventTrigger.Entry dragEntry = new EventTrigger.Entry { eventID = EventTriggerType.Drag };
@@ -1839,7 +2091,7 @@ namespace RPGWaifuPluzze.Unity
                     trigger.triggers.Add(dragEntry);
 
                     EventTrigger.Entry endDragEntry = new EventTrigger.Entry { eventID = EventTriggerType.EndDrag };
-                    endDragEntry.callback.AddListener(ev => OnGemDragReleased(capturedRow, capturedCol, ev as PointerEventData));
+                    endDragEntry.callback.AddListener(ev => OnGemImageDragReleased(capturedImg, ev as PointerEventData));
                     trigger.triggers.Add(endDragEntry);
 
                     _gemImages[r, c] = img;
@@ -1860,6 +2112,188 @@ namespace RPGWaifuPluzze.Unity
             ringGo.SetActive(false);
         }
 
+        private void SwapGemViewObjects(Vector2Int a, Vector2Int b)
+        {
+            if (_gemImages == null)
+            {
+                return;
+            }
+
+            Image imgA = _gemImages[a.x, a.y];
+            Image imgB = _gemImages[b.x, b.y];
+            _gemImages[a.x, a.y] = imgB;
+            _gemImages[b.x, b.y] = imgA;
+
+            if (imgB != null)
+            {
+                imgB.rectTransform.anchoredPosition = CellCenter(a.x, a.y);
+                imgB.gameObject.name = $"Gem_{a.x}_{a.y}";
+            }
+
+            if (imgA != null)
+            {
+                imgA.rectTransform.anchoredPosition = CellCenter(b.x, b.y);
+                imgA.gameObject.name = $"Gem_{b.x}_{b.y}";
+            }
+        }
+
+        /// <summary>
+        /// Cap nhat mang _gemImages theo du lieu sau CollapseAndRefillMask:
+        /// vien con song di chuyen dung cot tu r_old -> r_new; vien bi xoa duoc tai dung cho vien moi sinh phia tren board;
+        /// cot khong bi xoa giu nguyen hoan toan cac GameObject (chi dong bo sprite neu co vien dac biet moi tao tai cho).
+        /// </summary>
+        public List<ActiveGemFall> PrepareColumnFallViews(HashSet<Vector2Int> clearedCells)
+        {
+            List<ActiveGemFall> falls = new List<ActiveGemFall>();
+            if (_gemImages == null)
+            {
+                return falls;
+            }
+
+            bool[,] cleared = BuildClearedMask(BoardSize, BoardSize, clearedCells);
+            List<Image> recycled = new List<Image>();
+
+            for (int c = 0; c < BoardSize; c++)
+            {
+                recycled.Clear();
+                for (int r = 0; r < BoardSize; r++)
+                {
+                    if (cleared[r, c])
+                    {
+                        recycled.Add(_gemImages[r, c]);
+                    }
+                }
+
+                if (recycled.Count == 0)
+                {
+                    for (int r = 0; r < BoardSize; r++)
+                    {
+                        SpecialKind sp = _specials != null ? _specials[r, c] : SpecialKind.None;
+                        _gemImages[r, c].sprite = GetGemSprite(_grid[r, c], sp);
+                    }
+                    continue;
+                }
+
+                int writeRow = BoardSize - 1;
+                for (int r = BoardSize - 1; r >= 0; r--)
+                {
+                    if (cleared[r, c])
+                    {
+                        continue;
+                    }
+
+                    Image survivor = _gemImages[r, c];
+                    _gemImages[writeRow, c] = survivor;
+                    SpecialKind sp = _specials != null ? _specials[writeRow, c] : SpecialKind.None;
+                    survivor.sprite = GetGemSprite(_grid[writeRow, c], sp);
+                    survivor.gameObject.name = $"Gem_{writeRow}_{c}";
+
+                    if (writeRow != r)
+                    {
+                        Vector2 startPos = CellCenter(r, c);
+                        Vector2 endPos = CellCenter(writeRow, c);
+                        survivor.rectTransform.anchoredPosition = startPos;
+                        falls.Add(new ActiveGemFall
+                        {
+                            Rect = survivor.rectTransform,
+                            StartPos = startPos,
+                            EndPos = endPos,
+                            Duration = GetFallDurationForCells(writeRow - r)
+                        });
+                    }
+                    writeRow--;
+                }
+
+                int newCount = recycled.Count;
+                for (int r = 0; r < newCount; r++)
+                {
+                    Image reused = recycled[r];
+                    _gemImages[r, c] = reused;
+                    SpecialKind sp = _specials != null ? _specials[r, c] : SpecialKind.None;
+                    reused.sprite = GetGemSprite(_grid[r, c], sp);
+                    reused.gameObject.name = $"Gem_{r}_{c}";
+
+                    int startRow = r - newCount;
+                    Vector2 startPos = CellCenter(startRow, c);
+                    Vector2 endPos = CellCenter(r, c);
+                    reused.rectTransform.anchoredPosition = startPos;
+                    falls.Add(new ActiveGemFall
+                    {
+                        Rect = reused.rectTransform,
+                        StartPos = startPos,
+                        EndPos = endPos,
+                        Duration = GetFallDurationForCells(r - startRow)
+                    });
+                }
+            }
+
+            return falls;
+        }
+
+        public float GetFallDurationForCells(int cellsFallen)
+        {
+            return Mathf.Max(0, cellsFallen) * Mathf.Max(0f, fallSecondsPerCell);
+        }
+
+        private bool ShouldAnimateFalls()
+        {
+            return Application.isPlaying && isActiveAndEnabled && GetFallDurationForCells(1) > 0f;
+        }
+
+        private IEnumerator AnimateFallsRoutine(List<ActiveGemFall> activeFalls)
+        {
+            if (activeFalls == null || activeFalls.Count == 0)
+            {
+                yield break;
+            }
+
+            float maxDuration = 0f;
+            for (int i = 0; i < activeFalls.Count; i++)
+            {
+                if (activeFalls[i].Duration > maxDuration)
+                {
+                    maxDuration = activeFalls[i].Duration;
+                }
+            }
+
+            if (maxDuration <= 0f)
+            {
+                ApplyFallProgress(activeFalls, float.MaxValue);
+                yield break;
+            }
+
+            float elapsed = 0f;
+            while (elapsed < maxDuration)
+            {
+                elapsed += Time.deltaTime;
+                ApplyFallProgress(activeFalls, elapsed);
+                yield return null;
+            }
+
+            ApplyFallProgress(activeFalls, maxDuration);
+        }
+
+        /// <summary>Noi suy vi tri tung vien gem dang roi theo thoi gian da troi qua (dung chung cho runtime va test).</summary>
+        public static void ApplyFallProgress(List<ActiveGemFall> activeFalls, float elapsed)
+        {
+            if (activeFalls == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < activeFalls.Count; i++)
+            {
+                ActiveGemFall fall = activeFalls[i];
+                if (fall.Rect == null)
+                {
+                    continue;
+                }
+
+                float t = fall.Duration > 0f ? Mathf.Clamp01(elapsed / fall.Duration) : 1f;
+                fall.Rect.anchoredPosition = Vector2.Lerp(fall.StartPos, fall.EndPos, t);
+            }
+        }
+
         private void RefreshAllGemViews()
         {
             if (_gemImages == null)
@@ -1871,8 +2305,16 @@ namespace RPGWaifuPluzze.Unity
             {
                 for (int c = 0; c < BoardSize; c++)
                 {
+                    Image img = _gemImages[r, c];
+                    if (img == null)
+                    {
+                        continue;
+                    }
+
                     SpecialKind sp = _specials != null ? _specials[r, c] : SpecialKind.None;
-                    _gemImages[r, c].sprite = GetGemSprite(_grid[r, c], sp);
+                    img.sprite = GetGemSprite(_grid[r, c], sp);
+                    img.rectTransform.anchoredPosition = CellCenter(r, c);
+                    img.gameObject.name = $"Gem_{r}_{c}";
                 }
             }
         }
