@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace RPGWaifuPluzze.Unity
@@ -18,7 +19,7 @@ namespace RPGWaifuPluzze.Unity
     }
 
     /// <summary>
-    /// Chủ lượt hiện tại (Thao chốt 2026-12-04 08:18: Hero turn 1, Boss turn 2, xoay vòng).
+    /// Chu luot hien tai (Thao chot 2026-12-04 08:18: Hero turn 1, Boss turn 2, xoay vong).
     /// </summary>
     public enum TurnOwner
     {
@@ -27,9 +28,21 @@ namespace RPGWaifuPluzze.Unity
     }
 
     /// <summary>
-    /// Logic ban Match-3 7x7 (Prompt 40 + Prompt 41): doi vien, tim match ngang/doc 3+, xoa + ap hieu ung theo loai gem,
-    /// roi/cascade, luot xoay vong hero <-> boss, bonus turn khi match >3 vien, boss phan don, thang/thua.
-    /// Gem TAM ve bang code (hinh tron procedural 5 mau), khong dung file anh.
+    /// Loai gem dac biet (Thao chot 2026-12-04 08:18: match 5 vien -> A, match 6+ vien -> B).
+    /// Vien dac biet giu nguyen GemType cua no de tinh hieu ung theo loai + B chon loai.
+    /// </summary>
+    public enum SpecialKind
+    {
+        None = 0,
+        A = 1, // Match 5 -> no 3x3 khi match-3 cung loai; A+A -> 4x4; A+A+A -> 5x5
+        B = 2  // Match 6+ -> keo sang vien thuong clear het loai thuong do; B+B -> ca san; B+A -> bien roi no 3x3
+    }
+
+    /// <summary>
+    /// Logic ban Match-3 7x7 (Prompt 40 + Prompt 41 + Prompt 42):
+    /// doi/keo vien, match ngang/doc 3+, gem dac biet A/B (tao tu match 5/6+, kich hoat, ket hop, no day chuyen theo lop),
+    /// ap hieu ung theo loai gem, roi/cascade, luot xoay vong hero &lt;-&gt; boss, bonus turn khi match &gt;3 vien, boss phan don, thang/thua.
+    /// Gem TAM ve bang code (hinh tron procedural 5 mau + ngoi sao vang 4 canh cho A + vien/thoi trang cho B), khong dung file anh.
     /// Gem sinh luc chay lam con cua BoardFrame (khong luu vao scene).
     /// </summary>
     public class Match3BoardController : MonoBehaviour
@@ -45,13 +58,40 @@ namespace RPGWaifuPluzze.Unity
         };
 
         public const int GemTypeCount = 5;
-        public const int BoardSize = 7;          // Ban 7x7 (bo cuc da chot 2026-12-02)
-        private const float CellSize = 128f;     // O 128px
-        private const int GemDiameter = 116;     // Gem O116 can giua o
+        public const int BoardSize = 7;              // Ban 7x7 (bo cuc da chot 2026-12-02)
+        public const int MatchLengthForSpecialA = 5; // Thao chot 2026-12-04 08:18: match 5 vien -> vien A
+        public const int MatchLengthForSpecialB = 6; // Thao chot 2026-12-04 08:18: match 6+ vien -> vien B
+        private const float CellSize = 128f;         // O 128px
+        private const int GemDiameter = 116;         // Gem O116 can giua o
         private const int SelectionRingSize = 124;
         private const int MinMatchLength = 3;
-        private const int MaxCascadePasses = 64; // Chan vong lap vo han khi cascade
+        private const int MaxCascadePasses = 64;     // Chan vong lap vo han khi cascade
         private const int MaxBoardGenerateAttempts = 64;
+
+        /// <summary>Thong tin 1 nhom match thuong bi xoa.</summary>
+        public struct NormalGroupClear
+        {
+            public GemType Type;
+            public int ClearedCount;
+
+            public NormalGroupClear(GemType type, int clearedCount)
+            {
+                Type = type;
+                ClearedCount = clearedCount;
+            }
+        }
+
+        /// <summary>Ket qua xu ly 1 buoc match/no tren luoi (dung chung cho runtime va test EditMode).</summary>
+        public struct StepResolutionResult
+        {
+            public HashSet<Vector2Int> ClearedCells;
+            public List<NormalGroupClear> NormalGroupClears;
+            public HashSet<Vector2Int> ExplosionClearedCells;
+            public int BonusTurnsAdded;
+            public int ConvertedToACount;
+            public int Explosion3x3Count;
+            public int ChainLayers;
+        }
 
         [Header("Configs")]
         public StageConfig stageConfig;
@@ -91,8 +131,11 @@ namespace RPGWaifuPluzze.Unity
         public int rageMax = 100;
 
         private GemType[,] _grid;
+        private SpecialKind[,] _specials;
         private Image[,] _gemImages;
         private Sprite[] _gemSprites;
+        private Sprite[] _gemSpritesA; // Sprite vien dac biet A theo GemType (tron mau loai + sao vang 4 canh + vien vang)
+        private Sprite[] _gemSpritesB; // Sprite vien dac biet B theo GemType (tron mau loai + vien trang day + thoi trang)
         private Image _selectionRing;
         private Vector2Int _selected = NoSelection;
         private bool _boardLocked;
@@ -124,9 +167,13 @@ namespace RPGWaifuPluzze.Unity
         public int BonusTurns => bonusTurns;
 
         public GemType GetGem(int row, int col) => _grid[row, col];
+        public SpecialKind GetSpecial(int row, int col) => _specials[row, col];
 
         /// <summary>Ban sao luoi hien tai ([hang, cot]) — dung de tim nuoc di khi choi thu.</summary>
         public GemType[,] CopyGrid() => (GemType[,])_grid.Clone();
+
+        /// <summary>Ban sao luoi trang thai dac biet hien tai ([hang, cot]).</summary>
+        public SpecialKind[,] CopySpecials() => (SpecialKind[,])_specials.Clone();
 
         private void Start()
         {
@@ -162,6 +209,7 @@ namespace RPGWaifuPluzze.Unity
 
             BuildGemSprites();
             _grid = GenerateBoardWithoutMatches(BoardSize, BoardSize);
+            _specials = new SpecialKind[BoardSize, BoardSize];
             SpawnGemViews();
             RefreshAllGemViews();
             RefreshHud();
@@ -173,8 +221,74 @@ namespace RPGWaifuPluzze.Unity
         }
 
         // ===================================================================================
-        // Input
+        // Input (Click + Drag tren Gem_<r>_<c>)
         // ===================================================================================
+
+        private void OnGemPointerDown(int row, int col)
+        {
+            if (_boardLocked || !isHeroTurn)
+            {
+                return;
+            }
+
+            // Nhan giu vien B -> hien vong chon vang ngay lap tuc (Thao / Viec 1(e)).
+            if (_specials != null && _specials[row, col] == SpecialKind.B && _selected == NoSelection)
+            {
+                ShowSelectionRingVisual(new Vector2Int(row, col));
+            }
+        }
+
+        private void OnGemDragReleased(int fromRow, int fromCol, PointerEventData eventData)
+        {
+            if (_boardLocked || !isHeroTurn)
+            {
+                return;
+            }
+
+            Vector2Int from = new Vector2Int(fromRow, fromCol);
+            if (!TryScreenToBoardCell(eventData, out Vector2Int to))
+            {
+                // Keo tha ra ngoai board -> huy, khong tieu thu vien B, khong tinh luot.
+                Select(NoSelection);
+                return;
+            }
+
+            TryDragGem(from, to);
+        }
+
+        /// <summary>
+        /// Xu ly keo tha tu o 'from' sang o 'to'.
+        /// - Neu 'from' la vien B: keo sang vien thuong bat ky tren board -> clear het vien thuong cung loai;
+        ///   keo sang vien dac biet -> ket hop B+A / B+B; keo ra ngoai board hoac chinh vien B -> huy.
+        /// - Neu 'from' la vien thuong hoac vien A: chi doi khi 'to' ke 4 huong (TrySwap).
+        /// </summary>
+        public bool TryDragGem(Vector2Int from, Vector2Int to)
+        {
+            if (_boardLocked || !isHeroTurn || !InBounds(from))
+            {
+                return false;
+            }
+
+            if (!InBounds(to) || from == to)
+            {
+                Select(NoSelection);
+                return false;
+            }
+
+            Select(NoSelection);
+
+            if (_specials[from.x, from.y] == SpecialKind.B)
+            {
+                return ExecuteDirectSpecialAction(from, to);
+            }
+
+            if (AreAdjacent(from, to))
+            {
+                return TrySwap(from, to);
+            }
+
+            return false;
+        }
 
         private void OnGemClicked(int row, int col)
         {
@@ -196,6 +310,15 @@ namespace RPGWaifuPluzze.Unity
                 return;
             }
 
+            // Neu vien dang chon la vien B -> cho phep bam chon vien dich bat ky tren board (hoac ke nhau) de kich hoat/ket hop B.
+            if (_specials[_selected.x, _selected.y] == SpecialKind.B)
+            {
+                Vector2Int fromB = _selected;
+                Select(NoSelection);
+                ExecuteDirectSpecialAction(fromB, clicked);
+                return;
+            }
+
             if (AreAdjacent(_selected, clicked))
             {
                 Vector2Int from = _selected;
@@ -211,6 +334,11 @@ namespace RPGWaifuPluzze.Unity
         private void Select(Vector2Int cell)
         {
             _selected = cell;
+            ShowSelectionRingVisual(cell);
+        }
+
+        private void ShowSelectionRingVisual(Vector2Int cell)
+        {
             if (_selectionRing == null)
             {
                 return;
@@ -228,9 +356,41 @@ namespace RPGWaifuPluzze.Unity
             ringRt.SetAsLastSibling();
         }
 
+        private bool TryScreenToBoardCell(PointerEventData eventData, out Vector2Int cell)
+        {
+            cell = NoSelection;
+            if (boardArea == null || eventData == null)
+            {
+                return false;
+            }
+
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(
+                    boardArea,
+                    eventData.position,
+                    eventData.pressEventCamera,
+                    out Vector2 localPt))
+            {
+                return false;
+            }
+
+            float width = BoardSize * CellSize;
+            float height = BoardSize * CellSize;
+            if (localPt.x < 0f || localPt.x >= width || localPt.y > 0f || localPt.y <= -height)
+            {
+                return false;
+            }
+
+            int col = Mathf.Clamp(Mathf.FloorToInt(localPt.x / CellSize), 0, BoardSize - 1);
+            int row = Mathf.Clamp(Mathf.FloorToInt(-localPt.y / CellSize), 0, BoardSize - 1);
+            cell = new Vector2Int(row, col);
+            return true;
+        }
+
         /// <summary>
-        /// Doi 2 vien ke nhau (x = hang, y = cot). Khong co match -> doi ve cho cu, khong tinh luot.
-        /// Co match -> +1 luot, xoa + ap hieu ung + roi/cascade. Tra ve true neu doi hop le.
+        /// Doi 2 vien ke nhau (x = hang, y = cot).
+        /// - Uu tien kiem tra A+A+A (3 vien A xep hang/doc -> no 5x5) truoc A+A.
+        /// - Neu ca 2 vien deu la vien dac biet (A+A, B+B, B+A, A+B) hoac 'a' la vien B keo sang vien thuong 'b' -> kich hoat ngay.
+        /// - Doi thuong: khong co match -> doi ve cho cu, khong tinh luot, boss khong danh.
         /// </summary>
         public bool TrySwap(Vector2Int a, Vector2Int b)
         {
@@ -239,29 +399,83 @@ namespace RPGWaifuPluzze.Unity
                 return false;
             }
 
-            SwapCells(_grid, a, b);
-            if (FindMatches(_grid).Count == 0)
+            // Kiem tra uu tien A+A+A (Thao chot 2026-12-04 08:29): neu doi tao thanh hang/doc 3 vien A -> no 5x5 (uu tien hon A+A).
+            SwapBoardCells(_grid, _specials, a, b);
+            bool formsTripleA = TryFindTripleALine(_specials, out _, out _);
+            SwapBoardCells(_grid, _specials, a, b);
+
+            if (!formsTripleA)
             {
-                SwapCells(_grid, a, b);
+                bool aSpecial = _specials[a.x, a.y] != SpecialKind.None;
+                bool bSpecial = _specials[b.x, b.y] != SpecialKind.None;
+                if ((aSpecial && bSpecial) || (_specials[a.x, a.y] == SpecialKind.B && !bSpecial))
+                {
+                    return ExecuteDirectSpecialAction(a, b);
+                }
+            }
+
+            SwapBoardCells(_grid, _specials, a, b);
+            if (!formsTripleA && FindMatches(_grid).Count == 0)
+            {
+                SwapBoardCells(_grid, _specials, a, b);
                 RefreshAllGemViews();
                 return false;
             }
 
-            List<List<Vector2Int>> groups = FindMatchGroups(_grid);
+            RunCascadeLoop(a, b, startPassIndex: 0);
+            FinishHeroActionAndAdvanceTurn();
+            return true;
+        }
 
-            int pass = 0;
-            while (groups.Count > 0 && pass < MaxCascadePasses)
+        private bool ExecuteDirectSpecialAction(Vector2Int from, Vector2Int to)
+        {
+            if (_boardLocked || !isHeroTurn || !InBounds(from) || !InBounds(to) || from == to)
             {
-                for (int i = 0; i < groups.Count; i++)
-                {
-                    ApplyGroupEffect(groups[i], pass);
-                }
-
-                ClearCollapseAndRefill(groups);
-                groups = FindMatchGroups(_grid);
-                pass++;
+                return false;
             }
 
+            StepResolutionResult directResult = ResolveDirectSpecialDrag(_grid, _specials, from, to);
+            if (directResult.ClearedCells == null || directResult.ClearedCells.Count == 0)
+            {
+                return false;
+            }
+
+            ApplyStepResultEffects(directResult, passIndex: 0);
+            CollapseAndRefillMask(directResult.ClearedCells);
+
+            // Cascade sau khi no van tinh match/bonus turn nhu thuong (Prompt 42 Viec 1(e)-(f)).
+            RunCascadeLoop(NoSelection, NoSelection, startPassIndex: 1);
+            FinishHeroActionAndAdvanceTurn();
+            return true;
+        }
+
+        private void RunCascadeLoop(Vector2Int swapA, Vector2Int swapB, int startPassIndex)
+        {
+            int pass = startPassIndex;
+            while (pass < MaxCascadePasses)
+            {
+                bool isInitialSwap = (pass == 0);
+                bool hasMatches = FindMatches(_grid).Count > 0;
+                bool hasTripleA = TryFindTripleALine(_specials, out _, out _);
+                if (!hasMatches && !hasTripleA)
+                {
+                    break;
+                }
+
+                StepResolutionResult step = ResolveBoardPass(_grid, _specials, swapA, swapB, isInitialSwap);
+                if (step.ClearedCells.Count == 0)
+                {
+                    break;
+                }
+
+                ApplyStepResultEffects(step, pass);
+                CollapseAndRefillMask(step.ClearedCells);
+                pass++;
+            }
+        }
+
+        private void FinishHeroActionAndAdvanceTurn()
+        {
             if (bossCurrentHp <= 0)
             {
                 bossCurrentHp = 0;
@@ -274,10 +488,10 @@ namespace RPGWaifuPluzze.Unity
 
                 RefreshAllGemViews();
                 RefreshHud();
-                return true;
+                return;
             }
 
-            // Bonus turn (Thao chot 2026-12-04 08:18 + 10:25): match >3 vien (lan doi dau hay cascade) -> +1 turn di ngay truoc luot doi thu.
+            // Bonus turn (Thao chot 2026-12-04 08:18 + 10:25): chi tu match >3 vien (lan doi dau hay cascade), khong tu kich hoat dac biet.
             if (bonusTurns > 0)
             {
                 bonusTurns--;
@@ -290,15 +504,15 @@ namespace RPGWaifuPluzze.Unity
                 ExecuteBossTurn();
             }
 
-            if (!_boardLocked && !HasAnyValidMove(_grid))
+            if (!_boardLocked && !HasAnyValidBoardAction(_grid, _specials))
             {
-                // Khong con nuoc di -> sinh lai ban moi (khong match san) de khong ket van.
+                // Khong con nuoc di -> sinh lai ban moi (khong match san, khong co vien dac biet) de khong ket van.
                 _grid = GenerateBoardWithoutMatches(BoardSize, BoardSize);
+                _specials = new SpecialKind[BoardSize, BoardSize];
             }
 
             RefreshAllGemViews();
             RefreshHud();
-            return true;
         }
 
         private void ExecuteBossTurn()
@@ -344,8 +558,55 @@ namespace RPGWaifuPluzze.Unity
         }
 
         // ===================================================================================
-        // Hieu ung theo loai gem (tinh theo vien, moi nhom match tinh rieng)
+        // Hieu ung theo loai gem (giu luat Prompt 40/41 + sat thuong no/ket hop 1 nhom ATK)
         // ===================================================================================
+
+        private void ApplyStepResultEffects(StepResolutionResult step, int passIndex)
+        {
+            if (step.BonusTurnsAdded > 0)
+            {
+                bonusTurns += step.BonusTurnsAdded;
+                Debug.Log($"[Match3Board] pass {passIndex}: +{step.BonusTurnsAdded} bonus turn (pending={bonusTurns})");
+            }
+
+            if (step.NormalGroupClears != null)
+            {
+                for (int i = 0; i < step.NormalGroupClears.Count; i++)
+                {
+                    NormalGroupClear entry = step.NormalGroupClears[i];
+                    ApplyGemCountEffect(entry.Type, entry.ClearedCount, passIndex, isExplosionGroup: false);
+                }
+            }
+
+            if (step.ExplosionClearedCells != null && step.ExplosionClearedCells.Count > 0)
+            {
+                int atk = 0, def = 0, rage = 0, mana = 0, heal = 0;
+                foreach (Vector2Int cell in step.ExplosionClearedCells)
+                {
+                    switch (_grid[cell.x, cell.y])
+                    {
+                        case GemType.Attack: atk++; break;
+                        case GemType.Defense: def++; break;
+                        case GemType.Rage: rage++; break;
+                        case GemType.Mana: mana++; break;
+                        case GemType.Heal: heal++; break;
+                    }
+                }
+
+                // Thao chot 2026-12-04 07:58 + Prompt 42 Viec 1(e): trong 1 lan kich hoat no/ket hop (ke ca no day chuyen),
+                // tat ca gem ATK bi xoa cong don thanh 1 nhom -> CalculateAtkDamage + roll trung/crit 1 lan.
+                if (atk > 0) ApplyGemCountEffect(GemType.Attack, atk, passIndex, isExplosionGroup: true);
+                if (def > 0) ApplyGemCountEffect(GemType.Defense, def, passIndex, isExplosionGroup: true);
+                if (rage > 0) ApplyGemCountEffect(GemType.Rage, rage, passIndex, isExplosionGroup: true);
+                if (mana > 0) ApplyGemCountEffect(GemType.Mana, mana, passIndex, isExplosionGroup: true);
+                if (heal > 0) ApplyGemCountEffect(GemType.Heal, heal, passIndex, isExplosionGroup: true);
+
+                if (step.ConvertedToACount > 0 || step.Explosion3x3Count > 0 || step.ChainLayers > 0)
+                {
+                    Debug.Log($"[Match3Board] pass {passIndex}: special explosion cleared={step.ExplosionClearedCells.Count}, convertedToA={step.ConvertedToACount}, blast3x3Count={step.Explosion3x3Count}, chainLayers={step.ChainLayers}");
+                }
+            }
+        }
 
         private void ApplyGroupEffect(List<Vector2Int> group, int cascadePass)
         {
@@ -356,14 +617,22 @@ namespace RPGWaifuPluzze.Unity
 
             GemType type = _grid[group[0].x, group[0].y];
             int n = group.Count;
-
-            // Thao chot 2026-12-04 08:18 + 10:25: moi nhom match >3 vien cung mau (lan doi dau hay cascade) deu +1 bonus turn, cong don.
             if (n > MinMatchLength)
             {
                 bonusTurns++;
-                Debug.Log($"[Match3Board] pass {cascadePass}: match {n} ({type}) -> +1 bonus turn (pending={bonusTurns})");
             }
 
+            ApplyGemCountEffect(type, n, cascadePass, isExplosionGroup: false);
+        }
+
+        private void ApplyGemCountEffect(GemType type, int n, int cascadePass, bool isExplosionGroup)
+        {
+            if (n <= 0)
+            {
+                return;
+            }
+
+            string tag = isExplosionGroup ? "EXPLOSION" : "MATCH";
             switch (type)
             {
                 case GemType.Attack:
@@ -388,35 +657,35 @@ namespace RPGWaifuPluzze.Unity
                     }
 
                     bossCurrentHp = Mathf.Max(0, bossCurrentHp - total);
-                    Debug.Log($"[Match3Board] pass {cascadePass}: ATK x{n} (hit={hit}, crit={crit}) -> damage {total} (moi nhat ~{total / 3f:0.##}), boss HP {before} -> {bossCurrentHp}");
+                    Debug.Log($"[Match3Board] pass {cascadePass} ({tag}): ATK x{n} (hit={hit}, crit={crit}) -> damage {total} (moi nhat ~{total / 3f:0.##}), boss HP {before} -> {bossCurrentHp}");
                     break;
                 }
                 case GemType.Defense:
                 {
                     int before = tempDefenseBonus;
                     tempDefenseBonus += n * defPerGem;
-                    Debug.Log($"[Match3Board] pass {cascadePass}: DEF x{n} -> Def tam thoi {before} -> {tempDefenseBonus}");
+                    Debug.Log($"[Match3Board] pass {cascadePass} ({tag}): DEF x{n} -> Def tam thoi {before} -> {tempDefenseBonus}");
                     break;
                 }
                 case GemType.Rage:
                 {
                     int before = heroRage;
                     heroRage = Mathf.Min(heroRage + n * ragePerGem, rageMax);
-                    Debug.Log($"[Match3Board] pass {cascadePass}: RAGE x{n} -> No {before} -> {heroRage}");
+                    Debug.Log($"[Match3Board] pass {cascadePass} ({tag}): RAGE x{n} -> No {before} -> {heroRage}");
                     break;
                 }
                 case GemType.Mana:
                 {
                     int before = heroMana;
                     heroMana = Mathf.Min(heroMana + n * manaPerGem, manaMax);
-                    Debug.Log($"[Match3Board] pass {cascadePass}: MANA x{n} -> Mana {before} -> {heroMana}");
+                    Debug.Log($"[Match3Board] pass {cascadePass} ({tag}): MANA x{n} -> Mana {before} -> {heroMana}");
                     break;
                 }
                 case GemType.Heal:
                 {
                     int before = heroCurrentHp;
                     heroCurrentHp = Mathf.Min(heroCurrentHp + n * hpPerGem, heroConfig.hp);
-                    Debug.Log($"[Match3Board] pass {cascadePass}: HEAL x{n} -> hero HP {before} -> {heroCurrentHp}");
+                    Debug.Log($"[Match3Board] pass {cascadePass} ({tag}): HEAL x{n} -> hero HP {before} -> {heroCurrentHp}");
                     break;
                 }
             }
@@ -424,18 +693,31 @@ namespace RPGWaifuPluzze.Unity
 
         private void ClearCollapseAndRefill(List<List<Vector2Int>> groups)
         {
-            int rows = _grid.GetLength(0);
-            int cols = _grid.GetLength(1);
-            bool[,] cleared = new bool[rows, cols];
+            HashSet<Vector2Int> mask = new HashSet<Vector2Int>();
             for (int g = 0; g < groups.Count; g++)
             {
                 for (int i = 0; i < groups[g].Count; i++)
                 {
-                    cleared[groups[g][i].x, groups[g][i].y] = true;
+                    mask.Add(groups[g][i]);
                 }
             }
 
-            // Moi cot: vien phia tren roi xuong lap cho trong, vien moi random sinh tu hang tren cung.
+            CollapseAndRefillMask(mask);
+        }
+
+        private void CollapseAndRefillMask(HashSet<Vector2Int> clearedCells)
+        {
+            int rows = _grid.GetLength(0);
+            int cols = _grid.GetLength(1);
+            bool[,] cleared = new bool[rows, cols];
+            foreach (Vector2Int p in clearedCells)
+            {
+                cleared[p.x, p.y] = true;
+                _specials[p.x, p.y] = SpecialKind.None;
+            }
+
+            // Moi cot: vien phia tren (ke ca trang thai SpecialKind A/B neu co) roi xuong lap cho trong;
+            // vien moi random sinh tu hang tren cung LUON la SpecialKind.None.
             for (int c = 0; c < cols; c++)
             {
                 int writeRow = rows - 1;
@@ -444,6 +726,7 @@ namespace RPGWaifuPluzze.Unity
                     if (!cleared[r, c])
                     {
                         _grid[writeRow, c] = _grid[r, c];
+                        _specials[writeRow, c] = _specials[r, c];
                         writeRow--;
                     }
                 }
@@ -451,13 +734,523 @@ namespace RPGWaifuPluzze.Unity
                 for (int r = writeRow; r >= 0; r--)
                 {
                     _grid[r, c] = RandomGem();
+                    _specials[r, c] = SpecialKind.None;
                 }
             }
         }
 
         // ===================================================================================
-        // Static logic (test EditMode duoc, khong can scene)
+        // Static logic — hinh hoc no + tao/kich hoat/ket hop gem dac biet (test EditMode duoc)
         // ===================================================================================
+
+        /// <summary>
+        /// Vung no 3x3 cua vien A (Thao chot 2026-12-04 08:18): hang [row-1..row+1], cot [col-1..col+1], kep trong [0, BoardSize).
+        /// </summary>
+        public static HashSet<Vector2Int> ExplosionCells3x3(int row, int col)
+        {
+            return CollectClippedRect(row - 1, row + 1, col - 1, col + 1);
+        }
+
+        /// <summary>
+        /// Vung no 4x4 cua A+A (Thao chot 2026-12-04 08:28): tam la o vien A bi keo toi (targetRow, targetCol).
+        /// Quy uoc xac dinh (vi 4 la so chan): o target nam o vi tri (1,1) tinh tu goc tren-trai (0-index) cua khoi 4x4,
+        /// tuc la hang [targetRow-1..targetRow+2], cot [targetCol-1..targetCol+2], kep trong [0, BoardSize).
+        /// </summary>
+        public static HashSet<Vector2Int> ExplosionCells4x4(int targetRow, int targetCol)
+        {
+            return CollectClippedRect(targetRow - 1, targetRow + 2, targetCol - 1, targetCol + 2);
+        }
+
+        /// <summary>
+        /// Vung no 5x5 cua A+A+A (Thao chot 2026-12-04 08:29): tam la o vien A giua hang/doc (midRow, midCol):
+        /// hang [midRow-2..midRow+2], cot [midCol-2..midCol+2], kep trong [0, BoardSize).
+        /// </summary>
+        public static HashSet<Vector2Int> ExplosionCells5x5(int midRow, int midCol)
+        {
+            return CollectClippedRect(midRow - 2, midRow + 2, midCol - 2, midCol + 2);
+        }
+
+        /// <summary>
+        /// No ca san cua B+B (Thao chot 2026-12-04 08:25): tat ca 49 o (0..6, 0..6).
+        /// </summary>
+        public static HashSet<Vector2Int> AllBoardCells()
+        {
+            return CollectClippedRect(0, BoardSize - 1, 0, BoardSize - 1);
+        }
+
+        /// <summary>
+        /// Dem so vien dac biet (SpecialKind.A hoac SpecialKind.B) trong 1 nhom match.
+        /// </summary>
+        public static int CountSpecialsInGroup(SpecialKind[,] specials, List<Vector2Int> group)
+        {
+            if (specials == null || group == null)
+            {
+                return 0;
+            }
+
+            int count = 0;
+            for (int i = 0; i < group.Count; i++)
+            {
+                Vector2Int p = group[i];
+                if (specials[p.x, p.y] != SpecialKind.None)
+                {
+                    count++;
+                }
+            }
+
+            return count;
+        }
+
+        private static HashSet<Vector2Int> CollectClippedRect(int rMin, int rMax, int cMin, int cMax)
+        {
+            HashSet<Vector2Int> cells = new HashSet<Vector2Int>();
+            int r0 = Mathf.Max(0, rMin);
+            int r1 = Mathf.Min(BoardSize - 1, rMax);
+            int c0 = Mathf.Max(0, cMin);
+            int c1 = Mathf.Min(BoardSize - 1, cMax);
+            for (int r = r0; r <= r1; r++)
+            {
+                for (int c = c0; c <= c1; c++)
+                {
+                    cells.Add(new Vector2Int(r, c));
+                }
+            }
+
+            return cells;
+        }
+
+        /// <summary>
+        /// Tim hang ngang hoac cot doc co >= 3 vien SpecialKind.A lien tiep (loai gem bat ky — Thao chot 2026-12-04 08:29).
+        /// Tra ve 3 o vien A dau tien tim thay va o giua de no 5x5.
+        /// </summary>
+        public static bool TryFindTripleALine(SpecialKind[,] specials, out List<Vector2Int> tripleCells, out Vector2Int midCell)
+        {
+            tripleCells = null;
+            midCell = NoSelection;
+            if (specials == null)
+            {
+                return false;
+            }
+
+            int rows = specials.GetLength(0);
+            int cols = specials.GetLength(1);
+
+            for (int r = 0; r < rows; r++)
+            {
+                for (int c = 0; c <= cols - 3; c++)
+                {
+                    if (specials[r, c] == SpecialKind.A &&
+                        specials[r, c + 1] == SpecialKind.A &&
+                        specials[r, c + 2] == SpecialKind.A)
+                    {
+                        tripleCells = new List<Vector2Int>
+                        {
+                            new Vector2Int(r, c),
+                            new Vector2Int(r, c + 1),
+                            new Vector2Int(r, c + 2)
+                        };
+                        midCell = new Vector2Int(r, c + 1);
+                        return true;
+                    }
+                }
+            }
+
+            for (int c = 0; c < cols; c++)
+            {
+                for (int r = 0; r <= rows - 3; r++)
+                {
+                    if (specials[r, c] == SpecialKind.A &&
+                        specials[r + 1, c] == SpecialKind.A &&
+                        specials[r + 2, c] == SpecialKind.A)
+                    {
+                        tripleCells = new List<Vector2Int>
+                        {
+                            new Vector2Int(r, c),
+                            new Vector2Int(r + 1, c),
+                            new Vector2Int(r + 2, c)
+                        };
+                        midCell = new Vector2Int(r + 1, c);
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Xu ly keo truc tiep vien dac biet: A+A (4x4), B+B (ca san), B+A / A+B (bien tat ca vien thuong cung loai A thanh A roi no 3x3),
+        /// hoac B + vien thuong (clear het vien thuong cung loai, KHONG clear vien dac biet cung loai).
+        /// Thuc hien luon no day chuyen theo tung lop (BFS) va tieu thu cac vien dac biet da no.
+        /// </summary>
+        public static StepResolutionResult ResolveDirectSpecialDrag(
+            GemType[,] grid,
+            SpecialKind[,] specials,
+            Vector2Int from,
+            Vector2Int to)
+        {
+            StepResolutionResult res = new StepResolutionResult
+            {
+                ClearedCells = new HashSet<Vector2Int>(),
+                NormalGroupClears = new List<NormalGroupClear>(),
+                ExplosionClearedCells = new HashSet<Vector2Int>()
+            };
+
+            if (grid == null || specials == null || from == to)
+            {
+                return res;
+            }
+
+            SpecialKind kindFrom = specials[from.x, from.y];
+            SpecialKind kindTo = specials[to.x, to.y];
+            HashSet<Vector2Int> initialTriggered = new HashSet<Vector2Int>();
+            HashSet<Vector2Int> initialBlast = new HashSet<Vector2Int>();
+
+            // 1) A + A -> no 4x4 tai o target 'to' (Thao chot 2026-12-04 08:28)
+            if (kindFrom == SpecialKind.A && kindTo == SpecialKind.A)
+            {
+                initialTriggered.Add(from);
+                initialTriggered.Add(to);
+                initialBlast.Add(from);
+                initialBlast.UnionWith(ExplosionCells4x4(to.x, to.y));
+            }
+            // 2) B + B -> no ca san 49 o (Thao chot 2026-12-04 08:25)
+            else if (kindFrom == SpecialKind.B && kindTo == SpecialKind.B)
+            {
+                initialTriggered.Add(from);
+                initialTriggered.Add(to);
+                initialBlast.UnionWith(AllBoardCells());
+            }
+            // 3) B + vien dac biet A (hoac A + B) -> bien tat ca vien THUONG cung loai voi vien A thanh vien A, roi no 3x3 tat ca cac vien A do (Thao chot 2026-12-04 08:25 + 08:27)
+            else if ((kindFrom == SpecialKind.B && kindTo == SpecialKind.A) ||
+                     (kindFrom == SpecialKind.A && kindTo == SpecialKind.B))
+            {
+                Vector2Int bCell = kindFrom == SpecialKind.B ? from : to;
+                Vector2Int aCell = kindFrom == SpecialKind.A ? from : to;
+                GemType targetType = grid[aCell.x, aCell.y];
+
+                List<Vector2Int> explodingAs = new List<Vector2Int> { aCell };
+                int rows = grid.GetLength(0);
+                int cols = grid.GetLength(1);
+                for (int r = 0; r < rows; r++)
+                {
+                    for (int c = 0; c < cols; c++)
+                    {
+                        if (grid[r, c] == targetType && specials[r, c] == SpecialKind.None)
+                        {
+                            specials[r, c] = SpecialKind.A;
+                            explodingAs.Add(new Vector2Int(r, c));
+                            res.ConvertedToACount++;
+                        }
+                    }
+                }
+
+                initialTriggered.Add(bCell);
+                initialBlast.Add(bCell);
+                for (int i = 0; i < explodingAs.Count; i++)
+                {
+                    Vector2Int ac = explodingAs[i];
+                    initialTriggered.Add(ac);
+                    initialBlast.UnionWith(ExplosionCells3x3(ac.x, ac.y));
+                    res.Explosion3x3Count++;
+                }
+            }
+            // 4) B + vien THUONG loai X -> chi clear het vien THUONG loai X tren board; vien dac biet cung loai KHONG bi clear (Thao chot 2026-12-04 08:18 + 08:27)
+            else if (kindFrom == SpecialKind.B && kindTo == SpecialKind.None)
+            {
+                GemType targetType = grid[to.x, to.y];
+                initialTriggered.Add(from);
+                initialBlast.Add(from);
+                int rows = grid.GetLength(0);
+                int cols = grid.GetLength(1);
+                for (int r = 0; r < rows; r++)
+                {
+                    for (int c = 0; c < cols; c++)
+                    {
+                        if (grid[r, c] == targetType && specials[r, c] == SpecialKind.None)
+                        {
+                            initialBlast.Add(new Vector2Int(r, c));
+                        }
+                    }
+                }
+            }
+            else
+            {
+                return res;
+            }
+
+            res.ChainLayers = RunChainExplosionBfs(grid, specials, initialBlast, initialTriggered, protectedNewSpecials: null, ref res.Explosion3x3Count);
+            res.ExplosionClearedCells.UnionWith(initialBlast);
+            res.ClearedCells.UnionWith(initialBlast);
+            return res;
+        }
+
+        /// <summary>
+        /// Xu ly 1 luot quet match tren luoi (dung cho ca lan doi dau va tung luot cascade):
+        /// - Uu tien kiem tra A+A+A (3 vien A thanh 1 hang/doc -> no 5x5).
+        /// - Nhom match khong co vien dac biet: match 3/4 xoa het; match 5 tao vien A + xoa 4; match 6+ tao vien B + xoa N-1.
+        /// - Nhom match co vien dac biet: khong tao vien moi; 1 vien A -> no 3x3; 2 vien A -> no 4x4 tai vien A dau tien; 3+ vien A -> 5x5; vien B -> clear loai thuong cua B.
+        /// - Chay no day chuyen BFS cho moi vung no.
+        /// </summary>
+        public static StepResolutionResult ResolveBoardPass(
+            GemType[,] grid,
+            SpecialKind[,] specials,
+            Vector2Int swapA,
+            Vector2Int swapB,
+            bool isInitialSwap)
+        {
+            StepResolutionResult res = new StepResolutionResult
+            {
+                ClearedCells = new HashSet<Vector2Int>(),
+                NormalGroupClears = new List<NormalGroupClear>(),
+                ExplosionClearedCells = new HashSet<Vector2Int>()
+            };
+
+            HashSet<Vector2Int> initialTriggered = new HashSet<Vector2Int>();
+            HashSet<Vector2Int> explosionSeed = new HashSet<Vector2Int>();
+            HashSet<Vector2Int> newlySpawnedSpecials = new HashSet<Vector2Int>();
+            HashSet<Vector2Int> normalClearedCells = new HashSet<Vector2Int>();
+
+            // Uu tien A+A+A (3 vien A xep 1 hang ngang hoac cot doc, loai gem bat ky -> no 5x5 tai o giua).
+            if (TryFindTripleALine(specials, out List<Vector2Int> tripleCells, out Vector2Int midCell))
+            {
+                for (int i = 0; i < tripleCells.Count; i++)
+                {
+                    initialTriggered.Add(tripleCells[i]);
+                }
+                explosionSeed.UnionWith(ExplosionCells5x5(midCell.x, midCell.y));
+            }
+
+            List<List<Vector2Int>> groups = FindMatchGroups(grid);
+            for (int g = 0; g < groups.Count; g++)
+            {
+                List<Vector2Int> group = groups[g];
+                int n = group.Count;
+                GemType matchType = grid[group[0].x, group[0].y];
+
+                // Bonus turn: moi nhom match >3 vien cung mau (lan doi dau hay cascade) deu +1 bonus turn (Prompt 41).
+                if (n > MinMatchLength)
+                {
+                    res.BonusTurnsAdded++;
+                }
+
+                int specialCount = CountSpecialsInGroup(specials, group);
+                if (specialCount == 0)
+                {
+                    if (n == MatchLengthForSpecialA || n >= MatchLengthForSpecialB)
+                    {
+                        SpecialKind newKind = n >= MatchLengthForSpecialB ? SpecialKind.B : SpecialKind.A;
+                        Vector2Int spawnCell = ChooseSpecialSpawnCell(group, swapA, swapB, isInitialSwap);
+                        specials[spawnCell.x, spawnCell.y] = newKind;
+                        newlySpawnedSpecials.Add(spawnCell);
+
+                        int clearedInGroup = 0;
+                        for (int i = 0; i < group.Count; i++)
+                        {
+                            if (group[i] == spawnCell) continue;
+                            normalClearedCells.Add(group[i]);
+                            clearedInGroup++;
+                        }
+                        res.NormalGroupClears.Add(new NormalGroupClear(matchType, clearedInGroup));
+                    }
+                    else
+                    {
+                        for (int i = 0; i < group.Count; i++)
+                        {
+                            normalClearedCells.Add(group[i]);
+                        }
+                        res.NormalGroupClears.Add(new NormalGroupClear(matchType, n));
+                    }
+                }
+                else
+                {
+                    // Nhom co chua vien dac biet -> KHONG tao vien moi; kich hoat vien dac biet trong nhom.
+                    List<Vector2Int> sortedGroup = new List<Vector2Int>(group);
+                    sortedGroup.Sort(CompareRowThenCol);
+
+                    List<Vector2Int> aInGroup = new List<Vector2Int>();
+                    List<Vector2Int> bInGroup = new List<Vector2Int>();
+                    for (int i = 0; i < sortedGroup.Count; i++)
+                    {
+                        Vector2Int cell = sortedGroup[i];
+                        explosionSeed.Add(cell); // Cac vien cua nhom nam ngoai vung no cung bi xoa
+                        if (initialTriggered.Contains(cell)) continue;
+
+                        if (specials[cell.x, cell.y] == SpecialKind.A) aInGroup.Add(cell);
+                        else if (specials[cell.x, cell.y] == SpecialKind.B) bInGroup.Add(cell);
+                    }
+
+                    if (aInGroup.Count >= 3)
+                    {
+                        Vector2Int center = aInGroup[aInGroup.Count / 2];
+                        for (int i = 0; i < aInGroup.Count; i++) initialTriggered.Add(aInGroup[i]);
+                        explosionSeed.UnionWith(ExplosionCells5x5(center.x, center.y));
+                    }
+                    else if (aInGroup.Count == 2)
+                    {
+                        // Nhom match co dung 2 vien A (+ vien thuong cung loai) -> chon no 4x4 tai o vien A dau tien (theo hang roi cot).
+                        initialTriggered.Add(aInGroup[0]);
+                        initialTriggered.Add(aInGroup[1]);
+                        explosionSeed.UnionWith(ExplosionCells4x4(aInGroup[0].x, aInGroup[0].y));
+                    }
+                    else if (aInGroup.Count == 1)
+                    {
+                        initialTriggered.Add(aInGroup[0]);
+                        explosionSeed.UnionWith(ExplosionCells3x3(aInGroup[0].x, aInGroup[0].y));
+                        res.Explosion3x3Count++;
+                    }
+
+                    for (int i = 0; i < bInGroup.Count; i++)
+                    {
+                        Vector2Int bCell = bInGroup[i];
+                        initialTriggered.Add(bCell);
+                        CollectNormalCellsOfType(grid, specials, grid[bCell.x, bCell.y], explosionSeed);
+                    }
+                }
+            }
+
+            if (explosionSeed.Count > 0)
+            {
+                // Bao ve vien dac biet VUA sinh ra trong cung pass nay khoi bi xoa hoac no ngay.
+                foreach (Vector2Int spawned in newlySpawnedSpecials)
+                {
+                    explosionSeed.Remove(spawned);
+                }
+
+                res.ChainLayers = RunChainExplosionBfs(grid, specials, explosionSeed, initialTriggered, newlySpawnedSpecials, ref res.Explosion3x3Count);
+
+                foreach (Vector2Int p in explosionSeed)
+                {
+                    if (!normalClearedCells.Contains(p) && !newlySpawnedSpecials.Contains(p))
+                    {
+                        res.ExplosionClearedCells.Add(p);
+                    }
+                }
+            }
+
+            res.ClearedCells.UnionWith(normalClearedCells);
+            res.ClearedCells.UnionWith(res.ExplosionClearedCells);
+            return res;
+        }
+
+        private static int RunChainExplosionBfs(
+            GemType[,] grid,
+            SpecialKind[,] specials,
+            HashSet<Vector2Int> blastCells,
+            HashSet<Vector2Int> triggeredSpecials,
+            HashSet<Vector2Int> protectedNewSpecials,
+            ref int explosion3x3Count)
+        {
+            Queue<Vector2Int> queue = new Queue<Vector2Int>();
+            foreach (Vector2Int p in blastCells)
+            {
+                if (protectedNewSpecials != null && protectedNewSpecials.Contains(p))
+                {
+                    continue;
+                }
+
+                if (specials[p.x, p.y] != SpecialKind.None && !triggeredSpecials.Contains(p))
+                {
+                    triggeredSpecials.Add(p);
+                    queue.Enqueue(p);
+                }
+            }
+
+            int layers = 0;
+            while (queue.Count > 0)
+            {
+                int layerSize = queue.Count;
+                layers++;
+                for (int i = 0; i < layerSize; i++)
+                {
+                    Vector2Int sp = queue.Dequeue();
+                    SpecialKind kind = specials[sp.x, sp.y];
+                    HashSet<Vector2Int> nextHit = new HashSet<Vector2Int>();
+
+                    if (kind == SpecialKind.A)
+                    {
+                        nextHit = ExplosionCells3x3(sp.x, sp.y);
+                        explosion3x3Count++;
+                    }
+                    else if (kind == SpecialKind.B)
+                    {
+                        CollectNormalCellsOfType(grid, specials, grid[sp.x, sp.y], nextHit);
+                    }
+
+                    foreach (Vector2Int np in nextHit)
+                    {
+                        if (protectedNewSpecials != null && protectedNewSpecials.Contains(np))
+                        {
+                            continue;
+                        }
+
+                        blastCells.Add(np);
+                        if (specials[np.x, np.y] != SpecialKind.None && !triggeredSpecials.Contains(np))
+                        {
+                            triggeredSpecials.Add(np);
+                            queue.Enqueue(np);
+                        }
+                    }
+                }
+            }
+
+            // Tieu thu tat ca vien dac biet da no (moi vien chi no toi da 1 lan).
+            foreach (Vector2Int sp in triggeredSpecials)
+            {
+                specials[sp.x, sp.y] = SpecialKind.None;
+            }
+
+            return layers;
+        }
+
+        private static void CollectNormalCellsOfType(
+            GemType[,] grid,
+            SpecialKind[,] specials,
+            GemType targetType,
+            HashSet<Vector2Int> destination)
+        {
+            int rows = grid.GetLength(0);
+            int cols = grid.GetLength(1);
+            for (int r = 0; r < rows; r++)
+            {
+                for (int c = 0; c < cols; c++)
+                {
+                    if (grid[r, c] == targetType && specials[r, c] == SpecialKind.None)
+                    {
+                        destination.Add(new Vector2Int(r, c));
+                    }
+                }
+            }
+        }
+
+        private static Vector2Int ChooseSpecialSpawnCell(
+            List<Vector2Int> group,
+            Vector2Int swapA,
+            Vector2Int swapB,
+            bool isInitialSwap)
+        {
+            if (isInitialSwap)
+            {
+                for (int i = 0; i < group.Count; i++)
+                {
+                    if (group[i] == swapB) return swapB;
+                }
+                for (int i = 0; i < group.Count; i++)
+                {
+                    if (group[i] == swapA) return swapA;
+                }
+            }
+
+            List<Vector2Int> sorted = new List<Vector2Int>(group);
+            sorted.Sort(CompareRowThenCol);
+            return sorted[sorted.Count / 2];
+        }
+
+        private static int CompareRowThenCol(Vector2Int a, Vector2Int b)
+        {
+            int cmp = a.x.CompareTo(b.x);
+            return cmp != 0 ? cmp : a.y.CompareTo(b.y);
+        }
 
         /// <summary>
         /// He so sat thuong ATK theo so vien an trong 1 lan (Thao chot 2026-12-04):
@@ -656,6 +1449,33 @@ namespace RPGWaifuPluzze.Unity
             return false;
         }
 
+        private static bool HasAnyValidBoardAction(GemType[,] grid, SpecialKind[,] specials)
+        {
+            if (specials != null)
+            {
+                int rows = specials.GetLength(0);
+                int cols = specials.GetLength(1);
+                for (int r = 0; r < rows; r++)
+                {
+                    for (int c = 0; c < cols; c++)
+                    {
+                        if (specials[r, c] == SpecialKind.B)
+                        {
+                            return true;
+                        }
+
+                        if (specials[r, c] != SpecialKind.None)
+                        {
+                            if (c + 1 < cols && specials[r, c + 1] != SpecialKind.None) return true;
+                            if (r + 1 < rows && specials[r + 1, c] != SpecialKind.None) return true;
+                        }
+                    }
+                }
+            }
+
+            return HasAnyValidMove(grid);
+        }
+
         private static bool SwapCreatesMatch(GemType[,] work, Vector2Int a, Vector2Int b)
         {
             SwapCells(work, a, b);
@@ -728,6 +1548,17 @@ namespace RPGWaifuPluzze.Unity
             grid[b.x, b.y] = tmp;
         }
 
+        private static void SwapBoardCells(GemType[,] grid, SpecialKind[,] specials, Vector2Int a, Vector2Int b)
+        {
+            SwapCells(grid, a, b);
+            if (specials != null)
+            {
+                SpecialKind tmp = specials[a.x, a.y];
+                specials[a.x, a.y] = specials[b.x, b.y];
+                specials[b.x, b.y] = tmp;
+            }
+        }
+
         private static bool AreAdjacent(Vector2Int a, Vector2Int b)
         {
             return Mathf.Abs(a.x - b.x) + Mathf.Abs(a.y - b.y) == 1;
@@ -798,7 +1629,7 @@ namespace RPGWaifuPluzze.Unity
             {
                 for (int c = 0; c < BoardSize; c++)
                 {
-                    GameObject go = new GameObject($"Gem_{r}_{c}", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Button));
+                    GameObject go = new GameObject($"Gem_{r}_{c}", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Button), typeof(EventTrigger));
                     RectTransform rt = go.GetComponent<RectTransform>();
                     rt.SetParent(boardArea, false);
                     rt.anchorMin = new Vector2(0f, 1f);
@@ -820,6 +1651,20 @@ namespace RPGWaifuPluzze.Unity
                     int capturedRow = r;
                     int capturedCol = c;
                     btn.onClick.AddListener(() => OnGemClicked(capturedRow, capturedCol));
+
+                    // Dung EventTrigger co san cua Unity UI (nhu goi y Viec 1(a) Prompt 40) cho keo tha gem dac biet B / A+A.
+                    EventTrigger trigger = go.GetComponent<EventTrigger>();
+                    EventTrigger.Entry downEntry = new EventTrigger.Entry { eventID = EventTriggerType.PointerDown };
+                    downEntry.callback.AddListener(_ => OnGemPointerDown(capturedRow, capturedCol));
+                    trigger.triggers.Add(downEntry);
+
+                    EventTrigger.Entry dragEntry = new EventTrigger.Entry { eventID = EventTriggerType.Drag };
+                    dragEntry.callback.AddListener(_ => { });
+                    trigger.triggers.Add(dragEntry);
+
+                    EventTrigger.Entry endDragEntry = new EventTrigger.Entry { eventID = EventTriggerType.EndDrag };
+                    endDragEntry.callback.AddListener(ev => OnGemDragReleased(capturedRow, capturedCol, ev as PointerEventData));
+                    trigger.triggers.Add(endDragEntry);
 
                     _gemImages[r, c] = img;
                 }
@@ -850,7 +1695,20 @@ namespace RPGWaifuPluzze.Unity
             {
                 for (int c = 0; c < BoardSize; c++)
                 {
-                    _gemImages[r, c].sprite = _gemSprites[(int)_grid[r, c]];
+                    int typeIdx = (int)_grid[r, c];
+                    SpecialKind sp = _specials != null ? _specials[r, c] : SpecialKind.None;
+                    if (sp == SpecialKind.A)
+                    {
+                        _gemImages[r, c].sprite = _gemSpritesA[typeIdx];
+                    }
+                    else if (sp == SpecialKind.B)
+                    {
+                        _gemImages[r, c].sprite = _gemSpritesB[typeIdx];
+                    }
+                    else
+                    {
+                        _gemImages[r, c].sprite = _gemSprites[typeIdx];
+                    }
                 }
             }
         }
@@ -920,14 +1778,28 @@ namespace RPGWaifuPluzze.Unity
         private void BuildGemSprites()
         {
             _gemSprites = new Sprite[GemTypeCount];
+            _gemSpritesA = new Sprite[GemTypeCount];
+            _gemSpritesB = new Sprite[GemTypeCount];
             for (int i = 0; i < GemTypeCount; i++)
             {
-                _gemSprites[i] = CreateGemSprite(GemDiameter, GemTypeColors[i]);
+                _gemSprites[i] = CreateGemSprite(GemDiameter, GemTypeColors[i], SpecialKind.None);
+                _gemSpritesA[i] = CreateGemSprite(GemDiameter, GemTypeColors[i], SpecialKind.A);
+                _gemSpritesB[i] = CreateGemSprite(GemDiameter, GemTypeColors[i], SpecialKind.B);
             }
         }
 
-        /// <summary>Gem tron TAM: shading gia 3D (tam sang lech tren-trai, vien toi) + dom sang nho.</summary>
         private Sprite CreateGemSprite(int size, Color32 baseColor32)
+        {
+            return CreateGemSprite(size, baseColor32, SpecialKind.None);
+        }
+
+        /// <summary>
+        /// Gem tron TAM:
+        /// - None: shading gia 3D (tam sang lech tren-trai, vien toi) + dom sang nho.
+        /// - A: hinh tron mau loai gem + vien vang mong quanh tron + ngoi sao vang 4 canh o giua.
+        /// - B: hinh tron mau loai gem + vien trang day quanh tron + hinh thoi trang nho o giua.
+        /// </summary>
+        private Sprite CreateGemSprite(int size, Color32 baseColor32, SpecialKind specialKind)
         {
             Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
             Color32[] pixels = new Color32[size * size];
@@ -936,12 +1808,15 @@ namespace RPGWaifuPluzze.Unity
             float cy = size * 0.5f;
             float radius = size * 0.5f - 1.5f;
             float rimPx = 5f;
-            // Texture y huong len: diem sang lech tren-trai.
             float hx = cx - radius * 0.32f;
             float hy = cy + radius * 0.32f;
             float specX = cx - radius * 0.38f;
             float specY = cy + radius * 0.42f;
             float specR = radius * 0.24f;
+
+            Color goldRim = new Color(1f, 0.85f, 0.25f, 1f);
+            Color goldCore = new Color(1f, 0.96f, 0.68f, 1f);
+            Color darkOutline = new Color(0.18f, 0.12f, 0.04f, 1f);
 
             for (int y = 0; y < size; y++)
             {
@@ -969,11 +1844,9 @@ namespace RPGWaifuPluzze.Unity
                         Mathf.Clamp01(baseColor.b * shade),
                         1f);
 
-                    // Vien toi
                     float rimT = Mathf.Clamp01((dist - (radius - rimPx)) / rimPx);
                     col = Color.Lerp(col, new Color(baseColor.r * 0.45f, baseColor.g * 0.45f, baseColor.b * 0.45f, 1f), rimT);
 
-                    // Dom sang (specular)
                     float sdx = px - specX;
                     float sdy = (py - specY) * 1.35f;
                     float sd = Mathf.Sqrt(sdx * sdx + sdy * sdy) / specR;
@@ -981,6 +1854,57 @@ namespace RPGWaifuPluzze.Unity
                     {
                         float s = (1f - sd) * 0.6f;
                         col = Color.Lerp(col, Color.white, s);
+                    }
+
+                    float adx = Mathf.Abs(dx);
+                    float ady = Mathf.Abs(dy);
+
+                    if (specialKind == SpecialKind.A)
+                    {
+                        // Vien vang mong quanh tron (~4.5px)
+                        float ringInner = radius - 4.5f;
+                        float borderMask = Mathf.Clamp01(dist - ringInner + 0.5f);
+                        col = Color.Lerp(col, goldRim, borderMask * 0.95f);
+
+                        // Ngoi sao vang 4 canh o tam (hop 2 hinh thoi hep vuong goc)
+                        float starLen = radius * 0.54f;
+                        float starWaist = radius * 0.15f;
+                        float starDist = Mathf.Min(adx / starLen + ady / starWaist, ady / starLen + adx / starWaist);
+                        float outlineMask = Mathf.Clamp01((1.14f - starDist) * 8f);
+                        float fillMask = Mathf.Clamp01((1.0f - starDist) * 8f);
+                        float coreMask = Mathf.Clamp01((0.45f - starDist) * 4f);
+                        if (outlineMask > 0f)
+                        {
+                            col = Color.Lerp(col, darkOutline, outlineMask * 0.65f);
+                        }
+                        if (fillMask > 0f)
+                        {
+                            Color starCol = Color.Lerp(goldRim, goldCore, coreMask);
+                            col = Color.Lerp(col, starCol, fillMask);
+                        }
+                    }
+                    else if (specialKind == SpecialKind.B)
+                    {
+                        // Vien trang day quanh tron (~9.5px) kem mep trong tuong phan nhe
+                        float ringInner = radius - 9.5f;
+                        float innerShadow = Mathf.Clamp01(1f - Mathf.Abs(dist - ringInner) * 0.7f);
+                        col = Color.Lerp(col, new Color(0.08f, 0.08f, 0.12f, 1f), innerShadow * 0.45f);
+                        float borderMask = Mathf.Clamp01(dist - ringInner + 0.5f);
+                        col = Color.Lerp(col, Color.white, borderMask * 0.96f);
+
+                        // Hinh thoi trang nho o tam (khoang cach Manhattan)
+                        float diamondR = radius * 0.36f;
+                        float md = adx + ady;
+                        float haloMask = Mathf.Clamp01(1.5f - (md - (diamondR + 2f)));
+                        float diamondMask = Mathf.Clamp01(0.85f - (md - diamondR));
+                        if (haloMask > 0f)
+                        {
+                            col = Color.Lerp(col, new Color(0.08f, 0.08f, 0.12f, 1f), haloMask * 0.5f);
+                        }
+                        if (diamondMask > 0f)
+                        {
+                            col = Color.Lerp(col, Color.white, diamondMask);
+                        }
                     }
 
                     col.a = alpha;
