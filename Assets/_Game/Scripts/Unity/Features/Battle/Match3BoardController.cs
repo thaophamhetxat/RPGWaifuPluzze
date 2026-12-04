@@ -474,6 +474,80 @@ namespace RPGWaifuPluzze.Unity
             }
         }
 
+        // ===================================================================================
+        // Skill API (Prompt 43) — controller skill (tren SkillBarPanel) goi vao; board controller KHONG goi nguoc lai.
+        // ===================================================================================
+
+        /// <summary>
+        /// Tru No khi dung skill co energyKind = "No" trong SkillConfig (D02). Khong du No thi tra false, khong tru.
+        /// </summary>
+        public bool TrySpendRage(int amount)
+        {
+            if (amount < 0 || heroRage < amount)
+            {
+                return false;
+            }
+
+            heroRage -= amount;
+            RefreshHud();
+            return true;
+        }
+
+        /// <summary>
+        /// Tru Mana khi dung skill co energyKind = "Mana" trong SkillConfig.
+        /// Mana dung de dung skill (Thao chot 2026-12-04 10:25). Khong du Mana thi tra false, khong tru.
+        /// </summary>
+        public bool TrySpendMana(int amount)
+        {
+            if (amount < 0 || heroMana < amount)
+            {
+                return false;
+            }
+
+            heroMana -= amount;
+            RefreshHud();
+            return true;
+        }
+
+        /// <summary>
+        /// Skill tru HP boss truc tiep (khong qua board). HP boss kep toi thieu 0;
+        /// boss het HP thi dung dung logic thang da co (FinishHeroActionAndAdvanceTurn -> hien WinPanel, khoa board).
+        /// </summary>
+        public void ApplySkillDamage(int damage)
+        {
+            if (_boardLocked)
+            {
+                return;
+            }
+
+            int before = bossCurrentHp;
+            bossCurrentHp = Mathf.Max(0, bossCurrentHp - Mathf.Max(0, damage));
+            Debug.Log($"[Match3Board] SKILL damage {damage}, boss HP {before} -> {bossCurrentHp}");
+
+            if (bossCurrentHp <= 0)
+            {
+                FinishHeroActionAndAdvanceTurn();
+                return;
+            }
+
+            RefreshHud();
+        }
+
+        /// <summary>
+        /// Ket thuc luot hero sau khi dung skill (skill la 1 lan di cua hero — Prompt 43 Quyet dinh (6)):
+        /// goi dung logic chuyen luot da co (bonus turn neu con, neu khong thi boss danh tra).
+        /// </summary>
+        public void EndHeroTurnAfterSkill()
+        {
+            if (_boardLocked)
+            {
+                return;
+            }
+
+            Select(NoSelection);
+            FinishHeroActionAndAdvanceTurn();
+        }
+
         private void FinishHeroActionAndAdvanceTurn()
         {
             if (bossCurrentHp <= 0)
