@@ -98,6 +98,11 @@ namespace RPGWaifuPluzze.Unity
         public StageConfig stageConfig;
         public HeroConfig heroConfig;
 
+        [Header("Hero phu (Prompt 45)")]
+        // Isaiah — hero phu: khong bi boss danh, khong danh thuong; Skill 1 tu kich hoat moi 5 luot (Thao chot 2026-12-04 22:10).
+        public HeroConfig supportHeroConfig;
+        public Match3SupportHeroController supportHero;
+
         [Header("Board")]
         public RectTransform boardArea; // BoardFrame — gem sinh lam con
 
@@ -150,6 +155,17 @@ namespace RPGWaifuPluzze.Unity
         private TurnOwner currentTurnOwner;
         private bool isHeroTurn;
         private int bonusTurns;
+        // Khien cua hero chinh (Prompt 45): chan sat thuong boss truoc HP, reset moi tran. Boss khong co khien.
+        private int heroShield;
+        private int lastSupportCastTurn;
+        private Color _heroHpFillBaseColor = Color.white;
+        private Color _heroHpTextBaseColor = Color.white;
+
+        // Thao chot 2026-12-04 22:10: Skill 1 Isaiah tu kich hoat o dau moi luot chia het cho 5 (5, 10, 15...).
+        public const int SupportSkillIntervalTurns = 5;
+        // Thanh HP hero khi co khien: trang, day, hien so khien o giua (chu toi de doc tren nen trang).
+        private static readonly Color HeroShieldBarColor = Color.white;
+        private static readonly Color HeroShieldTextColor = new Color(0.16f, 0.16f, 0.22f, 1f);
 
         private readonly List<Texture2D> _runtimeTextures = new List<Texture2D>();
         private readonly List<Sprite> _runtimeSprites = new List<Sprite>();
@@ -166,6 +182,7 @@ namespace RPGWaifuPluzze.Unity
         public TurnOwner CurrentTurnOwner => currentTurnOwner;
         public bool IsHeroTurn => isHeroTurn;
         public int BonusTurns => bonusTurns;
+        public int HeroShield => heroShield;
 
         public GemType GetGem(int row, int col) => _grid[row, col];
         public SpecialKind GetSpecial(int row, int col) => _specials[row, col];
@@ -195,8 +212,20 @@ namespace RPGWaifuPluzze.Unity
             currentTurnOwner = TurnOwner.Hero;
             isHeroTurn = true;
             bonusTurns = 0;
+            heroShield = 0;
+            lastSupportCastTurn = 0;
             _boardLocked = false;
             _selected = NoSelection;
+
+            if (heroHpFillImage != null)
+            {
+                _heroHpFillBaseColor = heroHpFillImage.color;
+            }
+
+            if (heroHpValueText != null)
+            {
+                _heroHpTextBaseColor = heroHpValueText.color;
+            }
 
             if (winPanel != null)
             {
@@ -577,6 +606,7 @@ namespace RPGWaifuPluzze.Unity
                 turnCount++;
                 currentTurnOwner = TurnOwner.Hero;
                 isHeroTurn = true;
+                OnTurnStarted();
             }
             else
             {
@@ -600,6 +630,8 @@ namespace RPGWaifuPluzze.Unity
             turnCount++;
             currentTurnOwner = TurnOwner.Boss;
             isHeroTurn = false;
+            // Luot boss chia het cho 5 (vd. sau bonus turn) -> Isaiah kich hoat truoc khi boss danh.
+            OnTurnStarted();
             if (turnCountText != null)
             {
                 turnCountText.text = FormatTurnText(turnCount, currentTurnOwner);
@@ -613,9 +645,12 @@ namespace RPGWaifuPluzze.Unity
             else
             {
                 int before = heroCurrentHp;
+                int shieldBefore = heroShield;
                 int bossDamage = CalculateBossDamage(stageConfig.boss.attack, heroConfig.defense, tempDefenseBonus, stageConfig.boss.pen);
-                heroCurrentHp = Mathf.Max(0, heroCurrentHp - bossDamage);
-                Debug.Log($"[Match3Board] Boss turn {turnCount}: boss atk={stageConfig.boss.attack}, pen={stageConfig.boss.pen}, heroDef={heroConfig.defense}+{tempDefenseBonus} -> damage {bossDamage}, hero HP {before} -> {heroCurrentHp}");
+                // Khien chan truoc: absorbed = min(khien, dmg), phan con lai moi tru HP.
+                int hpDamage = AbsorbWithShield(bossDamage, heroShield, out heroShield);
+                heroCurrentHp = Mathf.Max(0, heroCurrentHp - hpDamage);
+                Debug.Log($"[Match3Board] Boss turn {turnCount}: boss atk={stageConfig.boss.attack}, pen={stageConfig.boss.pen}, heroDef={heroConfig.defense}+{tempDefenseBonus} -> damage {bossDamage}, shield {shieldBefore} -> {heroShield}, hero HP {before} -> {heroCurrentHp}");
             }
 
             if (heroCurrentHp <= 0)
@@ -634,6 +669,73 @@ namespace RPGWaifuPluzze.Unity
             turnCount++;
             currentTurnOwner = TurnOwner.Hero;
             isHeroTurn = true;
+            OnTurnStarted();
+        }
+
+        // ===================================================================================
+        // Hero phu Isaiah (Prompt 45): Skill 1 tu kich hoat moi 5 luot — hoi HP + khien cho hero chinh
+        // ===================================================================================
+
+        /// <summary>
+        /// Goi ngay sau moi lan turnCount tang (dau luot moi). Luot chia het cho 5 -> Isaiah tu kich hoat Skill 1:
+        /// khong bam, khong ton luot, khong ton tai nguyen. Moi luot chi kich hoat toi da 1 lan.
+        /// </summary>
+        private void OnTurnStarted()
+        {
+            if (supportHeroConfig == null || _boardLocked)
+            {
+                return;
+            }
+
+            if (!ShouldAutoCastSupportSkill(turnCount) || lastSupportCastTurn == turnCount)
+            {
+                return;
+            }
+
+            lastSupportCastTurn = turnCount;
+            int heal = IsaiahSkillHeal(supportHeroConfig.hp);
+            int shield = IsaiahSkillShield(supportHeroConfig.hp);
+            int hpBefore = heroCurrentHp;
+            int shieldBefore = heroShield;
+            heroCurrentHp = Mathf.Min(heroCurrentHp + heal, heroConfig.hp);
+            heroShield += shield;
+            Debug.Log($"[Match3Board] Turn {turnCount}: {supportHeroConfig.displayName} Skill 1 AUTO -> heal +{heal} (hero HP {hpBefore} -> {heroCurrentHp}), shield +{shield} ({shieldBefore} -> {heroShield})");
+
+            if (supportHero != null)
+            {
+                supportHero.PlaySkillCast();
+            }
+        }
+
+        /// <summary>Isaiah Skill 1 kich hoat o luot 5, 10, 15... (khong kich hoat o luot 0 / am).</summary>
+        public static bool ShouldAutoCastSupportSkill(int turn)
+        {
+            return turn > 0 && turn % SupportSkillIntervalTurns == 0;
+        }
+
+        /// <summary>Hoi HP cho hero chinh = 5% Max HP cua Isaiah (Thao chot 2026-12-04 22:10).</summary>
+        public static int IsaiahSkillHeal(int isaiahMaxHp)
+        {
+            return Mathf.RoundToInt(isaiahMaxHp * 0.05f);
+        }
+
+        /// <summary>Khien cho hero chinh = 7% Max HP cua Isaiah (Thao chot 2026-12-04 22:10).</summary>
+        public static int IsaiahSkillShield(int isaiahMaxHp)
+        {
+            return Mathf.RoundToInt(isaiahMaxHp * 0.07f);
+        }
+
+        /// <summary>
+        /// Khien chan sat thuong truoc: absorbed = min(khien, dmg). Tra ve phan sat thuong con lai tru vao HP,
+        /// remainingShield = khien - absorbed.
+        /// </summary>
+        public static int AbsorbWithShield(int damage, int shield, out int remainingShield)
+        {
+            int dmg = Mathf.Max(0, damage);
+            int current = Mathf.Max(0, shield);
+            int absorbed = Mathf.Min(current, dmg);
+            remainingShield = current - absorbed;
+            return dmg - absorbed;
         }
 
         // ===================================================================================
@@ -1802,11 +1904,35 @@ namespace RPGWaifuPluzze.Unity
             SetAnchorBarFill(bossHpFillImage, bossMax > 0 ? (float)bossCurrentHp / bossMax : 0f);
 
             int heroMax = heroConfig.hp;
-            if (heroHpValueText != null)
+            if (heroShield > 0)
             {
-                heroHpValueText.text = Match3ArenaController.FormatStatBar(heroCurrentHp, heroMax);
+                // Co khien (Prompt 45): thanh HP hero trang, day, so khien o giua.
+                if (heroHpValueText != null)
+                {
+                    heroHpValueText.text = heroShield.ToString();
+                    heroHpValueText.color = HeroShieldTextColor;
+                }
+
+                SetAnchorBarFill(heroHpFillImage, 1f);
+                if (heroHpFillImage != null)
+                {
+                    heroHpFillImage.color = HeroShieldBarColor;
+                }
             }
-            SetAnchorBarFill(heroHpFillImage, heroMax > 0 ? (float)heroCurrentHp / heroMax : 0f);
+            else
+            {
+                if (heroHpValueText != null)
+                {
+                    heroHpValueText.text = Match3ArenaController.FormatStatBar(heroCurrentHp, heroMax);
+                    heroHpValueText.color = _heroHpTextBaseColor;
+                }
+
+                SetAnchorBarFill(heroHpFillImage, heroMax > 0 ? (float)heroCurrentHp / heroMax : 0f);
+                if (heroHpFillImage != null)
+                {
+                    heroHpFillImage.color = _heroHpFillBaseColor;
+                }
+            }
 
             // 5 doan Mana, moi doan = manaMax / 5 (= 50) — cung cach tinh voi Match3ArenaController.
             Match3ArenaController.SetSegmentedBarFill(heroManaSegments, heroMana, manaMax);
