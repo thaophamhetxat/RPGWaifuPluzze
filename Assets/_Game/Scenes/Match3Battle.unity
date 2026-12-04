@@ -7748,6 +7748,19 @@ MonoBehaviour:
   supportHeroConfig: {fileID: 11400000, guid: 0582175d0add4cd4b9e47baddd8a35e3, type: 2}
   supportHero: {fileID: 1205281202}
   boardArea: {fileID: 1442944617}
+  gemSprites:
+  - {fileID: 21300000, guid: 9de52338c1e2c6e4eac2853df5a8aa20, type: 3}
+  - {fileID: 21300000, guid: 0f37bdf3b601f9a4f930d55bfbe0e6e4, type: 3}
+  - {fileID: 21300000, guid: 4a77d63dcefaa654887b2f29de9a1d27, type: 3}
+  - {fileID: 21300000, guid: 0b583e97ad4bc4240923f187ce229c37, type: 3}
+  - {fileID: 21300000, guid: 546141f7530508b4ea2ca2d999e4254e, type: 3}
+  gemSpritesA:
+  - {fileID: 21300000, guid: 508fd308d1fdc3f44ad38ed59266cd70, type: 3}
+  - {fileID: 21300000, guid: 18139a8ce9a574148ae367c732510110, type: 3}
+  - {fileID: 21300000, guid: 21268cec26bf82945b536b6bb1fd990c, type: 3}
+  - {fileID: 21300000, guid: eab2add6bffb6804a946cf09d0dfb784, type: 3}
+  - {fileID: 21300000, guid: 24d7f0b5ebe64714aae8b3153d0eb726, type: 3}
+  gemSpriteB: {fileID: 21300000, guid: 5020c48e56278564c9d24348132d67bb, type: 3}
   heroManaSegments:
   - {fileID: 1586511514}
   - {fileID: 970250476}

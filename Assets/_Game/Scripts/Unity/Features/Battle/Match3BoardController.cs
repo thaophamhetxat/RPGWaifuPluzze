@@ -11,11 +11,11 @@ namespace RPGWaifuPluzze.Unity
     /// </summary>
     public enum GemType
     {
-        Attack = 0,  // Do        — gay sat thuong theo % Atk
-        Defense = 1, // Vang      — +Def tam thoi
-        Rage = 2,    // Tim       — +No
-        Mana = 3,    // Xanh duong — +Mana
-        Heal = 4     // Xanh la   — hoi HP
+        Attack = 0,  // Do        (gem_red_sword)     — gay sat thuong theo % Atk
+        Defense = 1, // Tim       (gem_purple_lotus)  — +Def tam thoi
+        Rage = 2,    // Cam       (gem_orange_flame)  — +No
+        Mana = 3,    // Xanh duong (gem_blue_drop)    — +Mana
+        Heal = 4     // Xanh la   (gem_green_leaf)    — hoi HP
     }
 
     /// <summary>
@@ -39,24 +39,14 @@ namespace RPGWaifuPluzze.Unity
     }
 
     /// <summary>
-    /// Logic ban Match-3 7x7 (Prompt 40 + Prompt 41 + Prompt 42):
+    /// Logic ban Match-3 7x7 (Prompt 40..46):
     /// doi/keo vien, match ngang/doc 3+, gem dac biet A/B (tao tu match 5/6+, kich hoat, ket hop, no day chuyen theo lop),
     /// ap hieu ung theo loai gem, roi/cascade, luot xoay vong hero &lt;-&gt; boss, bonus turn khi match &gt;3 vien, boss phan don, thang/thua.
-    /// Gem TAM ve bang code (hinh tron procedural 5 mau + ngoi sao vang 4 canh cho A + vien/thoi trang cho B), khong dung file anh.
+    /// Gem dung anh that 256x256 qua serialized field (Prompt 46: 5 vien thuong + 5 vien A _special + 1 vien B cau vong chung).
     /// Gem sinh luc chay lam con cua BoardFrame (khong luu vao scene).
     /// </summary>
     public class Match3BoardController : MonoBehaviour
     {
-        // ===== Bang mapping mau <-> loai gem (Thao chot 2026-12-04 08:06). Sua mau o day (5 dong). =====
-        public static readonly Color32[] GemTypeColors =
-        {
-            new Color32(0xE8, 0x45, 0x45, 0xFF), // GemType.Attack  — Do        #E84545
-            new Color32(0xF2, 0xC9, 0x4C, 0xFF), // GemType.Defense — Vang      #F2C94C
-            new Color32(0x8E, 0x44, 0xAD, 0xFF), // GemType.Rage    — Tim       #8E44AD
-            new Color32(0x2E, 0x86, 0xDE, 0xFF), // GemType.Mana    — Xanh duong #2E86DE
-            new Color32(0x27, 0xAE, 0x60, 0xFF), // GemType.Heal    — Xanh la   #27AE60
-        };
-
         public const int GemTypeCount = 5;
         public const int BoardSize = 7;              // Ban 7x7 (bo cuc da chot 2026-12-02)
         public const int MatchLengthForSpecialA = 5; // Thao chot 2026-12-04 08:18: match 5 vien -> vien A
@@ -106,6 +96,11 @@ namespace RPGWaifuPluzze.Unity
         [Header("Board")]
         public RectTransform boardArea; // BoardFrame — gem sinh lam con
 
+        [Header("Gem Art (Prompt 46 — theo thu tu GemType: 0=Attack, 1=Defense, 2=Rage, 3=Mana, 4=Heal)")]
+        public Sprite[] gemSprites;   // 5 vien thuong: [0] red_sword, [1] purple_lotus, [2] orange_flame, [3] blue_drop, [4] green_leaf
+        public Sprite[] gemSpritesA;  // 5 vien dac biet A (_special) cung thu tu GemType
+        public Sprite gemSpriteB;     // 1 vien dac biet B chung (gem_rainbow_galaxy)
+
         [Header("Hero HUD")]
         public Image[] heroManaSegments;
         public Image heroRageFillImage;
@@ -139,9 +134,9 @@ namespace RPGWaifuPluzze.Unity
         private GemType[,] _grid;
         private SpecialKind[,] _specials;
         private Image[,] _gemImages;
-        private Sprite[] _gemSprites;
-        private Sprite[] _gemSpritesA; // Sprite vien dac biet A theo GemType (tron mau loai + sao vang 4 canh + vien vang)
-        private Sprite[] _gemSpritesB; // Sprite vien dac biet B theo GemType (tron mau loai + vien trang day + thoi trang)
+        private Sprite[] _gemSprites;  // Anh gem thuong that theo GemType (Prompt 46)
+        private Sprite[] _gemSpritesA; // Anh vien dac biet A (_special) that theo GemType (Prompt 46)
+        private Sprite[] _gemSpritesB; // Anh vien dac biet B chung (gem_rainbow_galaxy) tai dung mang cu (Prompt 46)
         private Image _selectionRing;
         private Vector2Int _selected = NoSelection;
         private bool _boardLocked;
@@ -1876,22 +1871,41 @@ namespace RPGWaifuPluzze.Unity
             {
                 for (int c = 0; c < BoardSize; c++)
                 {
-                    int typeIdx = (int)_grid[r, c];
                     SpecialKind sp = _specials != null ? _specials[r, c] : SpecialKind.None;
-                    if (sp == SpecialKind.A)
-                    {
-                        _gemImages[r, c].sprite = _gemSpritesA[typeIdx];
-                    }
-                    else if (sp == SpecialKind.B)
-                    {
-                        _gemImages[r, c].sprite = _gemSpritesB[typeIdx];
-                    }
-                    else
-                    {
-                        _gemImages[r, c].sprite = _gemSprites[typeIdx];
-                    }
+                    _gemImages[r, c].sprite = GetGemSprite(_grid[r, c], sp);
                 }
             }
+        }
+
+        /// <summary>
+        /// Tra ve sprite anh that tuong ung voi (GemType, SpecialKind) — khong composite, khong overlay procedural (Prompt 46).
+        /// </summary>
+        public Sprite GetGemSprite(GemType type, SpecialKind special)
+        {
+            int idx = (int)type;
+            if (special == SpecialKind.B)
+            {
+                return (_gemSpritesB != null && idx >= 0 && idx < _gemSpritesB.Length && _gemSpritesB[idx] != null)
+                    ? _gemSpritesB[idx]
+                    : gemSpriteB;
+            }
+
+            if (special == SpecialKind.A)
+            {
+                if (_gemSpritesA != null && idx >= 0 && idx < _gemSpritesA.Length && _gemSpritesA[idx] != null)
+                {
+                    return _gemSpritesA[idx];
+                }
+
+                return (gemSpritesA != null && idx >= 0 && idx < gemSpritesA.Length) ? gemSpritesA[idx] : null;
+            }
+
+            if (_gemSprites != null && idx >= 0 && idx < _gemSprites.Length && _gemSprites[idx] != null)
+            {
+                return _gemSprites[idx];
+            }
+
+            return (gemSprites != null && idx >= 0 && idx < gemSprites.Length) ? gemSprites[idx] : null;
         }
 
         private void RefreshHud()
@@ -1977,7 +1991,7 @@ namespace RPGWaifuPluzze.Unity
         }
 
         // ===================================================================================
-        // Procedural sprites (theo mau HeroController.RegisterTexture / CreateCircleFillSprite / CreateCircleRingSprite)
+        // Gem art that (Prompt 46) + vong chon procedural O140px
         // ===================================================================================
 
         private void BuildGemSprites()
@@ -1985,140 +1999,25 @@ namespace RPGWaifuPluzze.Unity
             _gemSprites = new Sprite[GemTypeCount];
             _gemSpritesA = new Sprite[GemTypeCount];
             _gemSpritesB = new Sprite[GemTypeCount];
+
+            if (gemSprites == null || gemSprites.Length < GemTypeCount ||
+                gemSpritesA == null || gemSpritesA.Length < GemTypeCount ||
+                gemSpriteB == null)
+            {
+                Debug.LogError("[Match3BoardController] Real gem sprites (gemSprites/gemSpritesA/gemSpriteB) are not fully assigned.", this);
+            }
+
             for (int i = 0; i < GemTypeCount; i++)
             {
-                _gemSprites[i] = CreateGemSprite(GemDiameter, GemTypeColors[i], SpecialKind.None);
-                _gemSpritesA[i] = CreateGemSprite(GemDiameter, GemTypeColors[i], SpecialKind.A);
-                _gemSpritesB[i] = CreateGemSprite(GemDiameter, GemTypeColors[i], SpecialKind.B);
-            }
-        }
+                _gemSprites[i] = (gemSprites != null && i < gemSprites.Length) ? gemSprites[i] : null;
+                _gemSpritesA[i] = (gemSpritesA != null && i < gemSpritesA.Length) ? gemSpritesA[i] : null;
+                _gemSpritesB[i] = gemSpriteB;
 
-        private Sprite CreateGemSprite(int size, Color32 baseColor32)
-        {
-            return CreateGemSprite(size, baseColor32, SpecialKind.None);
-        }
-
-        /// <summary>
-        /// Gem tron TAM:
-        /// - None: shading gia 3D (tam sang lech tren-trai, vien toi) + dom sang nho.
-        /// - A: hinh tron mau loai gem + vien vang mong quanh tron + ngoi sao vang 4 canh o giua.
-        /// - B: hinh tron mau loai gem + vien trang day quanh tron + hinh thoi trang nho o giua.
-        /// </summary>
-        private Sprite CreateGemSprite(int size, Color32 baseColor32, SpecialKind specialKind)
-        {
-            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
-            Color32[] pixels = new Color32[size * size];
-            Color baseColor = baseColor32;
-            float cx = size * 0.5f;
-            float cy = size * 0.5f;
-            float radius = size * 0.5f - 1.5f;
-            float rimPx = 5f;
-            float hx = cx - radius * 0.32f;
-            float hy = cy + radius * 0.32f;
-            float specX = cx - radius * 0.38f;
-            float specY = cy + radius * 0.42f;
-            float specR = radius * 0.24f;
-
-            Color goldRim = new Color(1f, 0.85f, 0.25f, 1f);
-            Color goldCore = new Color(1f, 0.96f, 0.68f, 1f);
-            Color darkOutline = new Color(0.18f, 0.12f, 0.04f, 1f);
-
-            for (int y = 0; y < size; y++)
-            {
-                float py = y + 0.5f;
-                for (int x = 0; x < size; x++)
+                if (_gemSprites[i] == null || _gemSpritesA[i] == null)
                 {
-                    float px = x + 0.5f;
-                    float dx = px - cx;
-                    float dy = py - cy;
-                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
-                    float alpha = Mathf.Clamp01(0.75f - (dist - radius));
-                    if (alpha <= 0f)
-                    {
-                        pixels[y * size + x] = new Color32(0, 0, 0, 0);
-                        continue;
-                    }
-
-                    float hdx = px - hx;
-                    float hdy = py - hy;
-                    float hd = Mathf.Clamp01(Mathf.Sqrt(hdx * hdx + hdy * hdy) / (radius * 1.45f));
-                    float shade = Mathf.Lerp(1.35f, 0.62f, hd);
-                    Color col = new Color(
-                        Mathf.Clamp01(baseColor.r * shade),
-                        Mathf.Clamp01(baseColor.g * shade),
-                        Mathf.Clamp01(baseColor.b * shade),
-                        1f);
-
-                    float rimT = Mathf.Clamp01((dist - (radius - rimPx)) / rimPx);
-                    col = Color.Lerp(col, new Color(baseColor.r * 0.45f, baseColor.g * 0.45f, baseColor.b * 0.45f, 1f), rimT);
-
-                    float sdx = px - specX;
-                    float sdy = (py - specY) * 1.35f;
-                    float sd = Mathf.Sqrt(sdx * sdx + sdy * sdy) / specR;
-                    if (sd < 1f)
-                    {
-                        float s = (1f - sd) * 0.6f;
-                        col = Color.Lerp(col, Color.white, s);
-                    }
-
-                    float adx = Mathf.Abs(dx);
-                    float ady = Mathf.Abs(dy);
-
-                    if (specialKind == SpecialKind.A)
-                    {
-                        // Vien vang mong quanh tron (~4.5px)
-                        float ringInner = radius - 4.5f;
-                        float borderMask = Mathf.Clamp01(dist - ringInner + 0.5f);
-                        col = Color.Lerp(col, goldRim, borderMask * 0.95f);
-
-                        // Ngoi sao vang 4 canh o tam (hop 2 hinh thoi hep vuong goc)
-                        float starLen = radius * 0.54f;
-                        float starWaist = radius * 0.15f;
-                        float starDist = Mathf.Min(adx / starLen + ady / starWaist, ady / starLen + adx / starWaist);
-                        float outlineMask = Mathf.Clamp01((1.14f - starDist) * 8f);
-                        float fillMask = Mathf.Clamp01((1.0f - starDist) * 8f);
-                        float coreMask = Mathf.Clamp01((0.45f - starDist) * 4f);
-                        if (outlineMask > 0f)
-                        {
-                            col = Color.Lerp(col, darkOutline, outlineMask * 0.65f);
-                        }
-                        if (fillMask > 0f)
-                        {
-                            Color starCol = Color.Lerp(goldRim, goldCore, coreMask);
-                            col = Color.Lerp(col, starCol, fillMask);
-                        }
-                    }
-                    else if (specialKind == SpecialKind.B)
-                    {
-                        // Vien trang day quanh tron (~9.5px) kem mep trong tuong phan nhe
-                        float ringInner = radius - 9.5f;
-                        float innerShadow = Mathf.Clamp01(1f - Mathf.Abs(dist - ringInner) * 0.7f);
-                        col = Color.Lerp(col, new Color(0.08f, 0.08f, 0.12f, 1f), innerShadow * 0.45f);
-                        float borderMask = Mathf.Clamp01(dist - ringInner + 0.5f);
-                        col = Color.Lerp(col, Color.white, borderMask * 0.96f);
-
-                        // Hinh thoi trang nho o tam (khoang cach Manhattan)
-                        float diamondR = radius * 0.36f;
-                        float md = adx + ady;
-                        float haloMask = Mathf.Clamp01(1.5f - (md - (diamondR + 2f)));
-                        float diamondMask = Mathf.Clamp01(0.85f - (md - diamondR));
-                        if (haloMask > 0f)
-                        {
-                            col = Color.Lerp(col, new Color(0.08f, 0.08f, 0.12f, 1f), haloMask * 0.5f);
-                        }
-                        if (diamondMask > 0f)
-                        {
-                            col = Color.Lerp(col, Color.white, diamondMask);
-                        }
-                    }
-
-                    col.a = alpha;
-                    pixels[y * size + x] = col;
+                    Debug.LogError($"[Match3BoardController] Missing real gem sprite for {(GemType)i}.", this);
                 }
             }
-
-            tex.SetPixels32(pixels);
-            return RegisterTexture(tex);
         }
 
         private Sprite CreateRingSprite(int size, float strokePx, Color ringColor)
