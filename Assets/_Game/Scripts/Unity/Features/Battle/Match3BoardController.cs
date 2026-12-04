@@ -59,6 +59,14 @@ namespace RPGWaifuPluzze.Unity
         private const int MinMatchLength = 3;
         private const int MaxCascadePasses = 64;     // Chan vong lap vo han khi cascade
         private const int MaxBoardGenerateAttempts = 64;
+        private const string HeroStanceStateName = "Astand";
+        private const string HeroRunStateName = "Run";
+        private const string HeroAttackStateName = "Attack1";
+        private const string HeroAttackClipName = "Hero_Clause_Traitor@Attack1_Attack1-1";
+        private const float FocusGemScale = 1.06f;   // Phong to nhe 6% (trong nguong 5-8%) khi gem duoc focus (Prompt 49)
+        private const float FocusRingStrokePx = 4f;  // Vien tron manh mau vang nhat quanh gem (Prompt 49)
+        private const int FocusArrowSize = 36;       // Kich thuoc mui ten chi huong dat ngoai mep gem (Prompt 49)
+        private static readonly float FocusArrowOffset = GemDiameter * 0.5f * FocusGemScale + 10f;
 
         /// <summary>Mo ta 1 chuyen dong roi theo cot (dung cho animation runtime va test EditMode).</summary>
         public struct GemFallMove
@@ -156,6 +164,13 @@ namespace RPGWaifuPluzze.Unity
         // Toc do roi mac dinh: 0.1 giay / 1 o (Thao chinh trong Inspector neu muon nhanh/cham hon).
         public float fallSecondsPerCell = 0.1f;
 
+        [Header("Arena Animation (Prompt 49)")]
+        public Transform heroRoot;
+        public RectTransform bossPlaceholderRect;
+        public float runSpeed = 2.1f;
+        public float attackStopDistance = 1.2f;
+        public float bossTurnDelaySeconds = 0.8f;
+
         private GemType[,] _grid;
         private SpecialKind[,] _specials;
         private Image[,] _gemImages;
@@ -163,10 +178,18 @@ namespace RPGWaifuPluzze.Unity
         private Sprite[] _gemSpritesA; // Anh vien dac biet A (_special) that theo GemType (Prompt 46)
         private Sprite[] _gemSpritesB; // Anh vien dac biet B chung (gem_rainbow_galaxy) tai dung mang cu (Prompt 46)
         private Image _selectionRing;
+        private Image _focusGlow;
+        private Image[] _focusArrows;
+        private Image _focusedGemImage;
+        private Vector2Int _focusedCell = NoSelection;
         private Vector2Int _selected = NoSelection;
         private bool _boardLocked;
         private bool _isFalling;
+        private bool _isCombatAnimating;
+        private bool _deferAtkDamageForHeroAttack;
+        private int _pendingHeroAtkDamage;
         private Coroutine _fallCoroutine;
+        private Coroutine _skillTurnCoroutine;
 
         private int turnCount;
         private int bossCurrentHp;
@@ -188,6 +211,9 @@ namespace RPGWaifuPluzze.Unity
         // Thanh HP hero khi co khien: trang, day, hien so khien o giua (chu toi de doc tren nen trang).
         private static readonly Color HeroShieldBarColor = Color.white;
         private static readonly Color HeroShieldTextColor = new Color(0.16f, 0.16f, 0.22f, 1f);
+        private static readonly Color32 FocusRingColor = new Color32(0xFF, 0xEC, 0x99, 0xFF);
+        private static readonly Color32 FocusGlowColor = new Color32(0xFF, 0xF5, 0xB8, 0x33);
+        private static readonly Color32 FocusArrowColor = new Color32(0xFF, 0xDE, 0x59, 0xFF);
 
         private readonly List<Texture2D> _runtimeTextures = new List<Texture2D>();
         private readonly List<Sprite> _runtimeSprites = new List<Sprite>();
@@ -200,12 +226,49 @@ namespace RPGWaifuPluzze.Unity
         public int HeroMana => heroMana;
         public int HeroRage => heroRage;
         public int TempDefenseBonus => tempDefenseBonus;
-        public bool IsBoardLocked => _boardLocked || _isFalling;
+        public bool IsBoardLocked => _boardLocked || _isFalling || _isCombatAnimating;
         public bool IsFalling => _isFalling;
         public TurnOwner CurrentTurnOwner => currentTurnOwner;
         public bool IsHeroTurn => isHeroTurn;
         public int BonusTurns => bonusTurns;
         public int HeroShield => heroShield;
+        public Vector2Int FocusedCell => _focusedCell;
+        public int ActiveFocusArrowCount
+        {
+            get
+            {
+                if (_focusArrows == null)
+                {
+                    return 0;
+                }
+
+                int count = 0;
+                for (int i = 0; i < _focusArrows.Length; i++)
+                {
+                    if (_focusArrows[i] != null && _focusArrows[i].gameObject.activeSelf)
+                    {
+                        count++;
+                    }
+                }
+
+                return count;
+            }
+        }
+
+        public static int GetExpectedFocusArrowCount(int row, int col)
+        {
+            if (row < 0 || row >= BoardSize || col < 0 || col >= BoardSize)
+            {
+                return 0;
+            }
+
+            int count = 0;
+            if (row > 0) count++;
+            if (row < BoardSize - 1) count++;
+            if (col > 0) count++;
+            if (col < BoardSize - 1) count++;
+            return count;
+        }
 
         public GemType GetGem(int row, int col) => _grid[row, col];
         public SpecialKind GetSpecial(int row, int col) => _specials[row, col];
@@ -239,12 +302,30 @@ namespace RPGWaifuPluzze.Unity
             lastSupportCastTurn = 0;
             _boardLocked = false;
             _isFalling = false;
+            _isCombatAnimating = false;
+            _deferAtkDamageForHeroAttack = false;
+            _pendingHeroAtkDamage = 0;
             if (_fallCoroutine != null)
             {
                 StopCoroutine(_fallCoroutine);
                 _fallCoroutine = null;
             }
+            if (_skillTurnCoroutine != null)
+            {
+                StopCoroutine(_skillTurnCoroutine);
+                _skillTurnCoroutine = null;
+            }
+            if (heroRoot == null)
+            {
+                Match3ArenaController arena = FindAnyObjectByType<Match3ArenaController>();
+                if (arena != null && arena.heroRoot != null)
+                {
+                    heroRoot = arena.heroRoot;
+                }
+            }
             _selected = NoSelection;
+            _focusedCell = NoSelection;
+            _focusedGemImage = null;
 
             if (heroHpFillImage != null)
             {
@@ -281,7 +362,15 @@ namespace RPGWaifuPluzze.Unity
                 StopCoroutine(_fallCoroutine);
                 _fallCoroutine = null;
             }
+            if (_skillTurnCoroutine != null)
+            {
+                StopCoroutine(_skillTurnCoroutine);
+                _skillTurnCoroutine = null;
+            }
             _isFalling = false;
+            _isCombatAnimating = false;
+            _deferAtkDamageForHeroAttack = false;
+            _pendingHeroAtkDamage = 0;
             ReleaseRuntimeSprites();
         }
 
@@ -451,21 +540,133 @@ namespace RPGWaifuPluzze.Unity
 
         private void ShowSelectionRingVisual(Vector2Int cell)
         {
-            if (_selectionRing == null)
+            if (!InBounds(cell))
             {
+                ClearGemFocus();
                 return;
             }
 
-            if (cell == NoSelection)
+            SetGemFocus(cell.x, cell.y);
+        }
+
+        /// <summary>
+        /// Focus chung cho gem (Prompt 49): vien vang nhat manh + glow sang nhe ~20% + phong 6% + 4/3/2 mui ten theo bien.
+        /// Dung chung cho nguoi choi bam chon gem va luot boss neu boss co chon gem.
+        /// </summary>
+        public void SetGemFocus(int row, int col)
+        {
+            Vector2Int cell = new Vector2Int(row, col);
+            if (!InBounds(cell))
+            {
+                ClearGemFocus();
+                return;
+            }
+
+            if (_focusedGemImage != null)
+            {
+                _focusedGemImage.rectTransform.localScale = Vector3.one;
+                _focusedGemImage = null;
+            }
+
+            _focusedCell = cell;
+            Vector2 center = CellCenter(row, col);
+
+            if (_gemImages != null)
+            {
+                _focusedGemImage = _gemImages[row, col];
+                if (_focusedGemImage != null)
+                {
+                    _focusedGemImage.rectTransform.localScale = new Vector3(FocusGemScale, FocusGemScale, 1f);
+                }
+            }
+
+            if (_focusGlow != null)
+            {
+                RectTransform glowRt = _focusGlow.rectTransform;
+                glowRt.anchoredPosition = center;
+                _focusGlow.gameObject.SetActive(true);
+                glowRt.SetAsLastSibling();
+            }
+
+            if (_selectionRing != null)
+            {
+                RectTransform ringRt = _selectionRing.rectTransform;
+                ringRt.anchoredPosition = center;
+                _selectionRing.gameObject.SetActive(true);
+                ringRt.SetAsLastSibling();
+            }
+
+            if (_focusArrows != null && _focusArrows.Length == 4)
+            {
+                bool[] visible =
+                {
+                    row > 0,              // Up
+                    row < BoardSize - 1,  // Down
+                    col > 0,              // Left
+                    col < BoardSize - 1   // Right
+                };
+                Vector2[] offsets =
+                {
+                    new Vector2(0f, FocusArrowOffset),
+                    new Vector2(0f, -FocusArrowOffset),
+                    new Vector2(-FocusArrowOffset, 0f),
+                    new Vector2(FocusArrowOffset, 0f)
+                };
+
+                for (int i = 0; i < 4; i++)
+                {
+                    Image arrow = _focusArrows[i];
+                    if (arrow == null)
+                    {
+                        continue;
+                    }
+
+                    if (visible[i])
+                    {
+                        RectTransform arrowRt = arrow.rectTransform;
+                        arrowRt.anchoredPosition = center + offsets[i];
+                        arrow.gameObject.SetActive(true);
+                        arrowRt.SetAsLastSibling();
+                    }
+                    else
+                    {
+                        arrow.gameObject.SetActive(false);
+                    }
+                }
+            }
+        }
+
+        /// <summary>Tat toan bo focus (vien, glow, scale, mui ten) tren board.</summary>
+        public void ClearGemFocus()
+        {
+            if (_focusedGemImage != null)
+            {
+                _focusedGemImage.rectTransform.localScale = Vector3.one;
+                _focusedGemImage = null;
+            }
+
+            _focusedCell = NoSelection;
+
+            if (_focusGlow != null)
+            {
+                _focusGlow.gameObject.SetActive(false);
+            }
+
+            if (_selectionRing != null)
             {
                 _selectionRing.gameObject.SetActive(false);
-                return;
             }
 
-            RectTransform ringRt = _selectionRing.rectTransform;
-            ringRt.anchoredPosition = CellCenter(cell.x, cell.y);
-            _selectionRing.gameObject.SetActive(true);
-            ringRt.SetAsLastSibling();
+            if (_focusArrows != null)
+            {
+                for (int i = 0; i < _focusArrows.Length; i++)
+                {
+                    if (_focusArrows[i] != null)
+                    {
+                        _focusArrows[i].gameObject.SetActive(false);
+                    }
+                }
+            }
         }
 
         private bool TryScreenToBoardCell(PointerEventData eventData, out Vector2Int cell)
@@ -610,14 +811,30 @@ namespace RPGWaifuPluzze.Unity
 
         private IEnumerator ResolveSwapAndCascadeRoutine(Vector2Int swapA, Vector2Int swapB)
         {
+            _deferAtkDamageForHeroAttack = true;
+            _pendingHeroAtkDamage = 0;
             yield return RunCascadeLoopRoutine(swapA, swapB, startPassIndex: 0);
-            FinishHeroActionAndAdvanceTurn();
+            int pendingAtkDamage = _pendingHeroAtkDamage;
+            _deferAtkDamageForHeroAttack = false;
+            _pendingHeroAtkDamage = 0;
             _isFalling = false;
+
+            if (pendingAtkDamage > 0)
+            {
+                _isCombatAnimating = true;
+                yield return PlayHeroAttackRoutine(pendingAtkDamage);
+            }
+
+            _isCombatAnimating = true;
+            yield return FinishHeroActionAndAdvanceTurnRoutine();
+            _isCombatAnimating = false;
             _fallCoroutine = null;
         }
 
         private IEnumerator ResolveDirectSpecialAndCascadeRoutine(StepResolutionResult directResult)
         {
+            _deferAtkDamageForHeroAttack = true;
+            _pendingHeroAtkDamage = 0;
             ApplyStepResultEffects(directResult, passIndex: 0);
             RefreshHud();
             CollapseAndRefillMask(directResult.ClearedCells);
@@ -627,8 +844,20 @@ namespace RPGWaifuPluzze.Unity
 
             // Cascade sau khi no van tinh match/bonus turn nhu thuong (Prompt 42 Viec 1(e)-(f)).
             yield return RunCascadeLoopRoutine(NoSelection, NoSelection, startPassIndex: 1);
-            FinishHeroActionAndAdvanceTurn();
+            int pendingAtkDamage = _pendingHeroAtkDamage;
+            _deferAtkDamageForHeroAttack = false;
+            _pendingHeroAtkDamage = 0;
             _isFalling = false;
+
+            if (pendingAtkDamage > 0)
+            {
+                _isCombatAnimating = true;
+                yield return PlayHeroAttackRoutine(pendingAtkDamage);
+            }
+
+            _isCombatAnimating = true;
+            yield return FinishHeroActionAndAdvanceTurnRoutine();
+            _isCombatAnimating = false;
             _fallCoroutine = null;
         }
 
@@ -732,40 +961,102 @@ namespace RPGWaifuPluzze.Unity
             }
 
             Select(NoSelection);
+            if (ShouldAnimateBossTurn())
+            {
+                _isCombatAnimating = true;
+                _skillTurnCoroutine = StartCoroutine(EndSkillTurnRoutine());
+                return;
+            }
+
             FinishHeroActionAndAdvanceTurn();
         }
 
-        private void FinishHeroActionAndAdvanceTurn()
+        private bool ShouldAnimateBossTurn()
+        {
+            return Application.isPlaying && isActiveAndEnabled && bossTurnDelaySeconds > 0f;
+        }
+
+        private IEnumerator EndSkillTurnRoutine()
+        {
+            yield return FinishHeroActionAndAdvanceTurnRoutine();
+            _isCombatAnimating = false;
+            _skillTurnCoroutine = null;
+        }
+
+        private IEnumerator FinishHeroActionAndAdvanceTurnRoutine()
         {
             if (bossCurrentHp <= 0)
             {
-                bossCurrentHp = 0;
-                _boardLocked = true;
-                Select(NoSelection);
-                if (winPanel != null)
-                {
-                    winPanel.SetActive(true);
-                }
-
-                RefreshAllGemViews();
-                RefreshHud();
-                return;
+                HandleHeroWin();
+                yield break;
             }
 
             // Bonus turn (Thao chot 2026-12-04 08:18 + 10:25): chi tu match >3 vien (lan doi dau hay cascade), khong tu kich hoat dac biet.
             if (bonusTurns > 0)
             {
-                bonusTurns--;
-                turnCount++;
-                currentTurnOwner = TurnOwner.Hero;
-                isHeroTurn = true;
-                OnTurnStarted();
+                ApplyHeroBonusTurn();
+                EnsurePlayableBoardAndRefresh();
+                yield break;
+            }
+
+            if (ShouldAnimateBossTurn())
+            {
+                yield return PlayBossLungeAndStrikeRoutine();
             }
             else
             {
                 ExecuteBossTurn();
             }
 
+            EnsurePlayableBoardAndRefresh();
+        }
+
+        private void FinishHeroActionAndAdvanceTurn()
+        {
+            if (bossCurrentHp <= 0)
+            {
+                HandleHeroWin();
+                return;
+            }
+
+            // Bonus turn (Thao chot 2026-12-04 08:18 + 10:25): chi tu match >3 vien (lan doi dau hay cascade), khong tu kich hoat dac biet.
+            if (bonusTurns > 0)
+            {
+                ApplyHeroBonusTurn();
+            }
+            else
+            {
+                ExecuteBossTurn();
+            }
+
+            EnsurePlayableBoardAndRefresh();
+        }
+
+        private void HandleHeroWin()
+        {
+            bossCurrentHp = 0;
+            _boardLocked = true;
+            Select(NoSelection);
+            if (winPanel != null)
+            {
+                winPanel.SetActive(true);
+            }
+
+            RefreshAllGemViews();
+            RefreshHud();
+        }
+
+        private void ApplyHeroBonusTurn()
+        {
+            bonusTurns--;
+            turnCount++;
+            currentTurnOwner = TurnOwner.Hero;
+            isHeroTurn = true;
+            OnTurnStarted();
+        }
+
+        private void EnsurePlayableBoardAndRefresh()
+        {
             if (!_boardLocked && !HasAnyValidBoardAction(_grid, _specials))
             {
                 // Khong con nuoc di -> sinh lai ban moi (khong match san, khong co vien dac biet) de khong ket van.
@@ -779,17 +1070,30 @@ namespace RPGWaifuPluzze.Unity
 
         private void ExecuteBossTurn()
         {
+            BeginBossTurnHeader();
+            ApplyBossAttackStrike();
+            AdvanceFromBossToNextHeroTurn();
+        }
+
+        /// <summary>
+        /// Pha 1 cua luot boss (Prompt 49): chuyen chu luot sang Boss va cap nhat UI ngay lap tuc.
+        /// </summary>
+        public void BeginBossTurnHeader()
+        {
             // Luot cua boss (Thao chot 2026-12-04 08:18): turnCount dem ca luot hero + luot boss.
             turnCount++;
             currentTurnOwner = TurnOwner.Boss;
             isHeroTurn = false;
             // Luot boss chia het cho 5 (vd. sau bonus turn) -> Isaiah kich hoat truoc khi boss danh.
             OnTurnStarted();
-            if (turnCountText != null)
-            {
-                turnCountText.text = FormatTurnText(turnCount, currentTurnOwner);
-            }
+            RefreshHud();
+        }
 
+        /// <summary>
+        /// Pha 2 cua luot boss (Prompt 49): boss ra don vao hero (tinh ne, khien, HP, LosePanel).
+        /// </summary>
+        public void ApplyBossAttackStrike()
+        {
             bool dodged = RollDodge(heroConfig.dodge, Random.value);
             if (dodged)
             {
@@ -815,6 +1119,18 @@ namespace RPGWaifuPluzze.Unity
                 {
                     losePanel.SetActive(true);
                 }
+            }
+
+            RefreshHud();
+        }
+
+        /// <summary>
+        /// Pha 3 cua luot boss (Prompt 49): neu hero con song, tang turnCount va tra quyen lai cho Hero.
+        /// </summary>
+        public void AdvanceFromBossToNextHeroTurn()
+        {
+            if (heroCurrentHp <= 0 || _boardLocked)
+            {
                 return;
             }
 
@@ -823,6 +1139,62 @@ namespace RPGWaifuPluzze.Unity
             currentTurnOwner = TurnOwner.Hero;
             isHeroTurn = true;
             OnTurnStarted();
+            RefreshHud();
+        }
+
+        private IEnumerator PlayBossLungeAndStrikeRoutine()
+        {
+            BeginBossTurnHeader();
+
+            float totalDelay = Mathf.Max(0.1f, bossTurnDelaySeconds);
+            float windupWait = totalDelay * 0.45f;
+            float lungeOutDuration = totalDelay * 0.2f;
+            float lungeReturnDuration = totalDelay * 0.2f;
+            float settleWait = Mathf.Max(0f, totalDelay - windupWait - lungeOutDuration - lungeReturnDuration);
+
+            if (windupWait > 0f)
+            {
+                yield return new WaitForSeconds(windupWait);
+            }
+
+            if (bossPlaceholderRect != null)
+            {
+                Vector2 homeAnchored = bossPlaceholderRect.anchoredPosition;
+                Vector2 lungeAnchored = homeAnchored + new Vector2(-45f, 0f);
+
+                float t = 0f;
+                while (t < lungeOutDuration)
+                {
+                    t += Time.deltaTime;
+                    float alpha = lungeOutDuration > 0f ? Mathf.Clamp01(t / lungeOutDuration) : 1f;
+                    bossPlaceholderRect.anchoredPosition = Vector2.Lerp(homeAnchored, lungeAnchored, alpha);
+                    yield return null;
+                }
+                bossPlaceholderRect.anchoredPosition = lungeAnchored;
+
+                ApplyBossAttackStrike();
+
+                t = 0f;
+                while (t < lungeReturnDuration)
+                {
+                    t += Time.deltaTime;
+                    float alpha = lungeReturnDuration > 0f ? Mathf.Clamp01(t / lungeReturnDuration) : 1f;
+                    bossPlaceholderRect.anchoredPosition = Vector2.Lerp(lungeAnchored, homeAnchored, alpha);
+                    yield return null;
+                }
+                bossPlaceholderRect.anchoredPosition = homeAnchored;
+            }
+            else
+            {
+                ApplyBossAttackStrike();
+            }
+
+            if (settleWait > 0f)
+            {
+                yield return new WaitForSeconds(settleWait);
+            }
+
+            AdvanceFromBossToNextHeroTurn();
         }
 
         // ===================================================================================
@@ -990,8 +1362,16 @@ namespace RPGWaifuPluzze.Unity
                         total = ApplyCrit(total, heroConfig.critDamage);
                     }
 
-                    bossCurrentHp = Mathf.Max(0, bossCurrentHp - total);
-                    Debug.Log($"[Match3Board] pass {cascadePass} ({tag}): ATK x{n} (hit={hit}, crit={crit}) -> damage {total} (moi nhat ~{total / 3f:0.##}), boss HP {before} -> {bossCurrentHp}");
+                    if (_deferAtkDamageForHeroAttack)
+                    {
+                        _pendingHeroAtkDamage += total;
+                        Debug.Log($"[Match3Board] pass {cascadePass} ({tag}): ATK x{n} (hit={hit}, crit={crit}) -> deferred damage {total} (pending={_pendingHeroAtkDamage})");
+                    }
+                    else
+                    {
+                        bossCurrentHp = Mathf.Max(0, bossCurrentHp - total);
+                        Debug.Log($"[Match3Board] pass {cascadePass} ({tag}): ATK x{n} (hit={hit}, crit={crit}) -> damage {total} (moi nhat ~{total / 3f:0.##}), boss HP {before} -> {bossCurrentHp}");
+                    }
                     break;
                 }
                 case GemType.Defense:
@@ -2098,18 +2478,54 @@ namespace RPGWaifuPluzze.Unity
                 }
             }
 
-            // Vien chon: vong vang procedural (TAM) dat de len vien dang chon.
+            // Vien chon + glow + 4 mui ten focus (Prompt 49 — sinh runtime lam con cua boardArea, khong luu vao scene).
+            GameObject glowGo = new GameObject("Gem_FocusGlow", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            RectTransform glowRt = glowGo.GetComponent<RectTransform>();
+            glowRt.SetParent(boardArea, false);
+            glowRt.anchorMin = new Vector2(0f, 1f);
+            glowRt.anchorMax = new Vector2(0f, 1f);
+            glowRt.pivot = new Vector2(0.5f, 0.5f);
+            float glowSize = GemDiameter * FocusGemScale;
+            glowRt.sizeDelta = new Vector2(glowSize, glowSize);
+            _focusGlow = glowGo.GetComponent<Image>();
+            _focusGlow.sprite = CreateSoftCircleGlowSprite(GemDiameter, FocusGlowColor);
+            _focusGlow.raycastTarget = false;
+            glowGo.SetActive(false);
+
             GameObject ringGo = new GameObject("Gem_SelectionRing", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
             RectTransform ringRt = ringGo.GetComponent<RectTransform>();
             ringRt.SetParent(boardArea, false);
             ringRt.anchorMin = new Vector2(0f, 1f);
             ringRt.anchorMax = new Vector2(0f, 1f);
             ringRt.pivot = new Vector2(0.5f, 0.5f);
-            ringRt.sizeDelta = new Vector2(SelectionRingSize, SelectionRingSize);
+            float ringSize = SelectionRingSize * FocusGemScale;
+            ringRt.sizeDelta = new Vector2(ringSize, ringSize);
             _selectionRing = ringGo.GetComponent<Image>();
-            _selectionRing.sprite = CreateRingSprite(SelectionRingSize, 7f, new Color32(0xFF, 0xD5, 0x4A, 0xFF));
+            _selectionRing.sprite = CreateRingSprite(SelectionRingSize, FocusRingStrokePx, FocusRingColor);
             _selectionRing.raycastTarget = false;
             ringGo.SetActive(false);
+
+            Sprite arrowSprite = CreateArrowSprite(FocusArrowSize, FocusArrowColor);
+            string[] arrowNames = { "Gem_FocusArrow_Up", "Gem_FocusArrow_Down", "Gem_FocusArrow_Left", "Gem_FocusArrow_Right" };
+            float[] arrowAngles = { 0f, 180f, 90f, -90f };
+            _focusArrows = new Image[4];
+            for (int i = 0; i < 4; i++)
+            {
+                GameObject arrowGo = new GameObject(arrowNames[i], typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+                RectTransform arrowRt = arrowGo.GetComponent<RectTransform>();
+                arrowRt.SetParent(boardArea, false);
+                arrowRt.anchorMin = new Vector2(0f, 1f);
+                arrowRt.anchorMax = new Vector2(0f, 1f);
+                arrowRt.pivot = new Vector2(0.5f, 0.5f);
+                arrowRt.sizeDelta = new Vector2(FocusArrowSize, FocusArrowSize);
+                arrowRt.localRotation = Quaternion.Euler(0f, 0f, arrowAngles[i]);
+                Image arrowImg = arrowGo.GetComponent<Image>();
+                arrowImg.sprite = arrowSprite;
+                arrowImg.preserveAspect = true;
+                arrowImg.raycastTarget = false;
+                arrowGo.SetActive(false);
+                _focusArrows[i] = arrowImg;
+            }
         }
 
         private void SwapGemViewObjects(Vector2Int a, Vector2Int b)
@@ -2144,6 +2560,7 @@ namespace RPGWaifuPluzze.Unity
         /// </summary>
         public List<ActiveGemFall> PrepareColumnFallViews(HashSet<Vector2Int> clearedCells)
         {
+            ClearGemFocus();
             List<ActiveGemFall> falls = new List<ActiveGemFall>();
             if (_gemImages == null)
             {
@@ -2294,6 +2711,176 @@ namespace RPGWaifuPluzze.Unity
             }
         }
 
+        /// <summary>
+        /// Tinh toa do X muc tieu ma hero dung lai truoc mat boss dua tren attackStopDistance.
+        /// </summary>
+        public static float ComputeHeroAttackStopX(float homeX, float bossX, float stopDistance)
+        {
+            float distToBoss = Mathf.Abs(bossX - homeX);
+            if (distToBoss <= stopDistance)
+            {
+                return homeX;
+            }
+
+            float dir = Mathf.Sign(bossX - homeX);
+            return bossX - dir * stopDistance;
+        }
+
+        public float ResolveBossWorldXAtHeroZ(float heroZ)
+        {
+            if (bossPlaceholderRect != null)
+            {
+                Canvas canvas = bossPlaceholderRect.GetComponentInParent<Canvas>();
+                Camera uiCam = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay
+                    ? (canvas.worldCamera != null ? canvas.worldCamera : Camera.main)
+                    : null;
+                Vector3 bossWorldPos = bossPlaceholderRect.TransformPoint(bossPlaceholderRect.rect.center);
+                if (canvas != null && canvas.renderMode == RenderMode.ScreenSpaceOverlay)
+                {
+                    Camera mainCam = Camera.main;
+                    if (mainCam != null)
+                    {
+                        float planeDist = Mathf.Abs(heroZ - mainCam.transform.position.z);
+                        Vector3 screenPt = RectTransformUtility.WorldToScreenPoint(null, bossWorldPos);
+                        return mainCam.ScreenToWorldPoint(new Vector3(screenPt.x, screenPt.y, planeDist)).x;
+                    }
+                }
+                else if (uiCam != null)
+                {
+                    float planeDist = Mathf.Abs(heroZ - uiCam.transform.position.z);
+                    Vector3 screenPt = RectTransformUtility.WorldToScreenPoint(uiCam, bossWorldPos);
+                    return uiCam.ScreenToWorldPoint(new Vector3(screenPt.x, screenPt.y, planeDist)).x;
+                }
+
+                return bossWorldPos.x;
+            }
+
+            return heroRoot != null ? heroRoot.position.x - 2f : -1.6f;
+        }
+
+        private static float ResolveAnimatorClipLength(Animator animator, string clipName)
+        {
+            if (animator == null || animator.runtimeAnimatorController == null)
+            {
+                return 0f;
+            }
+
+            AnimationClip[] clips = animator.runtimeAnimatorController.animationClips;
+            for (int i = 0; i < clips.Length; i++)
+            {
+                if (clips[i] != null && clips[i].name == clipName)
+                {
+                    return clips[i].length;
+                }
+            }
+
+            return 0f;
+        }
+
+        private void ApplyPendingHeroAttackDamage(int totalDamage)
+        {
+            if (totalDamage <= 0)
+            {
+                return;
+            }
+
+            int before = bossCurrentHp;
+            bossCurrentHp = Mathf.Max(0, bossCurrentHp - totalDamage);
+            Debug.Log($"[Match3Board] HERO ATTACK SLASH -> damage {totalDamage}, boss HP {before} -> {bossCurrentHp}");
+            RefreshHud();
+        }
+
+        private IEnumerator PlayHeroAttackRoutine(int pendingAtkDamage)
+        {
+            if (pendingAtkDamage <= 0)
+            {
+                yield break;
+            }
+
+            if (heroRoot == null)
+            {
+                ApplyPendingHeroAttackDamage(pendingAtkDamage);
+                yield break;
+            }
+
+            Animator animator = heroRoot.GetComponent<Animator>();
+            Vector3 homePos = heroRoot.position;
+            float bossX = ResolveBossWorldXAtHeroZ(homePos.z);
+            float stopX = ComputeHeroAttackStopX(homePos.x, bossX, Mathf.Max(0.1f, attackStopDistance));
+            float speed = Mathf.Max(0.01f, runSpeed);
+
+            if (animator != null && animator.runtimeAnimatorController != null)
+            {
+                animator.Play(HeroRunStateName, 0, 0f);
+                animator.Update(0f);
+            }
+
+            while (!Mathf.Approximately(heroRoot.position.x, stopX))
+            {
+                Vector3 pos = heroRoot.position;
+                float nextX = Mathf.MoveTowards(pos.x, stopX, speed * Time.deltaTime);
+                heroRoot.position = new Vector3(nextX, pos.y, pos.z);
+                if (Mathf.Approximately(nextX, stopX))
+                {
+                    break;
+                }
+
+                yield return null;
+            }
+
+            float attackDuration = 0.65f;
+            if (animator != null && animator.runtimeAnimatorController != null)
+            {
+                animator.Play(HeroAttackStateName, 0, 0f);
+                animator.Update(0f);
+                float resolved = ResolveAnimatorClipLength(animator, HeroAttackClipName);
+                if (resolved > 0f)
+                {
+                    attackDuration = resolved;
+                }
+            }
+
+            float hitDelay = attackDuration * 0.45f;
+            if (hitDelay > 0f)
+            {
+                yield return new WaitForSeconds(hitDelay);
+            }
+
+            ApplyPendingHeroAttackDamage(pendingAtkDamage);
+
+            float remaining = Mathf.Max(0f, attackDuration - hitDelay);
+            if (remaining > 0f)
+            {
+                yield return new WaitForSeconds(remaining);
+            }
+
+            if (animator != null && animator.runtimeAnimatorController != null)
+            {
+                animator.Play(HeroRunStateName, 0, 0f);
+                animator.Update(0f);
+            }
+
+            while (!Mathf.Approximately(heroRoot.position.x, homePos.x))
+            {
+                Vector3 pos = heroRoot.position;
+                float nextX = Mathf.MoveTowards(pos.x, homePos.x, speed * Time.deltaTime);
+                heroRoot.position = new Vector3(nextX, pos.y, pos.z);
+                if (Mathf.Approximately(nextX, homePos.x))
+                {
+                    break;
+                }
+
+                yield return null;
+            }
+
+            heroRoot.position = homePos;
+            if (animator != null && animator.runtimeAnimatorController != null)
+            {
+                animator.Play(HeroStanceStateName, 0, 0f);
+                animator.Update(0f);
+            }
+        }
+
         private void RefreshAllGemViews()
         {
             if (_gemImages == null)
@@ -2314,8 +2901,14 @@ namespace RPGWaifuPluzze.Unity
                     SpecialKind sp = _specials != null ? _specials[r, c] : SpecialKind.None;
                     img.sprite = GetGemSprite(_grid[r, c], sp);
                     img.rectTransform.anchoredPosition = CellCenter(r, c);
+                    img.rectTransform.localScale = Vector3.one;
                     img.gameObject.name = $"Gem_{r}_{c}";
                 }
+            }
+
+            if (_focusedCell != NoSelection && InBounds(_focusedCell))
+            {
+                SetGemFocus(_focusedCell.x, _focusedCell.y);
             }
         }
 
@@ -2484,6 +3077,86 @@ namespace RPGWaifuPluzze.Unity
                     if (alpha > 0.005f)
                     {
                         Color c = ringColor;
+                        c.a *= alpha;
+                        pixels[y * size + x] = c;
+                    }
+                    else
+                    {
+                        pixels[y * size + x] = new Color32(0, 0, 0, 0);
+                    }
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            return RegisterTexture(tex);
+        }
+
+        private Sprite CreateSoftCircleGlowSprite(int size, Color glowColor)
+        {
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            Color32[] pixels = new Color32[size * size];
+            float cx = size * 0.5f;
+            float cy = size * 0.5f;
+            float radius = size * 0.5f - 1f;
+
+            for (int y = 0; y < size; y++)
+            {
+                float dy = (y + 0.5f) - cy;
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x + 0.5f) - cx;
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                    float norm = radius > 0f ? dist / radius : 1f;
+                    float falloff = Mathf.Clamp01(1f - norm);
+                    float alpha = falloff * falloff;
+                    if (alpha > 0.005f)
+                    {
+                        Color c = glowColor;
+                        c.a *= alpha;
+                        pixels[y * size + x] = c;
+                    }
+                    else
+                    {
+                        pixels[y * size + x] = new Color32(0, 0, 0, 0);
+                    }
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            return RegisterTexture(tex);
+        }
+
+        private Sprite CreateArrowSprite(int size, Color arrowColor)
+        {
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            Color32[] pixels = new Color32[size * size];
+            float minY = size * 0.18f;
+            float maxY = size * 0.86f;
+            float halfSpan = size * 0.38f;
+            float cx = size * 0.5f;
+
+            for (int y = 0; y < size; y++)
+            {
+                float fy = y + 0.5f;
+                for (int x = 0; x < size; x++)
+                {
+                    float fx = x + 0.5f;
+                    float alpha = 0f;
+                    if (fy >= minY && fy <= maxY)
+                    {
+                        float t = Mathf.Clamp01((maxY - fy) / (maxY - minY));
+                        float allowedHalfWidth = halfSpan * t;
+                        float dx = Mathf.Abs(fx - cx);
+                        alpha = Mathf.Clamp01(1.2f - (dx - allowedHalfWidth));
+                        if (fy - minY < 1f)
+                        {
+                            alpha = Mathf.Min(alpha, Mathf.Clamp01(fy - minY));
+                        }
+                    }
+
+                    if (alpha > 0.005f)
+                    {
+                        Color c = arrowColor;
                         c.a *= alpha;
                         pixels[y * size + x] = c;
                     }

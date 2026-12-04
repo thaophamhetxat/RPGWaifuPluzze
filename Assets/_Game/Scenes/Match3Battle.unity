@@ -7782,6 +7782,12 @@ MonoBehaviour:
   hpPerGem: 50
   manaMax: 250
   rageMax: 100
+  fallSecondsPerCell: 0.1
+  heroRoot: {fileID: 1205281098}
+  bossPlaceholderRect: {fileID: 1282718759}
+  runSpeed: 2.1
+  attackStopDistance: 1.2
+  bossTurnDelaySeconds: 0.8
 --- !u!1 &1854021001
 GameObject:
   m_ObjectHideFlags: 0
