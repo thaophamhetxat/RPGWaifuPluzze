@@ -61,9 +61,10 @@ namespace RPGWaifuPluzze.Unity
         public const int BoardSize = 7;              // Ban 7x7 (bo cuc da chot 2026-12-02)
         public const int MatchLengthForSpecialA = 5; // Thao chot 2026-12-04 08:18: match 5 vien -> vien A
         public const int MatchLengthForSpecialB = 6; // Thao chot 2026-12-04 08:18: match 6+ vien -> vien B
-        private const float CellSize = 128f;         // O 128px
-        private const int GemDiameter = 116;         // Gem O116 can giua o
-        private const int SelectionRingSize = 124;
+        private const float CellSize = 144f;         // O 144px (Prompt 44: board 1080x1080 full vien, luoi 7x7 trong khung)
+        private const int GemDiameter = 138;         // Gem O138 can giua o (Prompt 44)
+        private const int SelectionRingSize = 140;   // Vong chon O140 (Prompt 44)
+        private const float GridInset = 36f;         // Luoi gem lui vao trong khung BoardFrame = spriteBorder 36 cua minimap_square_frame (Prompt 44)
         private const int MinMatchLength = 3;
         private const int MaxCascadePasses = 64;     // Chan vong lap vo han khi cascade
         private const int MaxBoardGenerateAttempts = 64;
@@ -372,6 +373,10 @@ namespace RPGWaifuPluzze.Unity
             {
                 return false;
             }
+
+            // Goc luoi nam trong khung BoardFrame lui vao GridInset (Prompt 44).
+            localPt.x -= GridInset;
+            localPt.y += GridInset;
 
             float width = BoardSize * CellSize;
             float height = BoardSize * CellSize;
@@ -1692,8 +1697,8 @@ namespace RPGWaifuPluzze.Unity
 
         private static Vector2 CellCenter(int row, int col)
         {
-            // BoardFrame: anchor/pivot tren-trai, y xuong.
-            return new Vector2(col * CellSize + CellSize * 0.5f, -(row * CellSize + CellSize * 0.5f));
+            // BoardFrame: anchor/pivot tren-trai, y xuong; luoi lui vao trong khung GridInset (Prompt 44).
+            return new Vector2(GridInset + col * CellSize + CellSize * 0.5f, -(GridInset + row * CellSize + CellSize * 0.5f));
         }
 
         private void SpawnGemViews()
