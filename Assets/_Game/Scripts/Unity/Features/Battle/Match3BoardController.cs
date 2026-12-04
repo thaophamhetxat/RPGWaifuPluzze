@@ -18,8 +18,18 @@ namespace RPGWaifuPluzze.Unity
     }
 
     /// <summary>
-    /// Logic ban Match-3 7x7 (Prompt 40): doi vien, tim match ngang/doc 3+, xoa + ap hieu ung theo loai gem,
-    /// roi/cascade, thang khi HP boss = 0. Gem TAM ve bang code (hinh tron procedural 5 mau), khong dung file anh.
+    /// Chủ lượt hiện tại (Thao chốt 2026-12-04 08:18: Hero turn 1, Boss turn 2, xoay vòng).
+    /// </summary>
+    public enum TurnOwner
+    {
+        Hero = 0,
+        Boss = 1
+    }
+
+    /// <summary>
+    /// Logic ban Match-3 7x7 (Prompt 40 + Prompt 41): doi vien, tim match ngang/doc 3+, xoa + ap hieu ung theo loai gem,
+    /// roi/cascade, luot xoay vong hero <-> boss, bonus turn khi match >3 vien, boss phan don, thang/thua.
+    /// Gem TAM ve bang code (hinh tron procedural 5 mau), khong dung file anh.
     /// Gem sinh luc chay lam con cua BoardFrame (khong luu vao scene).
     /// </summary>
     public class Match3BoardController : MonoBehaviour
@@ -64,6 +74,7 @@ namespace RPGWaifuPluzze.Unity
         [Header("Turn / Overlays")]
         public TMP_Text turnCountText;
         public GameObject winPanel;
+        public GameObject losePanel; // LosePanel — hien khi hero HP <= 0 (Prompt 41)
 
         [Header("Hieu ung theo loai gem")]
         // Thao chot 2026-12-04: moi vien Mana +5 Mana (thay luat cu theo lan match), toi da manaMax.
@@ -92,6 +103,9 @@ namespace RPGWaifuPluzze.Unity
         private int heroMana;
         private int heroRage;
         private int tempDefenseBonus;
+        private TurnOwner currentTurnOwner;
+        private bool isHeroTurn;
+        private int bonusTurns;
 
         private readonly List<Texture2D> _runtimeTextures = new List<Texture2D>();
         private readonly List<Sprite> _runtimeSprites = new List<Sprite>();
@@ -105,6 +119,9 @@ namespace RPGWaifuPluzze.Unity
         public int HeroRage => heroRage;
         public int TempDefenseBonus => tempDefenseBonus;
         public bool IsBoardLocked => _boardLocked;
+        public TurnOwner CurrentTurnOwner => currentTurnOwner;
+        public bool IsHeroTurn => isHeroTurn;
+        public int BonusTurns => bonusTurns;
 
         public GemType GetGem(int row, int col) => _grid[row, col];
 
@@ -127,12 +144,20 @@ namespace RPGWaifuPluzze.Unity
             heroMana = 0;
             heroRage = 0;
             tempDefenseBonus = 0;
+            currentTurnOwner = TurnOwner.Hero;
+            isHeroTurn = true;
+            bonusTurns = 0;
             _boardLocked = false;
             _selected = NoSelection;
 
             if (winPanel != null)
             {
                 winPanel.SetActive(false);
+            }
+
+            if (losePanel != null)
+            {
+                losePanel.SetActive(false);
             }
 
             BuildGemSprites();
@@ -153,7 +178,7 @@ namespace RPGWaifuPluzze.Unity
 
         private void OnGemClicked(int row, int col)
         {
-            if (_boardLocked)
+            if (_boardLocked || !isHeroTurn)
             {
                 return;
             }
@@ -209,7 +234,7 @@ namespace RPGWaifuPluzze.Unity
         /// </summary>
         public bool TrySwap(Vector2Int a, Vector2Int b)
         {
-            if (_boardLocked || !InBounds(a) || !InBounds(b) || !AreAdjacent(a, b))
+            if (_boardLocked || !isHeroTurn || !InBounds(a) || !InBounds(b) || !AreAdjacent(a, b))
             {
                 return false;
             }
@@ -223,9 +248,6 @@ namespace RPGWaifuPluzze.Unity
             }
 
             List<List<Vector2Int>> groups = FindMatchGroups(_grid);
-
-            // Chi lan doi cua nguoi choi moi +1 luot; cascade khong tang luot.
-            turnCount++;
 
             int pass = 0;
             while (groups.Count > 0 && pass < MaxCascadePasses)
@@ -249,8 +271,26 @@ namespace RPGWaifuPluzze.Unity
                 {
                     winPanel.SetActive(true);
                 }
+
+                RefreshAllGemViews();
+                RefreshHud();
+                return true;
             }
-            else if (!HasAnyValidMove(_grid))
+
+            // Bonus turn (Thao chot 2026-12-04 08:18 + 10:25): match >3 vien (lan doi dau hay cascade) -> +1 turn di ngay truoc luot doi thu.
+            if (bonusTurns > 0)
+            {
+                bonusTurns--;
+                turnCount++;
+                currentTurnOwner = TurnOwner.Hero;
+                isHeroTurn = true;
+            }
+            else
+            {
+                ExecuteBossTurn();
+            }
+
+            if (!_boardLocked && !HasAnyValidMove(_grid))
             {
                 // Khong con nuoc di -> sinh lai ban moi (khong match san) de khong ket van.
                 _grid = GenerateBoardWithoutMatches(BoardSize, BoardSize);
@@ -259,6 +299,48 @@ namespace RPGWaifuPluzze.Unity
             RefreshAllGemViews();
             RefreshHud();
             return true;
+        }
+
+        private void ExecuteBossTurn()
+        {
+            // Luot cua boss (Thao chot 2026-12-04 08:18): turnCount dem ca luot hero + luot boss.
+            turnCount++;
+            currentTurnOwner = TurnOwner.Boss;
+            isHeroTurn = false;
+            if (turnCountText != null)
+            {
+                turnCountText.text = FormatTurnText(turnCount, currentTurnOwner);
+            }
+
+            bool dodged = RollDodge(heroConfig.dodge, Random.value);
+            if (dodged)
+            {
+                Debug.Log($"[Match3Board] Boss turn {turnCount}: hero DODGED (dodge={heroConfig.dodge}%)");
+            }
+            else
+            {
+                int before = heroCurrentHp;
+                int bossDamage = CalculateBossDamage(stageConfig.boss.attack, heroConfig.defense, tempDefenseBonus, stageConfig.boss.pen);
+                heroCurrentHp = Mathf.Max(0, heroCurrentHp - bossDamage);
+                Debug.Log($"[Match3Board] Boss turn {turnCount}: boss atk={stageConfig.boss.attack}, pen={stageConfig.boss.pen}, heroDef={heroConfig.defense}+{tempDefenseBonus} -> damage {bossDamage}, hero HP {before} -> {heroCurrentHp}");
+            }
+
+            if (heroCurrentHp <= 0)
+            {
+                heroCurrentHp = 0;
+                _boardLocked = true;
+                Select(NoSelection);
+                if (losePanel != null)
+                {
+                    losePanel.SetActive(true);
+                }
+                return;
+            }
+
+            // Hero con song -> chuyen sang luot hero tiep theo.
+            turnCount++;
+            currentTurnOwner = TurnOwner.Hero;
+            isHeroTurn = true;
         }
 
         // ===================================================================================
@@ -275,15 +357,38 @@ namespace RPGWaifuPluzze.Unity
             GemType type = _grid[group[0].x, group[0].y];
             int n = group.Count;
 
+            // Thao chot 2026-12-04 08:18 + 10:25: moi nhom match >3 vien cung mau (lan doi dau hay cascade) deu +1 bonus turn, cong don.
+            if (n > MinMatchLength)
+            {
+                bonusTurns++;
+                Debug.Log($"[Match3Board] pass {cascadePass}: match {n} ({type}) -> +1 bonus turn (pending={bonusTurns})");
+            }
+
             switch (type)
             {
                 case GemType.Attack:
                 {
                     int before = bossCurrentHp;
-                    // Tong sat thuong ap vao HP boss; chia 3 nhat chem chi la hien thi (chua co animation).
-                    int damage = CalculateAtkDamage(n, heroConfig.attack, stageConfig.boss.defense, heroConfig.pen);
-                    bossCurrentHp = Mathf.Max(0, bossCurrentHp - damage);
-                    Debug.Log($"[Match3Board] pass {cascadePass}: ATK x{n} -> damage {damage} (moi nhat ~{damage / 3f:0.##}), boss HP {before} -> {bossCurrentHp}");
+                    // Thu tu tinh cho 1 nhom ATK (Thao chot 2026-12-04 08:19):
+                    // (1) total = CalculateAtkDamage(N, heroAtk, bossDef, heroPen) — Def tru 1 lan truoc khi chia 3 nhat.
+                    // (2) roll trung 1 lan/nhom: truot -> sat thuong nhom = 0 (gem van mat).
+                    // (3) trung + roll crit 1 lan/nhom: chi mang -> total = ApplyCrit(total, heroConfig.critDamage).
+                    // (4) ap total vao HP boss (chia 3 nhat chem chi la hien thi, chua co animation).
+                    int total = CalculateAtkDamage(n, heroConfig.attack, stageConfig.boss.defense, heroConfig.pen);
+                    bool hit = RollHit(heroConfig.accuracy, stageConfig.boss.dodge, Random.value);
+                    bool crit = false;
+                    if (!hit)
+                    {
+                        total = 0;
+                    }
+                    else if (RollCrit(heroConfig.critRate, Random.value))
+                    {
+                        crit = true;
+                        total = ApplyCrit(total, heroConfig.critDamage);
+                    }
+
+                    bossCurrentHp = Mathf.Max(0, bossCurrentHp - total);
+                    Debug.Log($"[Match3Board] pass {cascadePass}: ATK x{n} (hit={hit}, crit={crit}) -> damage {total} (moi nhat ~{total / 3f:0.##}), boss HP {before} -> {bossCurrentHp}");
                     break;
                 }
                 case GemType.Defense:
@@ -387,6 +492,49 @@ namespace RPGWaifuPluzze.Unity
             float effectiveDef = bossDef * (1f - heroPen / 100f);
             float total = AtkDamageMultiplier(gemCount) * heroAtk - effectiveDef;
             return Mathf.Max(1, Mathf.RoundToInt(total));
+        }
+
+        /// <summary>
+        /// Sat thuong boss danh hero (Thao chot 2026-12-04 07:47):
+        /// max(1, Atk boss - Def hero hieu qua x (1 - pen boss / 100)); Def hieu qua = heroDef + tempDef.
+        /// Hien tai stageConfig.boss.pen = 0 (D07) nen Def hero khong bi giam.
+        /// </summary>
+        public static int CalculateBossDamage(int bossAtk, int heroDef, int tempDef, int bossPen)
+        {
+            int effectiveDef = Mathf.RoundToInt((heroDef + tempDef) * (1f - bossPen / 100f));
+            return Mathf.Max(1, bossAtk - effectiveDef);
+        }
+
+        /// <summary>
+        /// Ty le trung = Chinh xac - Ne boss (Thao chot 2026-12-04 08:19). Truot thi don ATK = 0 nhung gem van mat.
+        /// </summary>
+        public static bool RollHit(float accuracy, float bossDodge, float roll01)
+        {
+            return roll01 * 100f < accuracy - bossDodge;
+        }
+
+        /// <summary>
+        /// Roll chi mang 1 lan / nhom ATK (Thao chot 2026-12-04 08:19): chi mang khi roll01 * 100 &lt; critRate.
+        /// </summary>
+        public static bool RollCrit(float critRate, float roll01)
+        {
+            return roll01 * 100f < critRate;
+        }
+
+        /// <summary>
+        /// Nhan sat thuong chi mang theo % critDamage (Thao chot 2026-12-04 08:19: 200% = x2).
+        /// </summary>
+        public static int ApplyCrit(int damage, float critDamagePercent)
+        {
+            return Mathf.RoundToInt(damage * critDamagePercent / 100f);
+        }
+
+        /// <summary>
+        /// Hero ne don boss khi roll01 * 100 &lt; heroDodge (Thao chot 2026-12-04 08:19).
+        /// </summary>
+        public static bool RollDodge(float heroDodge, float roll01)
+        {
+            return roll01 * 100f < heroDodge;
         }
 
         /// <summary>
@@ -734,13 +882,21 @@ namespace RPGWaifuPluzze.Unity
 
             if (turnCountText != null)
             {
-                turnCountText.text = FormatTurnText(turnCount);
+                // Thao chot 2026-12-04 08:18: turnCount dem ca luot hero + luot boss (khac Prompt 40 chi dem luot nguoi choi).
+                turnCountText.text = FormatTurnText(turnCount, currentTurnOwner);
             }
         }
 
         public static string FormatTurnText(int turn)
         {
-            return "Lượt " + turn + " • Lượt của bạn";
+            return FormatTurnText(turn, TurnOwner.Hero);
+        }
+
+        public static string FormatTurnText(int turn, TurnOwner owner)
+        {
+            return owner == TurnOwner.Boss
+                ? "Lượt " + turn + " • Lượt của boss"
+                : "Lượt " + turn + " • Lượt của bạn";
         }
 
         // Cung cach fill voi Match3ArenaController (anchorMax.x = ti le, an Image khi = 0).
