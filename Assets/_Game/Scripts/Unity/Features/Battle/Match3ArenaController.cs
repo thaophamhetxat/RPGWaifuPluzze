@@ -53,12 +53,16 @@ namespace RPGWaifuPluzze.Unity
         public GameObject winPanel;
 
         [Header("Rage Placeholder (TAM)")]
-        // TAM: so No placeholder demo 2026-12-02 — cho so that (Q2).
-        public int heroRagePlaceholder = 20;
-        // TAM: so No placeholder demo 2026-12-02 — cho so that (Q2).
-        public int bossRagePlaceholder = 35;
+        // Thao chốt 2026-12-04: Nộ bắt đầu = 0, max 100
+        public int heroRagePlaceholder = 0;
+        // Thao chốt 2026-12-04: Nộ bắt đầu = 0, max 100
+        public int bossRagePlaceholder = 0;
         // TAM: gia tri No toi da cho thanh fill — cho so that (Q2).
         public int rageMaxPlaceholder = 100;
+
+        [Header("Battle Mana")]
+        // Thao chốt 2026-12-04: 5 đốt × 50 Mana = 250 tối đa
+        public int battleManaMax = 250;
 
         private GameObject currentHeroModel;
 
@@ -149,8 +153,8 @@ namespace RPGWaifuPluzze.Unity
                 }
 
                 SetAnchorBarFill(heroHpFillImage, heroConfig.hp > 0 ? 1f : 0f);
-                // Mana mac dinh moi vao tran la 0 (5 doan deu trong, moi doan = heroConfig.mana / 5).
-                SetSegmentedBarFill(heroManaSegments, 0, heroConfig.mana);
+                // Mana mac dinh moi vao tran la 0 (5 doan deu trong, moi doan = battleManaMax / 5 = 50).
+                SetSegmentedBarFill(heroManaSegments, 0, battleManaMax);
 
                 if (skillIconImages != null && heroConfig.skills != null)
                 {

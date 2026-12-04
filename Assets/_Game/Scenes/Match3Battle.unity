@@ -2470,8 +2470,8 @@ MonoBehaviour:
   - {fileID: 1933467584}
   - {fileID: 1198178408}
   winPanel: {fileID: 42057579}
-  heroRagePlaceholder: 20
-  bossRagePlaceholder: 35
+  heroRagePlaceholder: 0
+  bossRagePlaceholder: 0
   rageMaxPlaceholder: 100
 --- !u!4 &547583793
 Transform:
@@ -5941,7 +5941,19 @@ MonoBehaviour:
   m_TargetGraphic: {fileID: 1724865690}
   m_OnClick:
     m_PersistentCalls:
-      m_Calls: []
+      m_Calls:
+      - m_Target: {fileID: 581486497}
+        m_TargetAssemblyTypeName: RPGWaifuPluzze.Unity.SceneNavigator, Game.Unity
+        m_MethodName: OpenBattle
+        m_Mode: 0
+        m_Arguments:
+          m_ObjectArgument: {fileID: 0}
+          m_ObjectArgumentAssemblyTypeName: 
+          m_IntArgument: 0
+          m_FloatArgument: 0
+          m_StringArgument: 
+          m_BoolArgument: 0
+        m_CallState: 2
 --- !u!114 &1724865689
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -7628,6 +7640,73 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1736402115
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1736402116}
+  - component: {fileID: 1736402117}
+  m_Layer: 0
+  m_Name: BoardController
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1736402116
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1736402115}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1736402117
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1736402115}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3bd2bf3462cd4076a2f521fa9da99d44, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Game.Unity::RPGWaifuPluzze.Unity.Match3BoardController
+  stageConfig: {fileID: 11400000, guid: b6a95db8e2c1ab84dbae0a8b55e4e4b4, type: 2}
+  heroConfig: {fileID: 11400000, guid: 482934199adac55469bbaf89e9508c13, type: 2}
+  boardArea: {fileID: 1442944617}
+  heroManaSegments:
+  - {fileID: 1586511514}
+  - {fileID: 970250476}
+  - {fileID: 781151080}
+  - {fileID: 1893674599}
+  - {fileID: 1311361708}
+  heroRageFillImage: {fileID: 279540605}
+  heroRageValueText: {fileID: 2028184359}
+  heroHpFillImage: {fileID: 601374381}
+  heroHpValueText: {fileID: 2095305514}
+  bossHpFillImage: {fileID: 545216009}
+  bossHpValueText: {fileID: 50191392}
+  turnCountText: {fileID: 1948486943}
+  winPanel: {fileID: 42057579}
+  manaPerGem: 5
+  ragePerGem: 5
+  defPerGem: 3
+  hpPerGem: 50
+  manaMax: 250
+  rageMax: 100
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
@@ -7638,3 +7717,4 @@ SceneRoots:
   - {fileID: 68131463}
   - {fileID: 1205281098}
   - {fileID: 547583793}
+  - {fileID: 1736402116}
