@@ -7773,6 +7773,14 @@ MonoBehaviour:
   heroHpValueText: {fileID: 2095305514}
   bossHpFillImage: {fileID: 545216009}
   bossHpValueText: {fileID: 50191392}
+  bossManaSegments:
+  - {fileID: 1022610049}
+  - {fileID: 1777867192}
+  - {fileID: 1419895428}
+  - {fileID: 1003168873}
+  - {fileID: 394660854}
+  bossRageFillImage: {fileID: 924257219}
+  bossRageValueText: {fileID: 1050915201}
   turnCountText: {fileID: 1948486943}
   winPanel: {fileID: 42057579}
   losePanel: {fileID: 1854021001}

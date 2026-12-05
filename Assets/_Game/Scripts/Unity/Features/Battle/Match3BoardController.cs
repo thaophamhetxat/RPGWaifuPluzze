@@ -113,6 +113,15 @@ namespace RPGWaifuPluzze.Unity
             public int ChainLayers;
         }
 
+        /// <summary>Ung vien nuoc di cua Boss AI tren board (Prompt 50).</summary>
+        public struct BossMoveCandidate
+        {
+            public Vector2Int From;
+            public Vector2Int To;
+            public int EstimatedAtkDamage;
+            public int MatchedGemCount;
+        }
+
         [Header("Configs")]
         public StageConfig stageConfig;
         public HeroConfig heroConfig;
@@ -140,6 +149,9 @@ namespace RPGWaifuPluzze.Unity
         [Header("Boss HUD")]
         public Image bossHpFillImage;
         public TMP_Text bossHpValueText;
+        public Image[] bossManaSegments;
+        public Image bossRageFillImage;
+        public TMP_Text bossRageValueText;
 
         [Header("Turn / Overlays")]
         public TMP_Text turnCountText;
@@ -188,11 +200,16 @@ namespace RPGWaifuPluzze.Unity
         private bool _isCombatAnimating;
         private bool _deferAtkDamageForHeroAttack;
         private int _pendingHeroAtkDamage;
+        private bool _deferAtkDamageForBossAttack;
+        private int _pendingBossAtkDamage;
         private Coroutine _fallCoroutine;
         private Coroutine _skillTurnCoroutine;
 
         private int turnCount;
         private int bossCurrentHp;
+        private int bossMana;
+        private int bossRage;
+        private int bossTempDefenseBonus;
         private int heroCurrentHp;
         private int heroMana;
         private int heroRage;
@@ -222,6 +239,9 @@ namespace RPGWaifuPluzze.Unity
 
         public int TurnCount => turnCount;
         public int BossCurrentHp => bossCurrentHp;
+        public int BossMana => bossMana;
+        public int BossRage => bossRage;
+        public int BossTempDefenseBonus => bossTempDefenseBonus;
         public int HeroCurrentHp => heroCurrentHp;
         public int HeroMana => heroMana;
         public int HeroRage => heroRage;
@@ -291,6 +311,9 @@ namespace RPGWaifuPluzze.Unity
             // Chi so tich luy trong tran deu bat dau tu gia tri ban dau (Thao chot 2026-12-04 08:06).
             turnCount = 1;
             bossCurrentHp = stageConfig.boss.hp;
+            bossMana = 0;
+            bossRage = 0;
+            bossTempDefenseBonus = 0;
             heroCurrentHp = heroConfig.hp;
             heroMana = 0;
             heroRage = 0;
@@ -305,6 +328,8 @@ namespace RPGWaifuPluzze.Unity
             _isCombatAnimating = false;
             _deferAtkDamageForHeroAttack = false;
             _pendingHeroAtkDamage = 0;
+            _deferAtkDamageForBossAttack = false;
+            _pendingBossAtkDamage = 0;
             if (_fallCoroutine != null)
             {
                 StopCoroutine(_fallCoroutine);
@@ -315,12 +340,32 @@ namespace RPGWaifuPluzze.Unity
                 StopCoroutine(_skillTurnCoroutine);
                 _skillTurnCoroutine = null;
             }
-            if (heroRoot == null)
+            bool needsArenaFallback = heroRoot == null
+                || bossManaSegments == null
+                || bossManaSegments.Length == 0
+                || bossRageFillImage == null
+                || bossRageValueText == null;
+            if (needsArenaFallback)
             {
                 Match3ArenaController arena = FindAnyObjectByType<Match3ArenaController>();
-                if (arena != null && arena.heroRoot != null)
+                if (arena != null)
                 {
-                    heroRoot = arena.heroRoot;
+                    if (heroRoot == null && arena.heroRoot != null)
+                    {
+                        heroRoot = arena.heroRoot;
+                    }
+                    if ((bossManaSegments == null || bossManaSegments.Length == 0) && arena.bossManaSegments != null)
+                    {
+                        bossManaSegments = arena.bossManaSegments;
+                    }
+                    if (bossRageFillImage == null && arena.bossRageFillImage != null)
+                    {
+                        bossRageFillImage = arena.bossRageFillImage;
+                    }
+                    if (bossRageValueText == null && arena.bossRageValueText != null)
+                    {
+                        bossRageValueText = arena.bossRageValueText;
+                    }
                 }
             }
             _selected = NoSelection;
@@ -371,6 +416,8 @@ namespace RPGWaifuPluzze.Unity
             _isCombatAnimating = false;
             _deferAtkDamageForHeroAttack = false;
             _pendingHeroAtkDamage = 0;
+            _deferAtkDamageForBossAttack = false;
+            _pendingBossAtkDamage = 0;
             ReleaseRuntimeSprites();
         }
 
@@ -1001,7 +1048,7 @@ namespace RPGWaifuPluzze.Unity
 
             if (ShouldAnimateBossTurn())
             {
-                yield return PlayBossLungeAndStrikeRoutine();
+                yield return ExecuteBossTurnRoutine();
             }
             else
             {
@@ -1070,13 +1117,110 @@ namespace RPGWaifuPluzze.Unity
 
         private void ExecuteBossTurn()
         {
-            BeginBossTurnHeader();
-            ApplyBossAttackStrike();
+            const int maxBossBonusLoop = 32;
+            for (int iter = 0; iter < maxBossBonusLoop; iter++)
+            {
+                BeginBossTurnHeader();
+
+                if (!TrySelectNextBossSwap(out Vector2Int from, out Vector2Int to, out bool isDirectSpecial))
+                {
+                    break;
+                }
+
+                SetGemFocus(from.x, from.y);
+                ClearGemFocus();
+
+                if (isDirectSpecial)
+                {
+                    StepResolutionResult directResult = ResolveDirectSpecialDrag(_grid, _specials, from, to);
+                    if (directResult.ClearedCells != null && directResult.ClearedCells.Count > 0)
+                    {
+                        ApplyStepResultEffects(directResult, passIndex: 0);
+                        CollapseAndRefillMask(directResult.ClearedCells);
+                        RefreshAllGemViews();
+                        RunCascadeLoop(NoSelection, NoSelection, startPassIndex: 1);
+                    }
+                }
+                else
+                {
+                    SwapBoardCells(_grid, _specials, from, to);
+                    SwapGemViewObjects(from, to);
+                    RunCascadeLoop(from, to, startPassIndex: 0);
+                }
+
+                RefreshAllGemViews();
+                RefreshHud();
+
+                if (heroCurrentHp <= 0 || _boardLocked)
+                {
+                    return;
+                }
+
+                if (bonusTurns > 0)
+                {
+                    bonusTurns--;
+                    continue;
+                }
+
+                break;
+            }
+
             AdvanceFromBossToNextHeroTurn();
         }
 
+        private bool TrySelectNextBossSwap(out Vector2Int from, out Vector2Int to, out bool isDirectSpecial)
+        {
+            int heroEffectiveDef = heroConfig.defense + tempDefenseBonus;
+            if (!TryChooseBossMove(_grid, stageConfig.boss.attack, heroEffectiveDef, stageConfig.boss.pen, out from, out to, out _, out _))
+            {
+                if (TryChooseBossSpecialFallback(_specials, out from, out to))
+                {
+                    isDirectSpecial = true;
+                    return true;
+                }
+
+                // Board khong con nuoc hop le -> tao lai ban moi giong luot hero.
+                _grid = GenerateBoardWithoutMatches(BoardSize, BoardSize);
+                _specials = new SpecialKind[BoardSize, BoardSize];
+                RefreshAllGemViews();
+                if (!TryChooseBossMove(_grid, stageConfig.boss.attack, heroEffectiveDef, stageConfig.boss.pen, out from, out to, out _, out _))
+                {
+                    isDirectSpecial = false;
+                    return false;
+                }
+            }
+
+            // Giu dung uu tien A+A+A va ket hop vien dac biet giong TrySwap cua hero.
+            SwapBoardCells(_grid, _specials, from, to);
+            bool formsTripleA = TryFindTripleALine(_specials, out _, out _);
+            SwapBoardCells(_grid, _specials, from, to);
+
+            if (!formsTripleA)
+            {
+                bool aSpecial = _specials[from.x, from.y] != SpecialKind.None;
+                bool bSpecial = _specials[to.x, to.y] != SpecialKind.None;
+                if ((aSpecial && bSpecial) || (_specials[from.x, from.y] == SpecialKind.B && !bSpecial))
+                {
+                    isDirectSpecial = true;
+                    return true;
+                }
+
+                if (_specials[to.x, to.y] == SpecialKind.B && !aSpecial)
+                {
+                    Vector2Int tmp = from;
+                    from = to;
+                    to = tmp;
+                    isDirectSpecial = true;
+                    return true;
+                }
+            }
+
+            isDirectSpecial = false;
+            return true;
+        }
+
         /// <summary>
-        /// Pha 1 cua luot boss (Prompt 49): chuyen chu luot sang Boss va cap nhat UI ngay lap tuc.
+        /// Pha 1 cua luot boss (Prompt 49/50): chuyen chu luot sang Boss va cap nhat UI ngay lap tuc.
         /// </summary>
         public void BeginBossTurnHeader()
         {
@@ -1084,37 +1228,33 @@ namespace RPGWaifuPluzze.Unity
             turnCount++;
             currentTurnOwner = TurnOwner.Boss;
             isHeroTurn = false;
-            // Luot boss chia het cho 5 (vd. sau bonus turn) -> Isaiah kich hoat truoc khi boss danh.
+            // Luot boss chia het cho 5 (vd. sau bonus turn) -> Isaiah kich hoat truoc khi boss di.
             OnTurnStarted();
             RefreshHud();
         }
 
         /// <summary>
-        /// Pha 2 cua luot boss (Prompt 49): boss ra don vao hero (tinh ne, khien, HP, LosePanel).
+        /// Ap sat thuong ATK ma boss match duoc trong luot boss (thay phan don co dinh cu).
         /// </summary>
-        public void ApplyBossAttackStrike()
+        private void ApplyPendingBossAttackDamage(int totalDamage)
         {
-            bool dodged = RollDodge(heroConfig.dodge, Random.value);
-            if (dodged)
+            if (totalDamage <= 0)
             {
-                Debug.Log($"[Match3Board] Boss turn {turnCount}: hero DODGED (dodge={heroConfig.dodge}%)");
+                return;
             }
-            else
-            {
-                int before = heroCurrentHp;
-                int shieldBefore = heroShield;
-                int bossDamage = CalculateBossDamage(stageConfig.boss.attack, heroConfig.defense, tempDefenseBonus, stageConfig.boss.pen);
-                // Khien chan truoc: absorbed = min(khien, dmg), phan con lai moi tru HP.
-                int hpDamage = AbsorbWithShield(bossDamage, heroShield, out heroShield);
-                heroCurrentHp = Mathf.Max(0, heroCurrentHp - hpDamage);
-                Debug.Log($"[Match3Board] Boss turn {turnCount}: boss atk={stageConfig.boss.attack}, pen={stageConfig.boss.pen}, heroDef={heroConfig.defense}+{tempDefenseBonus} -> damage {bossDamage}, shield {shieldBefore} -> {heroShield}, hero HP {before} -> {heroCurrentHp}");
-            }
+
+            int before = heroCurrentHp;
+            int shieldBefore = heroShield;
+            int hpDamage = AbsorbWithShield(totalDamage, heroShield, out heroShield);
+            heroCurrentHp = Mathf.Max(0, heroCurrentHp - hpDamage);
+            Debug.Log($"[Match3Board] BOSS ATTACK SLASH (turn {turnCount}): damage {totalDamage}, shield {shieldBefore} -> {heroShield}, hero HP {before} -> {heroCurrentHp}");
 
             if (heroCurrentHp <= 0)
             {
                 heroCurrentHp = 0;
                 _boardLocked = true;
                 Select(NoSelection);
+                ClearGemFocus();
                 if (losePanel != null)
                 {
                     losePanel.SetActive(true);
@@ -1125,7 +1265,7 @@ namespace RPGWaifuPluzze.Unity
         }
 
         /// <summary>
-        /// Pha 3 cua luot boss (Prompt 49): neu hero con song, tang turnCount va tra quyen lai cho Hero.
+        /// Pha cuoi cua luot boss (Prompt 49/50): neu hero con song, tang turnCount va tra quyen lai cho Hero.
         /// </summary>
         public void AdvanceFromBossToNextHeroTurn()
         {
@@ -1142,20 +1282,130 @@ namespace RPGWaifuPluzze.Unity
             RefreshHud();
         }
 
-        private IEnumerator PlayBossLungeAndStrikeRoutine()
+        private IEnumerator ExecuteBossTurnRoutine()
         {
-            BeginBossTurnHeader();
+            const int maxBossBonusLoop = 32;
+            float delay = Mathf.Max(0.1f, bossTurnDelaySeconds);
+            float preFocusWait = delay * 0.45f;
+            float focusHoldWait = delay * 0.55f;
 
-            float totalDelay = Mathf.Max(0.1f, bossTurnDelaySeconds);
-            float windupWait = totalDelay * 0.45f;
-            float lungeOutDuration = totalDelay * 0.2f;
-            float lungeReturnDuration = totalDelay * 0.2f;
-            float settleWait = Mathf.Max(0f, totalDelay - windupWait - lungeOutDuration - lungeReturnDuration);
-
-            if (windupWait > 0f)
+            for (int iter = 0; iter < maxBossBonusLoop; iter++)
             {
-                yield return new WaitForSeconds(windupWait);
+                BeginBossTurnHeader();
+
+                if (!TrySelectNextBossSwap(out Vector2Int from, out Vector2Int to, out bool isDirectSpecial))
+                {
+                    break;
+                }
+
+                if (preFocusWait > 0f)
+                {
+                    yield return new WaitForSeconds(preFocusWait);
+                }
+
+                SetGemFocus(from.x, from.y);
+                if (focusHoldWait > 0f)
+                {
+                    yield return new WaitForSeconds(focusHoldWait);
+                }
+                ClearGemFocus();
+
+                yield return AnimateGemSwapRoutine(from, to, 0.18f);
+
+                _deferAtkDamageForBossAttack = true;
+                _pendingBossAtkDamage = 0;
+
+                if (isDirectSpecial)
+                {
+                    RefreshAllGemViews();
+                    StepResolutionResult directResult = ResolveDirectSpecialDrag(_grid, _specials, from, to);
+                    if (directResult.ClearedCells != null && directResult.ClearedCells.Count > 0)
+                    {
+                        ApplyStepResultEffects(directResult, passIndex: 0);
+                        RefreshHud();
+                        CollapseAndRefillMask(directResult.ClearedCells);
+                        List<ActiveGemFall> falls = PrepareColumnFallViews(directResult.ClearedCells);
+                        yield return AnimateFallsRoutine(falls);
+                        RefreshAllGemViews();
+                        yield return RunCascadeLoopRoutine(NoSelection, NoSelection, startPassIndex: 1);
+                    }
+                }
+                else
+                {
+                    SwapBoardCells(_grid, _specials, from, to);
+                    SwapGemViewObjects(from, to);
+                    yield return RunCascadeLoopRoutine(from, to, startPassIndex: 0);
+                }
+
+                int pendingBossAtk = _pendingBossAtkDamage;
+                _deferAtkDamageForBossAttack = false;
+                _pendingBossAtkDamage = 0;
+
+                if (pendingBossAtk > 0)
+                {
+                    yield return PlayBossLungeAttackRoutine(pendingBossAtk);
+                }
+
+                RefreshAllGemViews();
+                RefreshHud();
+
+                if (heroCurrentHp <= 0 || _boardLocked)
+                {
+                    yield break;
+                }
+
+                if (bonusTurns > 0)
+                {
+                    bonusTurns--;
+                    yield return new WaitForSeconds(0.25f);
+                    continue;
+                }
+
+                break;
             }
+
+            AdvanceFromBossToNextHeroTurn();
+        }
+
+        private IEnumerator AnimateGemSwapRoutine(Vector2Int a, Vector2Int b, float duration)
+        {
+            if (_gemImages == null || !InBounds(a) || !InBounds(b))
+            {
+                yield break;
+            }
+
+            Image imgA = _gemImages[a.x, a.y];
+            Image imgB = _gemImages[b.x, b.y];
+            if (imgA == null || imgB == null || duration <= 0f)
+            {
+                yield break;
+            }
+
+            Vector2 posA = CellCenter(a.x, a.y);
+            Vector2 posB = CellCenter(b.x, b.y);
+            float t = 0f;
+            while (t < duration)
+            {
+                t += Time.deltaTime;
+                float alpha = Mathf.Clamp01(t / duration);
+                imgA.rectTransform.anchoredPosition = Vector2.Lerp(posA, posB, alpha);
+                imgB.rectTransform.anchoredPosition = Vector2.Lerp(posB, posA, alpha);
+                yield return null;
+            }
+
+            imgA.rectTransform.anchoredPosition = posB;
+            imgB.rectTransform.anchoredPosition = posA;
+        }
+
+        private IEnumerator PlayBossLungeAttackRoutine(int pendingBossAtkDamage)
+        {
+            if (pendingBossAtkDamage <= 0)
+            {
+                yield break;
+            }
+
+            const float lungeOutDuration = 0.16f;
+            const float lungeReturnDuration = 0.16f;
 
             if (bossPlaceholderRect != null)
             {
@@ -1166,35 +1416,41 @@ namespace RPGWaifuPluzze.Unity
                 while (t < lungeOutDuration)
                 {
                     t += Time.deltaTime;
-                    float alpha = lungeOutDuration > 0f ? Mathf.Clamp01(t / lungeOutDuration) : 1f;
-                    bossPlaceholderRect.anchoredPosition = Vector2.Lerp(homeAnchored, lungeAnchored, alpha);
+                    bossPlaceholderRect.anchoredPosition = Vector2.Lerp(homeAnchored, lungeAnchored, Mathf.Clamp01(t / lungeOutDuration));
                     yield return null;
                 }
                 bossPlaceholderRect.anchoredPosition = lungeAnchored;
 
-                ApplyBossAttackStrike();
+                ApplyPendingBossAttackDamage(pendingBossAtkDamage);
+
+                Vector3 heroHomePos = heroRoot != null ? heroRoot.position : Vector3.zero;
+                bool hasHero = heroRoot != null;
+                Vector3 heroKnockPos = heroHomePos + new Vector3(0.12f, 0f, 0f);
 
                 t = 0f;
                 while (t < lungeReturnDuration)
                 {
                     t += Time.deltaTime;
-                    float alpha = lungeReturnDuration > 0f ? Mathf.Clamp01(t / lungeReturnDuration) : 1f;
+                    float alpha = Mathf.Clamp01(t / lungeReturnDuration);
                     bossPlaceholderRect.anchoredPosition = Vector2.Lerp(lungeAnchored, homeAnchored, alpha);
+                    if (hasHero)
+                    {
+                        float hitCurve = Mathf.Sin(alpha * Mathf.PI);
+                        heroRoot.position = Vector3.Lerp(heroHomePos, heroKnockPos, hitCurve);
+                    }
                     yield return null;
                 }
+
                 bossPlaceholderRect.anchoredPosition = homeAnchored;
+                if (hasHero)
+                {
+                    heroRoot.position = heroHomePos;
+                }
             }
             else
             {
-                ApplyBossAttackStrike();
+                ApplyPendingBossAttackDamage(pendingBossAtkDamage);
             }
-
-            if (settleWait > 0f)
-            {
-                yield return new WaitForSeconds(settleWait);
-            }
-
-            AdvanceFromBossToNextHeroTurn();
         }
 
         // ===================================================================================
@@ -1338,18 +1594,21 @@ namespace RPGWaifuPluzze.Unity
                 return;
             }
 
+            bool isBossTurn = currentTurnOwner == TurnOwner.Boss;
             string tag = isExplosionGroup ? "EXPLOSION" : "MATCH";
+            if (isBossTurn)
+            {
+                ApplyBossGemCountEffect(type, n, cascadePass, tag);
+                return;
+            }
+
             switch (type)
             {
                 case GemType.Attack:
                 {
                     int before = bossCurrentHp;
-                    // Thu tu tinh cho 1 nhom ATK (Thao chot 2026-12-04 08:19):
-                    // (1) total = CalculateAtkDamage(N, heroAtk, bossDef, heroPen) — Def tru 1 lan truoc khi chia 3 nhat.
-                    // (2) roll trung 1 lan/nhom: truot -> sat thuong nhom = 0 (gem van mat).
-                    // (3) trung + roll crit 1 lan/nhom: chi mang -> total = ApplyCrit(total, heroConfig.critDamage).
-                    // (4) ap total vao HP boss (chia 3 nhat chem chi la hien thi, chua co animation).
-                    int total = CalculateAtkDamage(n, heroConfig.attack, stageConfig.boss.defense, heroConfig.pen);
+                    int effectiveBossDef = stageConfig.boss.defense + bossTempDefenseBonus;
+                    int total = CalculateAtkDamage(n, heroConfig.attack, effectiveBossDef, heroConfig.pen);
                     bool hit = RollHit(heroConfig.accuracy, stageConfig.boss.dodge, Random.value);
                     bool crit = false;
                     if (!hit)
@@ -1400,6 +1659,69 @@ namespace RPGWaifuPluzze.Unity
                     int before = heroCurrentHp;
                     heroCurrentHp = Mathf.Min(heroCurrentHp + n * hpPerGem, heroConfig.hp);
                     Debug.Log($"[Match3Board] pass {cascadePass} ({tag}): HEAL x{n} -> hero HP {before} -> {heroCurrentHp}");
+                    break;
+                }
+            }
+        }
+
+        private void ApplyBossGemCountEffect(GemType type, int n, int cascadePass, string tag)
+        {
+            switch (type)
+            {
+                case GemType.Attack:
+                {
+                    int effectiveHeroDef = heroConfig.defense + tempDefenseBonus;
+                    int total = CalculateAtkDamage(n, stageConfig.boss.attack, effectiveHeroDef, stageConfig.boss.pen);
+                    bool hit = RollHit(stageConfig.boss.accuracy, heroConfig.dodge, Random.value);
+                    bool crit = false;
+                    if (!hit)
+                    {
+                        total = 0;
+                    }
+                    else if (RollCrit(stageConfig.boss.critRate, Random.value))
+                    {
+                        crit = true;
+                        total = ApplyCrit(total, stageConfig.boss.critDamage);
+                    }
+
+                    if (_deferAtkDamageForBossAttack)
+                    {
+                        _pendingBossAtkDamage += total;
+                        Debug.Log($"[Match3Board] BOSS pass {cascadePass} ({tag}): ATK x{n} (hit={hit}, crit={crit}) -> deferred damage {total} (pending={_pendingBossAtkDamage})");
+                    }
+                    else
+                    {
+                        Debug.Log($"[Match3Board] BOSS pass {cascadePass} ({tag}): ATK x{n} (hit={hit}, crit={crit}) -> damage {total} (moi nhat ~{total / 3f:0.##})");
+                        ApplyPendingBossAttackDamage(total);
+                    }
+                    break;
+                }
+                case GemType.Defense:
+                {
+                    int before = bossTempDefenseBonus;
+                    bossTempDefenseBonus += n * defPerGem;
+                    Debug.Log($"[Match3Board] BOSS pass {cascadePass} ({tag}): DEF x{n} -> Boss Def tam thoi {before} -> {bossTempDefenseBonus}");
+                    break;
+                }
+                case GemType.Rage:
+                {
+                    int before = bossRage;
+                    bossRage = Mathf.Min(bossRage + n * ragePerGem, rageMax);
+                    Debug.Log($"[Match3Board] BOSS pass {cascadePass} ({tag}): RAGE x{n} -> Boss No {before} -> {bossRage}");
+                    break;
+                }
+                case GemType.Mana:
+                {
+                    int before = bossMana;
+                    bossMana = Mathf.Min(bossMana + n * manaPerGem, manaMax);
+                    Debug.Log($"[Match3Board] BOSS pass {cascadePass} ({tag}): MANA x{n} -> Boss Mana {before} -> {bossMana}");
+                    break;
+                }
+                case GemType.Heal:
+                {
+                    int before = bossCurrentHp;
+                    bossCurrentHp = Mathf.Min(bossCurrentHp + n * hpPerGem, stageConfig.boss.hp);
+                    Debug.Log($"[Match3Board] BOSS pass {cascadePass} ({tag}): HEAL x{n} -> boss HP {before} -> {bossCurrentHp}");
                     break;
                 }
             }
@@ -2287,6 +2609,186 @@ namespace RPGWaifuPluzze.Unity
             return hasMatch;
         }
 
+        /// <summary>
+        /// Boss AI chon nuoc doi hop le (Prompt 50):
+        /// (1) Uu tien nuoc gay nhieu sat thuong ATK nhat cho hero (dung CalculateAtkDamage + AtkDamageMultiplier);
+        /// (2) Neu khong co nuoc gay sat thuong, chon nuoc match duoc nhieu vien nhat;
+        /// (3) Hoa thi chon ngau nhien.
+        /// </summary>
+        public static bool TryChooseBossMove(
+            GemType[,] grid,
+            int bossAtk,
+            int heroEffectiveDef,
+            int bossPen,
+            out Vector2Int from,
+            out Vector2Int to,
+            out int estimatedAtkDamage,
+            out int matchedGemCount,
+            System.Random rng = null)
+        {
+            from = NoSelection;
+            to = NoSelection;
+            estimatedAtkDamage = 0;
+            matchedGemCount = 0;
+            if (grid == null)
+            {
+                return false;
+            }
+
+            int rows = grid.GetLength(0);
+            int cols = grid.GetLength(1);
+            GemType[,] work = (GemType[,])grid.Clone();
+            List<BossMoveCandidate> candidates = new List<BossMoveCandidate>();
+
+            for (int r = 0; r < rows; r++)
+            {
+                for (int c = 0; c < cols; c++)
+                {
+                    if (c + 1 < cols)
+                    {
+                        EvaluateBossMoveCandidate(work, new Vector2Int(r, c), new Vector2Int(r, c + 1), bossAtk, heroEffectiveDef, bossPen, candidates);
+                    }
+
+                    if (r + 1 < rows)
+                    {
+                        EvaluateBossMoveCandidate(work, new Vector2Int(r, c), new Vector2Int(r + 1, c), bossAtk, heroEffectiveDef, bossPen, candidates);
+                    }
+                }
+            }
+
+            if (candidates.Count == 0)
+            {
+                return false;
+            }
+
+            int maxAtk = 0;
+            int maxGems = 0;
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                if (candidates[i].EstimatedAtkDamage > maxAtk)
+                {
+                    maxAtk = candidates[i].EstimatedAtkDamage;
+                }
+
+                if (candidates[i].MatchedGemCount > maxGems)
+                {
+                    maxGems = candidates[i].MatchedGemCount;
+                }
+            }
+
+            List<BossMoveCandidate> best = new List<BossMoveCandidate>();
+            if (maxAtk > 0)
+            {
+                for (int i = 0; i < candidates.Count; i++)
+                {
+                    if (candidates[i].EstimatedAtkDamage == maxAtk)
+                    {
+                        best.Add(candidates[i]);
+                    }
+                }
+            }
+            else
+            {
+                for (int i = 0; i < candidates.Count; i++)
+                {
+                    if (candidates[i].MatchedGemCount == maxGems)
+                    {
+                        best.Add(candidates[i]);
+                    }
+                }
+            }
+
+            int pick = rng != null ? rng.Next(best.Count) : UnityEngine.Random.Range(0, best.Count);
+            BossMoveCandidate chosen = best[pick];
+            from = chosen.From;
+            to = chosen.To;
+            estimatedAtkDamage = chosen.EstimatedAtkDamage;
+            matchedGemCount = chosen.MatchedGemCount;
+            return true;
+        }
+
+        private static void EvaluateBossMoveCandidate(
+            GemType[,] work,
+            Vector2Int a,
+            Vector2Int b,
+            int bossAtk,
+            int heroEffectiveDef,
+            int bossPen,
+            List<BossMoveCandidate> candidates)
+        {
+            if (!SwapCreatesMatch(work, a, b))
+            {
+                return;
+            }
+
+            SwapCells(work, a, b);
+            List<List<Vector2Int>> groups = FindMatchGroups(work);
+            List<Vector2Int> matchedCells = FindMatches(work);
+            int atkDamage = 0;
+            for (int g = 0; g < groups.Count; g++)
+            {
+                List<Vector2Int> grp = groups[g];
+                if (grp.Count > 0 && work[grp[0].x, grp[0].y] == GemType.Attack)
+                {
+                    atkDamage += CalculateAtkDamage(grp.Count, bossAtk, heroEffectiveDef, bossPen);
+                }
+            }
+            SwapCells(work, a, b);
+
+            candidates.Add(new BossMoveCandidate
+            {
+                From = a,
+                To = b,
+                EstimatedAtkDamage = atkDamage,
+                MatchedGemCount = matchedCells.Count
+            });
+        }
+
+        private static bool TryChooseBossSpecialFallback(SpecialKind[,] specials, out Vector2Int from, out Vector2Int to)
+        {
+            from = NoSelection;
+            to = NoSelection;
+            if (specials == null)
+            {
+                return false;
+            }
+
+            int rows = specials.GetLength(0);
+            int cols = specials.GetLength(1);
+            for (int r = 0; r < rows; r++)
+            {
+                for (int c = 0; c < cols; c++)
+                {
+                    if (specials[r, c] == SpecialKind.B)
+                    {
+                        from = new Vector2Int(r, c);
+                        to = c + 1 < cols ? new Vector2Int(r, c + 1)
+                            : (r + 1 < rows ? new Vector2Int(r + 1, c) : new Vector2Int(r, Mathf.Max(0, c - 1)));
+                        return from != to;
+                    }
+
+                    if (specials[r, c] != SpecialKind.None)
+                    {
+                        if (c + 1 < cols && specials[r, c + 1] != SpecialKind.None)
+                        {
+                            from = new Vector2Int(r, c);
+                            to = new Vector2Int(r, c + 1);
+                            return true;
+                        }
+
+                        if (r + 1 < rows && specials[r + 1, c] != SpecialKind.None)
+                        {
+                            from = new Vector2Int(r, c);
+                            to = new Vector2Int(r + 1, c);
+                            return true;
+                        }
+                    }
+                }
+            }
+
+            return false;
+        }
+
         private static bool[,] BuildMatchMask(GemType[,] grid)
         {
             int rows = grid.GetLength(0);
@@ -2951,6 +3453,14 @@ namespace RPGWaifuPluzze.Unity
                 bossHpValueText.text = Match3ArenaController.FormatStatBar(bossCurrentHp, bossMax);
             }
             SetAnchorBarFill(bossHpFillImage, bossMax > 0 ? (float)bossCurrentHp / bossMax : 0f);
+
+            Match3ArenaController.SetSegmentedBarFill(bossManaSegments, bossMana, manaMax);
+
+            if (bossRageValueText != null)
+            {
+                bossRageValueText.text = bossRage.ToString();
+            }
+            SetAnchorBarFill(bossRageFillImage, rageMax > 0 ? (float)bossRage / rageMax : 0f);
 
             int heroMax = heroConfig.hp;
             if (heroShield > 0)
