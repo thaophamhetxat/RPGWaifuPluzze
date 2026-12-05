@@ -61,8 +61,14 @@ namespace RPGWaifuPluzze.Unity
         private const int MaxBoardGenerateAttempts = 64;
         private const string HeroStanceStateName = "Astand";
         private const string HeroRunStateName = "Run";
-        private const string HeroAttackStateName = "Attack1";
-        private const string HeroAttackClipName = "Hero_Clause_Traitor@Attack1_Attack1-1";
+        public const int HeroNormalAttackSlashCount = 3;
+        private static readonly string[] HeroAttackStateNames = { "Attack1_1", "Attack1_2", "Attack1_3" };
+        private static readonly string[] HeroAttackClipNames =
+        {
+            "Hero_Clause_Traitor@Attack1_Attack1-1",
+            "Hero_Clause_Traitor@Attack1_Attack1-2",
+            "Hero_Clause_Traitor@Attack1_Attack1-3"
+        };
         private const float FocusGemScale = 1.06f;   // Phong to nhe 6% (trong nguong 5-8%) khi gem duoc focus (Prompt 49)
         private const float FocusRingStrokePx = 4f;  // Vien tron manh mau vang nhat quanh gem (Prompt 49)
         private const int FocusArrowSize = 36;       // Kich thuoc mui ten chi huong dat ngoai mep gem (Prompt 49)
@@ -3285,16 +3291,33 @@ namespace RPGWaifuPluzze.Unity
             return 0f;
         }
 
-        private void ApplyPendingHeroAttackDamage(int totalDamage)
+        /// <summary>
+        /// Chia tong sat thuong ATK thanh 3 nhat chem: moi nhat RoundToInt(tong / 3),
+        /// nhat cuoi nhan phan du de tong 3 nhat bang dung tong ban dau (vd 75 -> 25/25/25, 100 -> 33/33/34).
+        /// </summary>
+        public static int[] SplitAtkDamageIntoThreeSlashes(int totalDamage)
         {
             if (totalDamage <= 0)
+            {
+                return new[] { 0, 0, 0 };
+            }
+
+            int basePerSlash = Mathf.RoundToInt(totalDamage / 3f);
+            int lastSlash = totalDamage - basePerSlash * 2;
+            return new[] { basePerSlash, basePerSlash, lastSlash };
+        }
+
+        private void ApplyPendingHeroAttackDamage(int slashDamage, int slashIndex = 0, int slashTotal = 1)
+        {
+            if (slashDamage <= 0)
             {
                 return;
             }
 
             int before = bossCurrentHp;
-            bossCurrentHp = Mathf.Max(0, bossCurrentHp - totalDamage);
-            Debug.Log($"[Match3Board] HERO ATTACK SLASH -> damage {totalDamage}, boss HP {before} -> {bossCurrentHp}");
+            bossCurrentHp = Mathf.Max(0, bossCurrentHp - slashDamage);
+            string slashTag = slashIndex > 0 ? $" {slashIndex}/{slashTotal}" : string.Empty;
+            Debug.Log($"[Match3Board] HERO ATTACK SLASH{slashTag} -> damage {slashDamage}, boss HP {before} -> {bossCurrentHp}");
             RefreshHud();
         }
 
@@ -3336,31 +3359,35 @@ namespace RPGWaifuPluzze.Unity
                 yield return null;
             }
 
-            float attackDuration = NormalAttackSlashEffect.DefaultDurationSeconds;
-            if (animator != null && animator.runtimeAnimatorController != null)
+            int[] slashDamages = SplitAtkDamageIntoThreeSlashes(pendingAtkDamage);
+            for (int slashIndex = 0; slashIndex < HeroAttackStateNames.Length; slashIndex++)
             {
-                animator.Play(HeroAttackStateName, 0, 0f);
-                animator.Update(0f);
-                float resolved = ResolveAnimatorClipLength(animator, HeroAttackClipName);
-                if (resolved > 0f)
+                float attackDuration = NormalAttackSlashEffect.DefaultDurationSeconds;
+                if (animator != null && animator.runtimeAnimatorController != null)
                 {
-                    attackDuration = resolved;
+                    animator.Play(HeroAttackStateNames[slashIndex], 0, 0f);
+                    animator.Update(0f);
+                    float resolved = ResolveAnimatorClipLength(animator, HeroAttackClipNames[slashIndex]);
+                    if (resolved > 0f)
+                    {
+                        attackDuration = resolved;
+                    }
                 }
-            }
 
-            float hitDelay = attackDuration * 0.45f;
-            if (hitDelay > 0f)
-            {
-                yield return new WaitForSeconds(hitDelay);
-            }
+                float hitDelay = attackDuration * 0.45f;
+                if (hitDelay > 0f)
+                {
+                    yield return new WaitForSeconds(hitDelay);
+                }
 
-            ApplyPendingHeroAttackDamage(pendingAtkDamage);
-            SpawnHeroNormalAttackEffect(homePos, attackDuration);
+                ApplyPendingHeroAttackDamage(slashDamages[slashIndex], slashIndex + 1, HeroAttackStateNames.Length);
+                SpawnHeroNormalAttackEffect(homePos, attackDuration);
 
-            float remaining = Mathf.Max(0f, attackDuration - hitDelay);
-            if (remaining > 0f)
-            {
-                yield return new WaitForSeconds(remaining);
+                float remaining = Mathf.Max(0f, attackDuration - hitDelay);
+                if (remaining > 0f)
+                {
+                    yield return new WaitForSeconds(remaining);
+                }
             }
 
             if (animator != null && animator.runtimeAnimatorController != null)

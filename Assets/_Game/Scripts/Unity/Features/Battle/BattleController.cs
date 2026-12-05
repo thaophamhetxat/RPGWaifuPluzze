@@ -14,8 +14,13 @@ namespace RPGWaifuPluzze.Unity
     {
         private const string BattleStanceStateName = "Astand";
         private const string RunStateName = "Run";
-        private const string AttackStateName = "Attack1";
-        private const string AttackClipName = "Hero_Clause_Traitor@Attack1_Attack1-1";
+        private static readonly string[] AttackStateNames = { "Attack1_1", "Attack1_2", "Attack1_3" };
+        private static readonly string[] AttackClipNames =
+        {
+            "Hero_Clause_Traitor@Attack1_Attack1-1",
+            "Hero_Clause_Traitor@Attack1_Attack1-2",
+            "Hero_Clause_Traitor@Attack1_Attack1-3"
+        };
         private static readonly int BaseColorPropertyId = Shader.PropertyToID("_BaseColor");
         private static readonly int ColorPropertyId = Shader.PropertyToID("_Color");
 
@@ -136,31 +141,34 @@ namespace RPGWaifuPluzze.Unity
                 yield return null;
             }
 
-            float attackDuration = 0f;
-            if (animator != null && animator.runtimeAnimatorController != null)
+            for (int slashIndex = 0; slashIndex < AttackStateNames.Length; slashIndex++)
             {
-                animator.Play(AttackStateName, 0, 0f);
-                animator.Update(0f);
-                attackDuration = ResolveClipLength(animator, AttackClipName);
-            }
+                float attackDuration = 0f;
+                if (animator != null && animator.runtimeAnimatorController != null)
+                {
+                    animator.Play(AttackStateNames[slashIndex], 0, 0f);
+                    animator.Update(0f);
+                    attackDuration = ResolveClipLength(animator, AttackClipNames[slashIndex]);
+                }
 
-            if (attackDuration <= 0f)
-            {
-                attackDuration = NormalAttackSlashEffect.DefaultDurationSeconds;
-            }
+                if (attackDuration <= 0f)
+                {
+                    attackDuration = NormalAttackSlashEffect.DefaultDurationSeconds;
+                }
 
-            float hitDelay = attackDuration * 0.45f;
-            if (hitDelay > 0f)
-            {
-                yield return new WaitForSeconds(hitDelay);
-            }
+                float hitDelay = attackDuration * 0.45f;
+                if (hitDelay > 0f)
+                {
+                    yield return new WaitForSeconds(hitDelay);
+                }
 
-            SpawnNormalAttackEffect(attackDuration);
+                SpawnNormalAttackEffect(attackDuration);
 
-            float remaining = Mathf.Max(0f, attackDuration - hitDelay);
-            if (remaining > 0f)
-            {
-                yield return new WaitForSeconds(remaining);
+                float remaining = Mathf.Max(0f, attackDuration - hitDelay);
+                if (remaining > 0f)
+                {
+                    yield return new WaitForSeconds(remaining);
+                }
             }
 
             SceneNavigator navigator = GetComponent<SceneNavigator>();
