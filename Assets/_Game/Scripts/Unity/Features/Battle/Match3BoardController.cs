@@ -200,11 +200,12 @@ namespace RPGWaifuPluzze.Unity
         public Sprite normalAttackSlashWindSprite;
         public float normalAttackEffectScale = 2.1f;
 
-        [Header("Isaiah Normal Attack Effect (Prompt 54)")]
+        [Header("Isaiah Normal Attack Effect (Prompt 54 / 56)")]
         public Sprite isaiahAttackHitStarSprite;
         public Sprite isaiahAttackHitLightSprite;
         public Sprite isaiahAttackHitWaveSprite;
         public float isaiahAttackEffectScale = 2.0f;
+        public float isaiahProjectileFlightSeconds = IsaiahAttackProjectile.DefaultFlightSeconds;
 
         private GemType[,] _grid;
         private SpecialKind[,] _specials;
@@ -3516,60 +3517,75 @@ namespace RPGWaifuPluzze.Unity
                     yield break;
                 }
 
-                Transform isaiahTf = supportHero.transform;
-                Vector3 homePos = isaiahTf.position;
-                float bossX = ResolveBossWorldXAtHeroZ(homePos.z);
-                float stopX = ComputeHeroAttackStopX(homePos.x, bossX, Mathf.Max(0.1f, attackStopDistance));
-                float speed = Mathf.Max(0.01f, runSpeed);
+                Vector3 homePos = supportHero.transform.position;
 
-                supportHero.PlayRun();
-                while (!Mathf.Approximately(isaiahTf.position.x, stopX))
-                {
-                    Vector3 pos = isaiahTf.position;
-                    float nextX = Mathf.MoveTowards(pos.x, stopX, speed * Time.deltaTime);
-                    isaiahTf.position = new Vector3(nextX, pos.y, pos.z);
-                    if (Mathf.Approximately(nextX, stopX))
-                    {
-                        break;
-                    }
-
-                    yield return null;
-                }
-
+                // Isaiah is a ranged cleric: stands in place, extends hand (Attack1), and fires a holy projectile.
                 supportHero.PlayNormalAttack();
                 float resolved = supportHero.ResolveNormalAttackClipLength();
                 float attackDuration = resolved > 0f ? resolved : NormalAttackSlashEffect.DefaultDurationSeconds;
-                float hitDelay = attackDuration * 0.45f;
-                if (hitDelay > 0f)
+                float castReleaseDelay = attackDuration * 0.35f;
+                if (castReleaseDelay > 0f)
                 {
-                    yield return new WaitForSeconds(hitDelay);
+                    yield return new WaitForSeconds(castReleaseDelay);
                 }
 
-                ApplyIsaiahNormalAttackDamage(isaiahDamage);
+                Vector3 origin = supportHero.GetAttackProjectileOrigin();
+                Vector3 targetPos = ResolveIsaiahBossHitWorldPosition(homePos);
+                float flightDuration = Mathf.Max(0.05f, isaiahProjectileFlightSeconds);
                 float effectDuration = Mathf.Clamp(attackDuration, 0.5f, 1.2f);
-                SpawnIsaiahNormalAttackEffect(homePos, effectDuration);
+                bool impacted = false;
 
-                float remaining = Mathf.Max(0f, attackDuration - hitDelay);
+                IsaiahAttackProjectile projectile = IsaiahAttackProjectile.Spawn(
+                    origin,
+                    targetPos,
+                    isaiahAttackHitStarSprite,
+                    isaiahAttackHitLightSprite,
+                    isaiahAttackHitWaveSprite,
+                    () =>
+                    {
+                        if (impacted)
+                        {
+                            return;
+                        }
+
+                        impacted = true;
+                        ApplyIsaiahNormalAttackDamage(isaiahDamage);
+                        SpawnIsaiahNormalAttackEffect(homePos, effectDuration);
+                    },
+                    flightDuration,
+                    IsaiahAttackProjectile.DefaultWorldScale,
+                    IsaiahAttackProjectile.DefaultArcHeight,
+                    Camera.main);
+
+                if (projectile != null)
+                {
+                    float waitElapsed = 0f;
+                    float maxWait = flightDuration + 0.5f;
+                    while (!impacted && projectile != null && !projectile.IsFinished && waitElapsed < maxWait)
+                    {
+                        waitElapsed += Time.deltaTime;
+                        yield return null;
+                    }
+                }
+                else if (flightDuration > 0f)
+                {
+                    yield return new WaitForSeconds(flightDuration);
+                }
+
+                if (!impacted)
+                {
+                    impacted = true;
+                    ApplyIsaiahNormalAttackDamage(isaiahDamage);
+                    SpawnIsaiahNormalAttackEffect(homePos, effectDuration);
+                }
+
+                float elapsedAfterCast = castReleaseDelay + flightDuration;
+                float remaining = Mathf.Max(0f, attackDuration - elapsedAfterCast);
                 if (remaining > 0f)
                 {
                     yield return new WaitForSeconds(remaining);
                 }
 
-                supportHero.PlayRun();
-                while (!Mathf.Approximately(isaiahTf.position.x, homePos.x))
-                {
-                    Vector3 pos = isaiahTf.position;
-                    float nextX = Mathf.MoveTowards(pos.x, homePos.x, speed * Time.deltaTime);
-                    isaiahTf.position = new Vector3(nextX, pos.y, pos.z);
-                    if (Mathf.Approximately(nextX, homePos.x))
-                    {
-                        break;
-                    }
-
-                    yield return null;
-                }
-
-                isaiahTf.position = homePos;
                 supportHero.PlayBattleStance();
             }
             finally
@@ -3578,23 +3594,24 @@ namespace RPGWaifuPluzze.Unity
             }
         }
 
-        private void SpawnIsaiahNormalAttackEffect(Vector3 isaiahHomePos, float effectDuration)
+        private Vector3 ResolveIsaiahBossHitWorldPosition(Vector3 isaiahHomePos)
         {
-            Vector3 hitPos;
             if (bossPlaceholderRect != null)
             {
-                hitPos = NormalAttackSlashEffect.ResolveRectTransformWorldPosition(
+                return NormalAttackSlashEffect.ResolveRectTransformWorldPosition(
                     bossPlaceholderRect,
                     isaiahHomePos.z,
                     Camera.main,
                     0.40f);
             }
-            else
-            {
-                hitPos = new Vector3(ResolveBossWorldXAtHeroZ(isaiahHomePos.z), isaiahHomePos.y + 0.9f, isaiahHomePos.z + 0.40f);
-            }
 
-            Vector3 attackDir = supportHero != null ? hitPos - supportHero.transform.position : Vector3.left;
+            return new Vector3(ResolveBossWorldXAtHeroZ(isaiahHomePos.z), isaiahHomePos.y + 0.9f, isaiahHomePos.z + 0.40f);
+        }
+
+        private void SpawnIsaiahNormalAttackEffect(Vector3 isaiahHomePos, float effectDuration)
+        {
+            Vector3 hitPos = ResolveIsaiahBossHitWorldPosition(isaiahHomePos);
+            Vector3 attackDir = hitPos - (supportHero != null ? supportHero.transform.position : isaiahHomePos);
             attackDir.y = 0f;
             attackDir.z = 0f;
 

@@ -34,11 +34,11 @@ namespace RPGWaifuPluzze.Unity
         [Header("Animation")]
         public string battleStanceStateName = "Astand";
         public string skillCastStateName = "Skill1";
-        public string runStateName = "Run";
         public string normalAttackStateName = "Attack1";
         public string normalAttackClipName = "Hero_Isaiah@Attack1_Attack1";
 
         private Animator _animator;
+        private Transform _rightHandSocket;
 
         public Animator BodyAnimator => _animator;
         public Transform WeaponAInstance { get; private set; }
@@ -80,12 +80,13 @@ namespace RPGWaifuPluzze.Unity
                 RemapToBody(facial, body.transform);
             }
 
+            _rightHandSocket = FindByName(body.transform, weaponASocketName) ?? FindByName(body.transform, weaponAFallbackBoneName);
+
             if (weaponAPrefab != null)
             {
-                Transform socket = FindByName(body.transform, weaponASocketName) ?? FindByName(body.transform, weaponAFallbackBoneName);
-                if (socket != null)
+                if (_rightHandSocket != null)
                 {
-                    GameObject weaponA = Instantiate(weaponAPrefab, socket);
+                    GameObject weaponA = Instantiate(weaponAPrefab, _rightHandSocket);
                     weaponA.name = weaponAPrefab.name;
                     weaponA.transform.localPosition = Vector3.zero;
                     weaponA.transform.localRotation = Quaternion.identity;
@@ -125,14 +126,16 @@ namespace RPGWaifuPluzze.Unity
             PlayStateImmediate(battleStanceStateName);
         }
 
-        public void PlayRun()
-        {
-            PlayStateImmediate(runStateName);
-        }
-
         public void PlayNormalAttack()
         {
             PlayStateImmediate(normalAttackStateName);
+        }
+
+        public Vector3 GetAttackProjectileOrigin()
+        {
+            return _rightHandSocket != null
+                ? _rightHandSocket.position
+                : transform.position + new Vector3(-0.35f, 1.15f, 0.25f);
         }
 
         public float ResolveNormalAttackClipLength()
