@@ -228,6 +228,7 @@ namespace RPGWaifuPluzze.Unity
         private bool _isCombatAnimating;
         private bool _deferAtkDamageForHeroAttack;
         private int _pendingHeroAtkDamage;
+        private bool _pendingHeroAtkCrit;
         private bool _deferAtkDamageForBossAttack;
         private int _pendingBossAtkDamage;
         private Coroutine _fallCoroutine;
@@ -358,6 +359,7 @@ namespace RPGWaifuPluzze.Unity
             _isCombatAnimating = false;
             _deferAtkDamageForHeroAttack = false;
             _pendingHeroAtkDamage = 0;
+            _pendingHeroAtkCrit = false;
             _deferAtkDamageForBossAttack = false;
             _pendingBossAtkDamage = 0;
             if (_fallCoroutine != null)
@@ -457,6 +459,7 @@ namespace RPGWaifuPluzze.Unity
             _isCombatAnimating = false;
             _deferAtkDamageForHeroAttack = false;
             _pendingHeroAtkDamage = 0;
+            _pendingHeroAtkCrit = false;
             _deferAtkDamageForBossAttack = false;
             _pendingBossAtkDamage = 0;
             ReleaseRuntimeSprites();
@@ -901,16 +904,19 @@ namespace RPGWaifuPluzze.Unity
         {
             _deferAtkDamageForHeroAttack = true;
             _pendingHeroAtkDamage = 0;
+            _pendingHeroAtkCrit = false;
             yield return RunCascadeLoopRoutine(swapA, swapB, startPassIndex: 0);
             int pendingAtkDamage = _pendingHeroAtkDamage;
+            bool pendingAtkCrit = _pendingHeroAtkCrit;
             _deferAtkDamageForHeroAttack = false;
             _pendingHeroAtkDamage = 0;
+            _pendingHeroAtkCrit = false;
             _isFalling = false;
 
             if (pendingAtkDamage > 0)
             {
                 _isCombatAnimating = true;
-                yield return PlayHeroAttackRoutine(pendingAtkDamage);
+                yield return PlayHeroAttackRoutine(pendingAtkDamage, pendingAtkCrit);
             }
 
             _isCombatAnimating = true;
@@ -923,6 +929,7 @@ namespace RPGWaifuPluzze.Unity
         {
             _deferAtkDamageForHeroAttack = true;
             _pendingHeroAtkDamage = 0;
+            _pendingHeroAtkCrit = false;
             ApplyStepResultEffects(directResult, passIndex: 0);
             RefreshHud();
             CollapseAndRefillMask(directResult.ClearedCells);
@@ -933,14 +940,16 @@ namespace RPGWaifuPluzze.Unity
             // Cascade sau khi no van tinh match/bonus turn nhu thuong (Prompt 42 Viec 1(e)-(f)).
             yield return RunCascadeLoopRoutine(NoSelection, NoSelection, startPassIndex: 1);
             int pendingAtkDamage = _pendingHeroAtkDamage;
+            bool pendingAtkCrit = _pendingHeroAtkCrit;
             _deferAtkDamageForHeroAttack = false;
             _pendingHeroAtkDamage = 0;
+            _pendingHeroAtkCrit = false;
             _isFalling = false;
 
             if (pendingAtkDamage > 0)
             {
                 _isCombatAnimating = true;
-                yield return PlayHeroAttackRoutine(pendingAtkDamage);
+                yield return PlayHeroAttackRoutine(pendingAtkDamage, pendingAtkCrit);
             }
 
             _isCombatAnimating = true;
@@ -1708,6 +1717,10 @@ namespace RPGWaifuPluzze.Unity
                     if (_deferAtkDamageForHeroAttack)
                     {
                         _pendingHeroAtkDamage += total;
+                        if (crit)
+                        {
+                            _pendingHeroAtkCrit = true;
+                        }
                         Debug.Log($"[Match3Board] pass {cascadePass} ({tag}): ATK x{n} (hit={hit}, crit={crit}) -> deferred damage {total} (pending={_pendingHeroAtkDamage})");
                     }
                     else
@@ -3441,7 +3454,7 @@ namespace RPGWaifuPluzze.Unity
             RefreshHud();
         }
 
-        private IEnumerator PlayHeroAttackRoutine(int pendingAtkDamage)
+        private IEnumerator PlayHeroAttackRoutine(int pendingAtkDamage, bool isCrit = false)
         {
             if (pendingAtkDamage <= 0)
             {
@@ -3467,7 +3480,7 @@ namespace RPGWaifuPluzze.Unity
                 ApplyIsaiahNormalAttackDamage(isaiahDamage);
             }
 
-            yield return PlayMainHeroAttackRoutine(pendingAtkDamage);
+            yield return PlayMainHeroAttackRoutine(pendingAtkDamage, isCrit);
 
             while (!isaiahDone)
             {
@@ -3477,7 +3490,7 @@ namespace RPGWaifuPluzze.Unity
             _isaiahAttackCoroutine = null;
         }
 
-        private IEnumerator PlayMainHeroAttackRoutine(int pendingAtkDamage)
+        private IEnumerator PlayMainHeroAttackRoutine(int pendingAtkDamage, bool isCrit = false)
         {
             Animator animator = heroRoot.GetComponent<Animator>();
             Vector3 homePos = heroRoot.position;
@@ -3526,7 +3539,7 @@ namespace RPGWaifuPluzze.Unity
                 }
 
                 ApplyPendingHeroAttackDamage(slashDamages[slashIndex], slashIndex + 1, HeroAttackStateNames.Length);
-                SpawnHeroNormalAttackEffect(homePos, attackDuration);
+                SpawnHeroNormalAttackEffect(homePos, attackDuration, isCrit);
 
                 float remaining = Mathf.Max(0f, attackDuration - hitDelay);
                 if (remaining > 0f)
@@ -3760,7 +3773,7 @@ namespace RPGWaifuPluzze.Unity
                 effectTag: "Isaiah");
         }
 
-        private void SpawnHeroNormalAttackEffect(Vector3 heroHomePos, float attackDuration)
+        private void SpawnHeroNormalAttackEffect(Vector3 heroHomePos, float attackDuration, bool isCrit = false)
         {
             Vector3 hitPos = ResolveBossHitWorldPosition(heroHomePos, 0.35f);
 
@@ -3776,7 +3789,8 @@ namespace RPGWaifuPluzze.Unity
                 normalAttackSlashWindSprite,
                 attackDuration,
                 normalAttackEffectScale,
-                Camera.main);
+                Camera.main,
+                isCrit: isCrit);
         }
 
         private void RefreshAllGemViews()

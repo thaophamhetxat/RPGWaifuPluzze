@@ -1,12 +1,13 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace RPGWaifuPluzze.Unity
 {
     /// <summary>
-    /// Shared runtime Sprite-animation slash effect for Hero Normal Attack (Attack1).
-    /// Renders up to 3 ice-white/ice-blue layered SpriteRenderers (MainSlash, BladeTrail, WindTrail)
-    /// at the boss hit point, auto-destroys when duration completes, and never blocks UI input.
+    /// Shared runtime ParticleSystem slash effect for Hero Normal Attack (Attack1).
+    /// Spawns 3 built-in Unity ParticleSystem layers (WindTrail, BladeTrail with TrailModule crescent arc,
+    /// and MainSlash) at the boss hit point, auto-destroys after duration completes, and never blocks UI input.
     /// </summary>
     public class NormalAttackSlashEffect : MonoBehaviour
     {
@@ -14,36 +15,38 @@ namespace RPGWaifuPluzze.Unity
         public const float DefaultWorldScale = 2.2f;
         private const float MinDurationSeconds = 0.05f;
 
-        // Ice-white / pale ice-blue palette matching Hero sword aura (never red).
-        public static readonly Color MainSlashColor = new Color(0.92f, 0.98f, 1.00f, 1.00f);
-        public static readonly Color BladeTrailColor = new Color(0.55f, 0.88f, 1.00f, 0.95f);
-        public static readonly Color WindSlashColor = new Color(0.76f, 0.95f, 1.00f, 0.85f);
+        // Bright white / subtle ice-silver palette for normal attacks (per KR reference video).
+        public static readonly Color MainSlashColor = new Color(0.95f, 0.98f, 1.00f, 1.00f);
+        public static readonly Color BladeTrailColor = new Color(0.75f, 0.92f, 1.00f, 0.95f);
+        public static readonly Color WindSlashColor = new Color(0.85f, 0.95f, 1.00f, 0.85f);
 
-        // Holy white / pale gold palette for Isaiah (never red).
+        // Bright red palette for critical hits (same geometry/timing/scale, color-only change).
+        public static readonly Color CritSlashColor = new Color(1.00f, 0.25f, 0.20f, 1.00f);
+
+        // Holy white / pale gold palette for Isaiah.
         public static readonly Color IsaiahMainColor = new Color(1.00f, 0.99f, 0.90f, 1.00f);
         public static readonly Color IsaiahTrailColor = new Color(1.00f, 0.93f, 0.68f, 0.95f);
         public static readonly Color IsaiahWindColor = new Color(1.00f, 0.95f, 0.78f, 0.85f);
 
-        private enum LayerKind
-        {
-            MainSlash = 0,
-            BladeTrail = 1,
-            WindTrail = 2
-        }
-
-        private struct SlashLayer
-        {
-            public LayerKind Kind;
-            public SpriteRenderer Renderer;
-            public Transform Transform;
-            public Color BaseColor;
-            public float UnitScale;
-        }
+        private static readonly int BaseMapId = Shader.PropertyToID("_BaseMap");
+        private static readonly int MainTexId = Shader.PropertyToID("_MainTex");
+        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        private static readonly int ColorId = Shader.PropertyToID("_Color");
+        private static readonly int SurfaceId = Shader.PropertyToID("_Surface");
+        private static readonly int BlendId = Shader.PropertyToID("_Blend");
+        private static readonly int BlendOpId = Shader.PropertyToID("_BlendOp");
+        private static readonly int SrcBlendId = Shader.PropertyToID("_SrcBlend");
+        private static readonly int DstBlendId = Shader.PropertyToID("_DstBlend");
+        private static readonly int SrcBlendAlphaId = Shader.PropertyToID("_SrcBlendAlpha");
+        private static readonly int DstBlendAlphaId = Shader.PropertyToID("_DstBlendAlpha");
+        private static readonly int ZWriteId = Shader.PropertyToID("_ZWrite");
+        private static readonly int CullId = Shader.PropertyToID("_Cull");
 
         private static int _activeCount;
         public static int ActiveEffectCount => _activeCount;
 
-        private readonly List<SlashLayer> _layers = new List<SlashLayer>(3);
+        private readonly List<ParticleSystem> _systems = new List<ParticleSystem>(3);
+        private readonly List<Material> _runtimeMaterials = new List<Material>(3);
         private float _duration = DefaultDurationSeconds;
         private float _worldScale = DefaultWorldScale;
         private float _elapsed;
@@ -54,13 +57,17 @@ namespace RPGWaifuPluzze.Unity
         public float Duration => _duration;
         public float Elapsed => _elapsed;
         public bool IsFinished => _isFinished;
-        public int LayerCount => _layers.Count;
+        public int LayerCount => _systems.Count;
+        public int ParticleSystemCount => _systems.Count;
         public float FacingSign => _facingSign;
         public string EffectTag { get; private set; } = "Hero";
+        public bool IsCrit { get; private set; }
+        public Color ResolvedMainColor { get; private set; }
+        public Color ResolvedTrailColor { get; private set; }
+        public Color ResolvedWindColor { get; private set; }
 
         /// <summary>
-        /// Projects a UI RectTransform center (e.g., BossPlaceholderPanel) into world space
-        /// on a plane slightly in front of targetPlaneZ so 3D SpriteRenderers stay visible.
+        /// Projects a UI RectTransform center into world space on a plane slightly in front of targetPlaneZ.
         /// </summary>
         public static Vector3 ResolveRectTransformWorldPosition(
             RectTransform targetRect,
@@ -103,7 +110,8 @@ namespace RPGWaifuPluzze.Unity
             float durationSeconds = DefaultDurationSeconds,
             float worldScale = DefaultWorldScale,
             Camera referenceCamera = null,
-            float towardsCameraOffset = 0.35f)
+            float towardsCameraOffset = 0.35f,
+            bool isCrit = false)
         {
             Vector3 worldPos = ResolveRectTransformWorldPosition(
                 targetRect,
@@ -119,11 +127,12 @@ namespace RPGWaifuPluzze.Unity
                 windTrailSprite,
                 durationSeconds,
                 worldScale,
-                referenceCamera);
+                referenceCamera,
+                isCrit: isCrit);
         }
 
         /// <summary>
-        /// Spawns a runtime NormalAttackSlashEffect at a world position oriented to face the camera.
+        /// Spawns a runtime ParticleSystem NormalAttackSlashEffect at worldPosition oriented to face the camera.
         /// Returns null without creating a GameObject if all sprites are null.
         /// </summary>
         public static NormalAttackSlashEffect Spawn(
@@ -139,7 +148,8 @@ namespace RPGWaifuPluzze.Unity
             Color? trailColor = null,
             Color? windColor = null,
             int sortingOrderOffset = 0,
-            string effectTag = "Hero")
+            string effectTag = "Hero",
+            bool isCrit = false)
         {
             if (mainSlashSprite == null && bladeTrailSprite == null && windTrailSprite == null)
             {
@@ -162,7 +172,11 @@ namespace RPGWaifuPluzze.Unity
             GameObject root = new GameObject("NormalAttackSlashEffect_Runtime");
             root.transform.position = worldPosition;
             root.transform.rotation = cam != null ? cam.transform.rotation : Quaternion.identity;
-            root.transform.localScale = new Vector3(facingSign, 1f, 1f);
+            root.transform.localScale = Vector3.one;
+
+            Color defaultMain = isCrit ? CritSlashColor : MainSlashColor;
+            Color defaultTrail = isCrit ? CritSlashColor : BladeTrailColor;
+            Color defaultWind = isCrit ? CritSlashColor : WindSlashColor;
 
             NormalAttackSlashEffect effect = root.AddComponent<NormalAttackSlashEffect>();
             effect.Initialize(
@@ -172,11 +186,12 @@ namespace RPGWaifuPluzze.Unity
                 durationSeconds,
                 worldScale,
                 facingSign,
-                mainColor ?? MainSlashColor,
-                trailColor ?? BladeTrailColor,
-                windColor ?? WindSlashColor,
+                mainColor ?? defaultMain,
+                trailColor ?? defaultTrail,
+                windColor ?? defaultWind,
                 sortingOrderOffset,
-                string.IsNullOrEmpty(effectTag) ? "Hero" : effectTag);
+                string.IsNullOrEmpty(effectTag) ? "Hero" : effectTag,
+                isCrit);
 
             return effect;
         }
@@ -192,7 +207,8 @@ namespace RPGWaifuPluzze.Unity
             Color trailColor,
             Color windColor,
             int sortingOrderOffset,
-            string effectTag)
+            string effectTag,
+            bool isCrit)
         {
             _duration = Mathf.Max(MinDurationSeconds, durationSeconds);
             _worldScale = Mathf.Max(0.1f, worldScale);
@@ -200,6 +216,10 @@ namespace RPGWaifuPluzze.Unity
             _facingSign = facingSign;
             _isFinished = false;
             EffectTag = effectTag;
+            IsCrit = isCrit;
+            ResolvedMainColor = mainColor;
+            ResolvedTrailColor = trailColor;
+            ResolvedWindColor = windColor;
 
             if (!_countedActive)
             {
@@ -207,39 +227,345 @@ namespace RPGWaifuPluzze.Unity
                 _countedActive = true;
             }
 
-            AddLayerIfPresent(LayerKind.WindTrail, "WindTrail", windTrailSprite, windColor, 100 + sortingOrderOffset);
-            AddLayerIfPresent(LayerKind.BladeTrail, "BladeTrail", bladeTrailSprite, trailColor, 101 + sortingOrderOffset);
-            AddLayerIfPresent(LayerKind.MainSlash, "MainSlash", mainSlashSprite, mainColor, 102 + sortingOrderOffset);
-
-            EvaluateAtNormalizedTime(0f);
-        }
-
-        private void AddLayerIfPresent(LayerKind kind, string childName, Sprite sprite, Color baseColor, int sortingOrder)
-        {
-            if (sprite == null)
+            if (windTrailSprite != null)
             {
-                return;
+                CreateWindTrailSystem(windTrailSprite.texture, windColor, 100 + sortingOrderOffset);
             }
 
+            Sprite trailSource = bladeTrailSprite != null ? bladeTrailSprite : mainSlashSprite;
+            if (trailSource != null)
+            {
+                CreateBladeTrailSystem(trailSource.texture, trailColor, 101 + sortingOrderOffset);
+            }
+
+            Sprite mainSource = mainSlashSprite != null ? mainSlashSprite : bladeTrailSprite;
+            if (mainSource != null)
+            {
+                CreateMainSlashSystem(mainSource.texture, mainColor, 102 + sortingOrderOffset);
+            }
+
+            StartSystems();
+        }
+
+        private void StartSystems()
+        {
+            for (int i = 0; i < _systems.Count; i++)
+            {
+                ParticleSystem ps = _systems[i];
+                if (ps == null)
+                {
+                    continue;
+                }
+
+                if (Application.isPlaying)
+                {
+                    ps.Play(false);
+                }
+                else
+                {
+                    ps.Simulate(0.001f, false, true, false);
+                }
+            }
+        }
+
+        private void CreateBladeTrailSystem(Texture2D tex, Color color, int sortingOrder)
+        {
+            ParticleSystem ps = CreateChildParticleSystem("BladeTrail", new Vector3(-0.14f * _worldScale * _facingSign, -0.22f * _worldScale, 0f));
+
+            Color bladeColor = color;
+            bladeColor.a *= 0.72f;
+
+            ParticleSystem.MainModule main = ps.main;
+            main.duration = _duration;
+            main.loop = false;
+            main.playOnAwake = false;
+            main.simulationSpace = ParticleSystemSimulationSpace.Local;
+            main.startLifetime = _duration * 0.52f;
+            main.startSpeed = 0.12f * _worldScale;
+            main.startSize = 0.12f * _worldScale;
+            main.startColor = bladeColor;
+            main.maxParticles = 12;
+
+            ConfigureSingleBurst(ps, 3);
+
+            ParticleSystem.ShapeModule shape = ps.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Circle;
+            shape.radius = 0.44f * _worldScale;
+            shape.radiusThickness = 0.18f;
+            shape.arc = 45f;
+            shape.arcMode = ParticleSystemShapeMultiModeValue.BurstSpread;
+            shape.rotation = new Vector3(0f, 0f, _facingSign >= 0f ? 115f : 20f);
+
+            ParticleSystem.VelocityOverLifetimeModule vel = ps.velocityOverLifetime;
+            vel.enabled = true;
+            vel.space = ParticleSystemSimulationSpace.Local;
+            vel.x = new ParticleSystem.MinMaxCurve(0.12f * _worldScale * _facingSign);
+            vel.y = new ParticleSystem.MinMaxCurve(0f);
+            vel.z = new ParticleSystem.MinMaxCurve(0f);
+            vel.orbitalX = new ParticleSystem.MinMaxCurve(0f);
+            vel.orbitalY = new ParticleSystem.MinMaxCurve(0f);
+            vel.orbitalZ = new ParticleSystem.MinMaxCurve(-7.5f * _facingSign);
+            vel.radial = new ParticleSystem.MinMaxCurve(0.08f * _worldScale);
+
+            ConfigureSizeCurve(ps, new[]
+            {
+                new Keyframe(0.00f, 0.55f),
+                new Keyframe(0.25f, 1.00f),
+                new Keyframe(0.75f, 0.60f),
+                new Keyframe(1.00f, 0.00f)
+            });
+
+            ConfigureFadeGradient(ps, bladeColor, 0.05f, 0.42f);
+            ConfigureRotationOverLifetime(ps, -160f * _facingSign);
+
+            ParticleSystem.TrailModule trails = ps.trails;
+            trails.enabled = true;
+            trails.mode = ParticleSystemTrailMode.PerParticle;
+            trails.ratio = 1.0f;
+            trails.lifetime = 0.26f;
+            trails.minVertexDistance = 0.02f;
+            trails.worldSpace = false;
+            trails.dieWithParticles = true;
+            trails.sizeAffectsWidth = true;
+            trails.inheritParticleColor = true;
+            trails.widthOverTrail = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+                new Keyframe(0.0f, 0.20f),
+                new Keyframe(0.35f, 1.00f),
+                new Keyframe(1.0f, 0.00f)));
+            trails.colorOverTrail = BuildAlphaGradient(bladeColor, 0.04f, 0.45f);
+
+            Material mat = CreateAdditiveParticleMaterial(tex);
+            ParticleSystemRenderer renderer = ps.GetComponent<ParticleSystemRenderer>();
+            renderer.renderMode = ParticleSystemRenderMode.Billboard;
+            renderer.sharedMaterial = mat;
+            renderer.trailMaterial = mat;
+            renderer.sortingOrder = sortingOrder;
+
+            _systems.Add(ps);
+        }
+
+        private void CreateWindTrailSystem(Texture2D tex, Color color, int sortingOrder)
+        {
+            ParticleSystem ps = CreateChildParticleSystem("WindTrail", Vector3.zero);
+
+            Color windCol = color;
+            windCol.a *= 0.42f;
+
+            ParticleSystem.MainModule main = ps.main;
+            main.duration = _duration;
+            main.loop = false;
+            main.playOnAwake = false;
+            main.simulationSpace = ParticleSystemSimulationSpace.Local;
+            main.startLifetime = _duration * 0.85f;
+            main.startSpeed = 0.45f * _worldScale;
+            main.startSize = 0.34f * _worldScale;
+            main.startColor = windCol;
+            main.maxParticles = 12;
+
+            ConfigureSingleBurst(ps, 6);
+
+            ParticleSystem.ShapeModule shape = ps.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Circle;
+            shape.radius = 0.22f * _worldScale;
+            shape.radiusThickness = 0.35f;
+            shape.arc = 360f;
+            shape.arcMode = ParticleSystemShapeMultiModeValue.BurstSpread;
+
+            ParticleSystem.VelocityOverLifetimeModule vel = ps.velocityOverLifetime;
+            vel.enabled = true;
+            vel.space = ParticleSystemSimulationSpace.Local;
+            vel.x = new ParticleSystem.MinMaxCurve(0.15f * _worldScale * _facingSign);
+            vel.y = new ParticleSystem.MinMaxCurve(0f);
+            vel.z = new ParticleSystem.MinMaxCurve(0f);
+            vel.orbitalX = new ParticleSystem.MinMaxCurve(0f);
+            vel.orbitalY = new ParticleSystem.MinMaxCurve(0f);
+            vel.orbitalZ = new ParticleSystem.MinMaxCurve(-3.6f * _facingSign);
+            vel.radial = new ParticleSystem.MinMaxCurve(0.35f * _worldScale);
+
+            ConfigureSizeCurve(ps, new[]
+            {
+                new Keyframe(0.00f, 0.45f),
+                new Keyframe(0.30f, 1.10f),
+                new Keyframe(1.00f, 0.15f)
+            });
+
+            ConfigureFadeGradient(ps, windCol, 0.08f, 0.35f);
+            ConfigureRotationOverLifetime(ps, -240f * _facingSign);
+
+            Material mat = CreateAdditiveParticleMaterial(tex);
+            ParticleSystemRenderer renderer = ps.GetComponent<ParticleSystemRenderer>();
+            renderer.renderMode = ParticleSystemRenderMode.Billboard;
+            renderer.sharedMaterial = mat;
+            renderer.sortingOrder = sortingOrder;
+
+            _systems.Add(ps);
+        }
+
+        private void CreateMainSlashSystem(Texture2D tex, Color color, int sortingOrder)
+        {
+            ParticleSystem ps = CreateChildParticleSystem("MainSlash", Vector3.zero);
+
+            Color sparkCol = color;
+            sparkCol.a *= 0.62f;
+
+            ParticleSystem.MainModule main = ps.main;
+            main.duration = _duration;
+            main.loop = false;
+            main.playOnAwake = false;
+            main.simulationSpace = ParticleSystemSimulationSpace.Local;
+            main.startLifetime = _duration * 0.60f;
+            main.startSpeed = 1.15f * _worldScale;
+            main.startSize = 0.14f * _worldScale;
+            main.startColor = sparkCol;
+            main.maxParticles = 12;
+
+            ConfigureSingleBurst(ps, 6);
+
+            ParticleSystem.ShapeModule shape = ps.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Cone;
+            shape.angle = 32f;
+            shape.radius = 0.10f * _worldScale;
+            shape.rotation = new Vector3(0f, _facingSign >= 0f ? 90f : -90f, 0f);
+
+            ParticleSystem.VelocityOverLifetimeModule vel = ps.velocityOverLifetime;
+            vel.enabled = true;
+            vel.space = ParticleSystemSimulationSpace.Local;
+            vel.x = new ParticleSystem.MinMaxCurve(0.25f * _worldScale * _facingSign);
+            vel.y = new ParticleSystem.MinMaxCurve(0f);
+            vel.z = new ParticleSystem.MinMaxCurve(0f);
+            vel.speedModifier = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+                new Keyframe(0.0f, 1.15f),
+                new Keyframe(1.0f, 0.15f)));
+
+            ConfigureSizeCurve(ps, new[]
+            {
+                new Keyframe(0.00f, 0.55f),
+                new Keyframe(0.18f, 1.15f),
+                new Keyframe(1.00f, 0.00f)
+            });
+
+            ConfigureFadeGradient(ps, sparkCol, 0.04f, 0.30f);
+            ConfigureRotationOverLifetime(ps, -180f * _facingSign);
+
+            Material mat = CreateAdditiveParticleMaterial(tex);
+            ParticleSystemRenderer renderer = ps.GetComponent<ParticleSystemRenderer>();
+            renderer.renderMode = ParticleSystemRenderMode.Stretch;
+            renderer.lengthScale = 2.2f;
+            renderer.velocityScale = 0.25f;
+            renderer.sharedMaterial = mat;
+            renderer.sortingOrder = sortingOrder;
+
+            _systems.Add(ps);
+        }
+
+        private ParticleSystem CreateChildParticleSystem(string childName, Vector3 localPosition)
+        {
             GameObject child = new GameObject(childName);
             child.transform.SetParent(transform, false);
+            child.transform.localPosition = localPosition;
+            child.transform.localRotation = Quaternion.identity;
+            child.transform.localScale = Vector3.one;
+            return child.AddComponent<ParticleSystem>();
+        }
 
-            SpriteRenderer sr = child.AddComponent<SpriteRenderer>();
-            sr.sprite = sprite;
-            sr.color = baseColor;
-            sr.sortingOrder = sortingOrder;
+        private static void ConfigureSingleBurst(ParticleSystem ps, short count)
+        {
+            ParticleSystem.EmissionModule emission = ps.emission;
+            emission.enabled = true;
+            emission.rateOverTime = 0f;
+            emission.rateOverDistance = 0f;
+            emission.SetBursts(new[] { new ParticleSystem.Burst(0f, count) });
+        }
 
-            float maxExtent = Mathf.Max(0.01f, Mathf.Max(sprite.bounds.size.x, sprite.bounds.size.y));
-            float unitScale = _worldScale / maxExtent;
+        private static void ConfigureSizeCurve(ParticleSystem ps, Keyframe[] keys)
+        {
+            ParticleSystem.SizeOverLifetimeModule size = ps.sizeOverLifetime;
+            size.enabled = true;
+            size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(keys));
+        }
 
-            _layers.Add(new SlashLayer
+        private static void ConfigureFadeGradient(ParticleSystem ps, Color baseColor, float fadeInEnd, float fadeOutStart)
+        {
+            ParticleSystem.ColorOverLifetimeModule col = ps.colorOverLifetime;
+            col.enabled = true;
+            col.color = new ParticleSystem.MinMaxGradient(BuildAlphaGradient(baseColor, fadeInEnd, fadeOutStart));
+        }
+
+        private static Gradient BuildAlphaGradient(Color baseColor, float fadeInEnd, float fadeOutStart)
+        {
+            Gradient grad = new Gradient();
+            grad.SetKeys(
+                new[]
+                {
+                    new GradientColorKey(baseColor, 0f),
+                    new GradientColorKey(baseColor, fadeOutStart),
+                    new GradientColorKey(Color.black, 1f)
+                },
+                new[]
+                {
+                    new GradientAlphaKey(fadeInEnd <= 0f ? baseColor.a : 0.25f * baseColor.a, 0f),
+                    new GradientAlphaKey(baseColor.a, Mathf.Max(0.02f, fadeInEnd)),
+                    new GradientAlphaKey(0.95f * baseColor.a, fadeOutStart),
+                    new GradientAlphaKey(0f, 1f)
+                });
+            return grad;
+        }
+
+        private static void ConfigureRotationOverLifetime(ParticleSystem ps, float degreesPerSecond)
+        {
+            ParticleSystem.RotationOverLifetimeModule rot = ps.rotationOverLifetime;
+            rot.enabled = true;
+            rot.z = new ParticleSystem.MinMaxCurve(degreesPerSecond * Mathf.Deg2Rad);
+        }
+
+        private Material CreateAdditiveParticleMaterial(Texture tex)
+        {
+            Material mat = null;
+            RenderPipelineAsset rp = GraphicsSettings.currentRenderPipeline;
+            if (rp != null && rp.defaultParticleMaterial != null)
             {
-                Kind = kind,
-                Renderer = sr,
-                Transform = child.transform,
-                BaseColor = baseColor,
-                UnitScale = unitScale
-            });
+                mat = new Material(rp.defaultParticleMaterial);
+            }
+            else
+            {
+                Shader shader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
+                    ?? Shader.Find("Particles/Standard Unlit")
+                    ?? Shader.Find("Sprites/Default");
+                mat = new Material(shader);
+            }
+
+            if (tex != null)
+            {
+                if (mat.HasProperty(BaseMapId)) mat.SetTexture(BaseMapId, tex);
+                if (mat.HasProperty(MainTexId)) mat.SetTexture(MainTexId, tex);
+            }
+
+            if (mat.HasProperty(BaseColorId)) mat.SetColor(BaseColorId, Color.white);
+            if (mat.HasProperty(ColorId)) mat.SetColor(ColorId, Color.white);
+
+            // Configure Additive transparent blending so dark black backgrounds in KR textures vanish cleanly.
+            if (mat.HasProperty(SurfaceId)) mat.SetFloat(SurfaceId, 1f);
+            if (mat.HasProperty(BlendId)) mat.SetFloat(BlendId, 2f);
+            if (mat.HasProperty(BlendOpId)) mat.SetFloat(BlendOpId, (float)BlendOp.Add);
+            if (mat.HasProperty(SrcBlendId)) mat.SetFloat(SrcBlendId, (float)BlendMode.SrcAlpha);
+            if (mat.HasProperty(DstBlendId)) mat.SetFloat(DstBlendId, (float)BlendMode.One);
+            if (mat.HasProperty(SrcBlendAlphaId)) mat.SetFloat(SrcBlendAlphaId, (float)BlendMode.One);
+            if (mat.HasProperty(DstBlendAlphaId)) mat.SetFloat(DstBlendAlphaId, (float)BlendMode.One);
+            if (mat.HasProperty(ZWriteId)) mat.SetFloat(ZWriteId, 0f);
+            if (mat.HasProperty(CullId)) mat.SetFloat(CullId, 0f);
+
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.DisableKeyword("_ALPHATEST_ON");
+            mat.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+            mat.DisableKeyword("_ALPHAMODULATE_ON");
+            mat.SetOverrideTag("RenderType", "Transparent");
+            mat.renderQueue = (int)RenderQueue.Transparent;
+
+            _runtimeMaterials.Add(mat);
+            return mat;
         }
 
         private void Update()
@@ -248,7 +574,7 @@ namespace RPGWaifuPluzze.Unity
         }
 
         /// <summary>
-        /// Advances the slash animation by deltaTime and destroys the runtime GameObject on completion.
+        /// Advances the slash particle effect by deltaTime and destroys the runtime GameObject on completion.
         /// Exposed for deterministic EditMode lifecycle and leak testing.
         /// </summary>
         public void AdvanceTime(float deltaTime)
@@ -261,10 +587,18 @@ namespace RPGWaifuPluzze.Unity
             if (deltaTime > 0f)
             {
                 _elapsed += deltaTime;
+                if (!Application.isPlaying)
+                {
+                    for (int i = 0; i < _systems.Count; i++)
+                    {
+                        ParticleSystem ps = _systems[i];
+                        if (ps != null)
+                        {
+                            ps.Simulate(deltaTime, false, false, false);
+                        }
+                    }
+                }
             }
-
-            float t = Mathf.Clamp01(_elapsed / _duration);
-            EvaluateAtNormalizedTime(t);
 
             if (_elapsed >= _duration)
             {
@@ -273,108 +607,10 @@ namespace RPGWaifuPluzze.Unity
             }
         }
 
-        private void EvaluateAtNormalizedTime(float t)
-        {
-            for (int i = 0; i < _layers.Count; i++)
-            {
-                SlashLayer layer = _layers[i];
-                if (layer.Renderer == null || layer.Transform == null)
-                {
-                    continue;
-                }
-
-                switch (layer.Kind)
-                {
-                    case LayerKind.MainSlash:
-                        EvaluateMainSlash(layer, t);
-                        break;
-                    case LayerKind.BladeTrail:
-                        EvaluateBladeTrail(layer, t);
-                        break;
-                    case LayerKind.WindTrail:
-                        EvaluateWindTrail(layer, t);
-                        break;
-                }
-            }
-        }
-
-        private static void EvaluateMainSlash(SlashLayer layer, float t)
-        {
-            float scaleMult = t < 0.35f
-                ? Mathf.Lerp(0.55f, 1.18f, EaseOutCubic(t / 0.35f))
-                : Mathf.Lerp(1.18f, 1.30f, (t - 0.35f) / 0.65f);
-
-            float angleZ = Mathf.Lerp(28f, -22f, EaseOutCubic(t));
-            float alpha = ComputeAlphaEnvelope(t, 0.10f, 0.35f, 0.85f);
-
-            float s = layer.UnitScale * scaleMult;
-            layer.Transform.localScale = new Vector3(s, s, 1f);
-            layer.Transform.localRotation = Quaternion.Euler(0f, 0f, angleZ);
-            SetLayerAlpha(layer, alpha);
-        }
-
-        private void EvaluateBladeTrail(SlashLayer layer, float t)
-        {
-            float ease = EaseOutCubic(t);
-            float scaleX = 1.35f * layer.UnitScale * Mathf.Lerp(0.65f, 1.15f, ease);
-            float scaleY = 0.68f * layer.UnitScale * Mathf.Lerp(1.0f, 0.55f, t);
-            float posX = Mathf.Lerp(-0.18f * _worldScale, 0.22f * _worldScale, ease);
-            float alpha = ComputeAlphaEnvelope(t, 0.08f, 0.22f, 0.65f);
-
-            layer.Transform.localPosition = new Vector3(posX, 0f, 0f);
-            layer.Transform.localScale = new Vector3(scaleX, scaleY, 1f);
-            layer.Transform.localRotation = Quaternion.Euler(0f, 0f, -18f);
-            SetLayerAlpha(layer, alpha);
-        }
-
-        private static void EvaluateWindTrail(SlashLayer layer, float t)
-        {
-            float scaleMult = Mathf.Lerp(0.72f, 1.55f, EaseOutCubic(t));
-            float angleZ = Mathf.Lerp(18f, -34f, EaseOutCubic(t));
-            float alpha = ComputeAlphaEnvelope(t, 0.14f, 0.32f, 1.00f);
-
-            float s = layer.UnitScale * scaleMult;
-            layer.Transform.localScale = new Vector3(s, s, 1f);
-            layer.Transform.localRotation = Quaternion.Euler(0f, 0f, angleZ);
-            SetLayerAlpha(layer, alpha);
-        }
-
-        private static void SetLayerAlpha(SlashLayer layer, float envelopeAlpha)
-        {
-            Color c = layer.BaseColor;
-            c.a = layer.BaseColor.a * Mathf.Clamp01(envelopeAlpha);
-            layer.Renderer.color = c;
-        }
-
-        private static float ComputeAlphaEnvelope(float t, float fadeInEnd, float fadeOutStart, float fadeOutEnd)
-        {
-            if (t <= fadeInEnd)
-            {
-                return fadeInEnd > 0f ? Mathf.Clamp01(t / fadeInEnd) : 1f;
-            }
-
-            if (t <= fadeOutStart)
-            {
-                return 1f;
-            }
-
-            if (t >= fadeOutEnd)
-            {
-                return 0f;
-            }
-
-            return 1f - Mathf.Clamp01((t - fadeOutStart) / Mathf.Max(0.001f, fadeOutEnd - fadeOutStart));
-        }
-
-        private static float EaseOutCubic(float t)
-        {
-            float inv = 1f - Mathf.Clamp01(t);
-            return 1f - inv * inv * inv;
-        }
-
         private void DestroyRuntimeRoot()
         {
             ReleaseActiveCount();
+            ReleaseMaterials();
             if (Application.isPlaying)
             {
                 Destroy(gameObject);
@@ -388,6 +624,29 @@ namespace RPGWaifuPluzze.Unity
         private void OnDestroy()
         {
             ReleaseActiveCount();
+            ReleaseMaterials();
+        }
+
+        private void ReleaseMaterials()
+        {
+            for (int i = 0; i < _runtimeMaterials.Count; i++)
+            {
+                Material mat = _runtimeMaterials[i];
+                if (mat == null)
+                {
+                    continue;
+                }
+
+                if (Application.isPlaying)
+                {
+                    Destroy(mat);
+                }
+                else
+                {
+                    DestroyImmediate(mat);
+                }
+            }
+            _runtimeMaterials.Clear();
         }
 
         private void ReleaseActiveCount()
