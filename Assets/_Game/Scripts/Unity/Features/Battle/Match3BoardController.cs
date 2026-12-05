@@ -178,9 +178,14 @@ namespace RPGWaifuPluzze.Unity
         // Thao chot 2026-12-04: No toi da 100.
         public int rageMax = 100;
 
-        [Header("Animation (Prompt 48)")]
-        // Toc do roi mac dinh: 0.1 giay / 1 o (Thao chinh trong Inspector neu muon nhanh/cham hon).
-        public float fallSecondsPerCell = 0.1f;
+        [Header("Animation (Prompt 48 / 53)")]
+        public const float NewGemFallMinDuration = 0.30f; // Thoi gian roi toi thieu cho gem moi spawn tu tren board (game cu BoardManager.cs dong 1384: isNewGem ? .30f : 0)
+        // Toc do roi giong game cu (Match3RPG BoardManager.cs dong 21): 0.07 giay / 1 o.
+        public float fallSecondsPerCell = 0.07f;
+        // Thoi gian roi toi thieu cho gem cu (Match3RPG BoardManager.cs dong 22: gemFallMinDuration = 0.20f).
+        public float fallMinDuration = 0.20f;
+        // Thoi gian roi toi da (Match3RPG BoardManager.cs dong 23: gemFallMaxDuration = 0.50f).
+        public float fallMaxDuration = 0.50f;
 
         [Header("Arena Animation (Prompt 49)")]
         public Transform heroRoot;
@@ -3129,7 +3134,7 @@ namespace RPGWaifuPluzze.Unity
                             Rect = survivor.rectTransform,
                             StartPos = startPos,
                             EndPos = endPos,
-                            Duration = GetFallDurationForCells(writeRow - r)
+                            Duration = GetFallDurationForCells(writeRow - r, isNewGem: false)
                         });
                     }
                     writeRow--;
@@ -3153,7 +3158,7 @@ namespace RPGWaifuPluzze.Unity
                         Rect = reused.rectTransform,
                         StartPos = startPos,
                         EndPos = endPos,
-                        Duration = GetFallDurationForCells(r - startRow)
+                        Duration = GetFallDurationForCells(r - startRow, isNewGem: true)
                     });
                 }
             }
@@ -3161,9 +3166,17 @@ namespace RPGWaifuPluzze.Unity
             return falls;
         }
 
-        public float GetFallDurationForCells(int cellsFallen)
+        public float GetFallDurationForCells(int cellsFallen, bool isNewGem = false)
         {
-            return Mathf.Max(0, cellsFallen) * Mathf.Max(0f, fallSecondsPerCell);
+            if (cellsFallen <= 0 || fallSecondsPerCell <= 0f)
+            {
+                return 0f;
+            }
+
+            float minBase = Mathf.Max(0f, fallMinDuration);
+            float minimumDuration = Mathf.Max(minBase, isNewGem ? NewGemFallMinDuration : 0f);
+            float maximumDuration = Mathf.Max(minimumDuration, fallMaxDuration);
+            return Mathf.Clamp(cellsFallen * fallSecondsPerCell, minimumDuration, maximumDuration);
         }
 
         private bool ShouldAnimateFalls()

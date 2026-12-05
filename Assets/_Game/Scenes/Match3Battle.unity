@@ -7790,7 +7790,9 @@ MonoBehaviour:
   hpPerGem: 50
   manaMax: 250
   rageMax: 100
-  fallSecondsPerCell: 0.1
+  fallSecondsPerCell: 0.07
+  fallMinDuration: 0.2
+  fallMaxDuration: 0.5
   heroRoot: {fileID: 1205281098}
   bossPlaceholderRect: {fileID: 1282718759}
   runSpeed: 2.1
