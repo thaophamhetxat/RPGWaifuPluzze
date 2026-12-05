@@ -58,6 +58,12 @@ namespace RPGWaifuPluzze.Unity
         public TMP_Text coinRewardText;
         public TMP_Text gemRewardText;
 
+        [Header("Normal Attack Effect (Prompt 51)")]
+        public Sprite normalAttackSlashMainSprite;
+        public Sprite normalAttackSlashTrailSprite;
+        public Sprite normalAttackSlashWindSprite;
+        public float normalAttackEffectScale = 2.4f;
+
         private void Start()
         {
             RefreshBattleFromConfig();
@@ -138,9 +144,23 @@ namespace RPGWaifuPluzze.Unity
                 attackDuration = ResolveClipLength(animator, AttackClipName);
             }
 
-            if (attackDuration > 0f)
+            if (attackDuration <= 0f)
             {
-                yield return new WaitForSeconds(attackDuration);
+                attackDuration = NormalAttackSlashEffect.DefaultDurationSeconds;
+            }
+
+            float hitDelay = attackDuration * 0.45f;
+            if (hitDelay > 0f)
+            {
+                yield return new WaitForSeconds(hitDelay);
+            }
+
+            SpawnNormalAttackEffect(attackDuration);
+
+            float remaining = Mathf.Max(0f, attackDuration - hitDelay);
+            if (remaining > 0f)
+            {
+                yield return new WaitForSeconds(remaining);
             }
 
             SceneNavigator navigator = GetComponent<SceneNavigator>();
@@ -158,6 +178,37 @@ namespace RPGWaifuPluzze.Unity
                 Debug.LogError("[BattleController] SceneNavigator is missing; cannot open Match3Battle.", this);
                 isAttacking = false;
             }
+        }
+
+        private void SpawnNormalAttackEffect(float attackDuration)
+        {
+            if (bossPlaceholder == null)
+            {
+                return;
+            }
+
+            Camera cam = Camera.main;
+            Vector3 toCam = cam != null
+                ? (cam.transform.position - bossPlaceholder.position).normalized
+                : Vector3.forward;
+            float offsetDistance = bossPlaceholder.lossyScale.z * 0.5f + 0.15f;
+            Vector3 hitPos = bossPlaceholder.position + toCam * offsetDistance;
+
+            Vector3 attackDir = heroRoot != null
+                ? bossPlaceholder.position - heroRoot.position
+                : Vector3.left;
+            attackDir.y = 0f;
+            attackDir.z = 0f;
+
+            NormalAttackSlashEffect.Spawn(
+                hitPos,
+                attackDir,
+                normalAttackSlashMainSprite,
+                normalAttackSlashTrailSprite,
+                normalAttackSlashWindSprite,
+                attackDuration,
+                normalAttackEffectScale,
+                cam);
         }
 
         private static float ResolveClipLength(Animator animator, string clipName)

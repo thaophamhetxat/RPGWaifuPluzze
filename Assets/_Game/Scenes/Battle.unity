@@ -1678,6 +1678,10 @@ MonoBehaviour:
   heroMpFillImage: {fileID: 834843537}
   coinRewardText: {fileID: 1656581257}
   gemRewardText: {fileID: 541605058}
+  normalAttackSlashMainSprite: {fileID: 21300000, guid: cd8b0388938c6ab47903d7db8dfbe162, type: 3}
+  normalAttackSlashTrailSprite: {fileID: 21300000, guid: b8083dc48905c0e418641318a36b1d97, type: 3}
+  normalAttackSlashWindSprite: {fileID: 21300000, guid: b2e98198a1601214bb211ca220daa0fd, type: 3}
+  normalAttackEffectScale: 2.4
 --- !u!1 &411052319
 GameObject:
   m_ObjectHideFlags: 0

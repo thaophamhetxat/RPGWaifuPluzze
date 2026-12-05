@@ -183,6 +183,12 @@ namespace RPGWaifuPluzze.Unity
         public float attackStopDistance = 1.2f;
         public float bossTurnDelaySeconds = 0.8f;
 
+        [Header("Normal Attack Effect (Prompt 51)")]
+        public Sprite normalAttackSlashMainSprite;
+        public Sprite normalAttackSlashTrailSprite;
+        public Sprite normalAttackSlashWindSprite;
+        public float normalAttackEffectScale = 2.1f;
+
         private GemType[,] _grid;
         private SpecialKind[,] _specials;
         private Image[,] _gemImages;
@@ -3330,7 +3336,7 @@ namespace RPGWaifuPluzze.Unity
                 yield return null;
             }
 
-            float attackDuration = 0.65f;
+            float attackDuration = NormalAttackSlashEffect.DefaultDurationSeconds;
             if (animator != null && animator.runtimeAnimatorController != null)
             {
                 animator.Play(HeroAttackStateName, 0, 0f);
@@ -3349,6 +3355,7 @@ namespace RPGWaifuPluzze.Unity
             }
 
             ApplyPendingHeroAttackDamage(pendingAtkDamage);
+            SpawnHeroNormalAttackEffect(homePos, attackDuration);
 
             float remaining = Mathf.Max(0f, attackDuration - hitDelay);
             if (remaining > 0f)
@@ -3381,6 +3388,37 @@ namespace RPGWaifuPluzze.Unity
                 animator.Play(HeroStanceStateName, 0, 0f);
                 animator.Update(0f);
             }
+        }
+
+        private void SpawnHeroNormalAttackEffect(Vector3 heroHomePos, float attackDuration)
+        {
+            Vector3 hitPos;
+            if (bossPlaceholderRect != null)
+            {
+                hitPos = NormalAttackSlashEffect.ResolveRectTransformWorldPosition(
+                    bossPlaceholderRect,
+                    heroHomePos.z,
+                    Camera.main,
+                    0.35f);
+            }
+            else
+            {
+                hitPos = new Vector3(ResolveBossWorldXAtHeroZ(heroHomePos.z), heroHomePos.y + 0.9f, heroHomePos.z + 0.35f);
+            }
+
+            Vector3 attackDir = heroRoot != null ? hitPos - heroRoot.position : Vector3.left;
+            attackDir.y = 0f;
+            attackDir.z = 0f;
+
+            NormalAttackSlashEffect.Spawn(
+                hitPos,
+                attackDir,
+                normalAttackSlashMainSprite,
+                normalAttackSlashTrailSprite,
+                normalAttackSlashWindSprite,
+                attackDuration,
+                normalAttackEffectScale,
+                Camera.main);
         }
 
         private void RefreshAllGemViews()
