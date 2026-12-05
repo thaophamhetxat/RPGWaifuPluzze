@@ -276,9 +276,9 @@ namespace RPGWaifuPluzze.Unity
             bladeColor.a *= 0.72f;
 
             ParticleSystem.MainModule main = ps.main;
-            main.duration = _duration;
-            main.loop = false;
             main.playOnAwake = false;
+            main.loop = false;
+            main.duration = _duration;
             main.simulationSpace = ParticleSystemSimulationSpace.Local;
             main.startLifetime = _duration * 0.52f;
             main.startSpeed = 0.12f * _worldScale;
@@ -353,9 +353,9 @@ namespace RPGWaifuPluzze.Unity
             windCol.a *= 0.42f;
 
             ParticleSystem.MainModule main = ps.main;
-            main.duration = _duration;
-            main.loop = false;
             main.playOnAwake = false;
+            main.loop = false;
+            main.duration = _duration;
             main.simulationSpace = ParticleSystemSimulationSpace.Local;
             main.startLifetime = _duration * 0.85f;
             main.startSpeed = 0.45f * _worldScale;
@@ -411,9 +411,9 @@ namespace RPGWaifuPluzze.Unity
             sparkCol.a *= 0.62f;
 
             ParticleSystem.MainModule main = ps.main;
-            main.duration = _duration;
-            main.loop = false;
             main.playOnAwake = false;
+            main.loop = false;
+            main.duration = _duration;
             main.simulationSpace = ParticleSystemSimulationSpace.Local;
             main.startLifetime = _duration * 0.60f;
             main.startSpeed = 1.15f * _worldScale;
@@ -468,7 +468,12 @@ namespace RPGWaifuPluzze.Unity
             child.transform.localPosition = localPosition;
             child.transform.localRotation = Quaternion.identity;
             child.transform.localScale = Vector3.one;
-            return child.AddComponent<ParticleSystem>();
+
+            ParticleSystem ps = child.AddComponent<ParticleSystem>();
+            ParticleSystem.MainModule main = ps.main;
+            main.playOnAwake = false;
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            return ps;
         }
 
         private static void ConfigureSingleBurst(ParticleSystem ps, short count)
