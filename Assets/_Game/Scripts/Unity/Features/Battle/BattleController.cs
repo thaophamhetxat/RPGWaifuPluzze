@@ -32,16 +32,18 @@ namespace RPGWaifuPluzze.Unity
         public Transform heroRoot;
         public Transform bossPlaceholder;
         public RuntimeAnimatorController heroAnimatorController;
+        public RuntimeAnimatorController bossAnimatorController;
         public GameObject facialPrefab;
         public CostumeConfig[] costumes;
         // Số chỉnh prototype — màu tối cho khối vuông placeholder boss trước khi thay bằng BossConfig.prefab.
         public Color bossPlaceholderColor = new Color(0.16f, 0.13f, 0.18f, 1f);
         // Số chỉnh prototype — tốc độ hero chạy tới boss (đo HeroRoot.x=1.65 -> BossPlaceholder.x=-1.65, quãng đường 2.10u / 2.1f ~ 1.0s).
         public float runSpeed = 2.1f;
-        // Số chỉnh prototype — khoảng cách dừng trước tâm boss (BossPlaceholder scale.x=1.15 -> bán kính 0.575, dừng cách mép ~0.625u để chém).
+        // Số chỉnh prototype — khoảng cách dừng trước tâm boss (dừng cách tâm ~1.2u trước mõm Sói để chém).
         public float stopDistance = 1.2f;
 
         private GameObject currentHeroModel;
+        private GameObject currentBossModel;
         private bool isAttacking;
 
         [Header("Stage & Boss UI")]
@@ -77,7 +79,7 @@ namespace RPGWaifuPluzze.Unity
 
         public void SetupBattleStage()
         {
-            ApplyBossPlaceholderTint();
+            SpawnActiveBoss();
             SpawnActiveHero();
         }
 
@@ -196,11 +198,17 @@ namespace RPGWaifuPluzze.Unity
             }
 
             Camera cam = Camera.main;
+            Renderer bossRenderer = bossPlaceholder.GetComponentInChildren<Renderer>();
+            Vector3 bossCenter = bossRenderer != null
+                ? bossRenderer.bounds.center
+                : bossPlaceholder.position + Vector3.up * 0.9f;
             Vector3 toCam = cam != null
-                ? (cam.transform.position - bossPlaceholder.position).normalized
+                ? (cam.transform.position - bossCenter).normalized
                 : Vector3.forward;
-            float offsetDistance = bossPlaceholder.lossyScale.z * 0.5f + 0.15f;
-            Vector3 hitPos = bossPlaceholder.position + toCam * offsetDistance;
+            float offsetDistance = bossRenderer != null
+                ? Mathf.Max(0.45f, bossRenderer.bounds.extents.z * 0.5f + 0.15f)
+                : bossPlaceholder.lossyScale.z * 0.5f + 0.15f;
+            Vector3 hitPos = bossCenter + toCam * offsetDistance;
 
             Vector3 attackDir = heroRoot != null
                 ? bossPlaceholder.position - heroRoot.position
@@ -236,6 +244,77 @@ namespace RPGWaifuPluzze.Unity
             }
 
             return 0f;
+        }
+
+        private void SpawnActiveBoss()
+        {
+            if (bossPlaceholder == null)
+            {
+                return;
+            }
+
+            BossConfig boss = stageConfig != null ? stageConfig.boss : null;
+            if (boss == null || boss.prefab == null)
+            {
+                ApplyBossPlaceholderTint();
+                return;
+            }
+
+            for (int i = bossPlaceholder.childCount - 1; i >= 0; i--)
+            {
+                Transform existing = bossPlaceholder.GetChild(i);
+                existing.SetParent(null, false);
+                Destroy(existing.gameObject);
+            }
+
+            GameObject spawned = GameRoot.Instance != null && GameRoot.Instance.BossFactory != null
+                ? GameRoot.Instance.BossFactory.Create(boss.bossId, bossPlaceholder, new[] { boss })
+                : Instantiate(boss.prefab, bossPlaceholder);
+
+            if (spawned == null)
+            {
+                ApplyBossPlaceholderTint();
+                return;
+            }
+
+            currentBossModel = spawned;
+            spawned.transform.localPosition = Vector3.zero;
+            spawned.transform.localRotation = Quaternion.identity;
+            spawned.transform.localScale = Vector3.one;
+
+            AlignBossModelToParentGround(bossPlaceholder, spawned);
+
+            if (bossAnimatorController != null)
+            {
+                Animator bossAnim = spawned.GetComponentInChildren<Animator>(true) ?? spawned.AddComponent<Animator>();
+                bossAnim.runtimeAnimatorController = bossAnimatorController;
+            }
+        }
+
+        private static void AlignBossModelToParentGround(Transform root, GameObject model)
+        {
+            if (root == null || model == null)
+            {
+                return;
+            }
+
+            Renderer[] renderers = model.GetComponentsInChildren<Renderer>(true);
+            if (renderers.Length == 0)
+            {
+                return;
+            }
+
+            Bounds bounds = renderers[0].bounds;
+            for (int i = 1; i < renderers.Length; i++)
+            {
+                bounds.Encapsulate(renderers[i].bounds);
+            }
+
+            float worldDeltaY = root.position.y - bounds.min.y;
+            float scaleY = Mathf.Max(0.001f, root.lossyScale.y);
+            Vector3 localPos = model.transform.localPosition;
+            localPos.y += worldDeltaY / scaleY;
+            model.transform.localPosition = localPos;
         }
 
         private void ApplyBossPlaceholderTint()

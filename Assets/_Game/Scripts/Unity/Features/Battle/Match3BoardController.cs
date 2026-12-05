@@ -194,6 +194,10 @@ namespace RPGWaifuPluzze.Unity
         public float attackStopDistance = 1.2f;
         public float bossTurnDelaySeconds = 0.8f;
 
+        [Header("Boss 3D Model (Prompt 55)")]
+        public Transform bossRoot;
+        public RuntimeAnimatorController bossAnimatorController;
+
         [Header("Normal Attack Effect (Prompt 51)")]
         public Sprite normalAttackSlashMainSprite;
         public Sprite normalAttackSlashTrailSprite;
@@ -229,6 +233,7 @@ namespace RPGWaifuPluzze.Unity
         private Coroutine _fallCoroutine;
         private Coroutine _skillTurnCoroutine;
         private Coroutine _isaiahAttackCoroutine;
+        private GameObject _currentBossModel;
 
         private int turnCount;
         private int bossCurrentHp;
@@ -423,6 +428,7 @@ namespace RPGWaifuPluzze.Unity
             }
 
             BuildGemSprites();
+            SpawnActiveBoss();
             _grid = GenerateBoardWithoutMatches(BoardSize, BoardSize);
             _specials = new SpecialKind[BoardSize, BoardSize];
             SpawnGemViews();
@@ -1442,7 +1448,50 @@ namespace RPGWaifuPluzze.Unity
             const float lungeOutDuration = 0.16f;
             const float lungeReturnDuration = 0.16f;
 
-            if (bossPlaceholderRect != null)
+            if (bossRoot != null)
+            {
+                Vector3 bossHomePos = bossRoot.position;
+                float dirToHero = heroRoot != null && !Mathf.Approximately(heroRoot.position.x, bossHomePos.x)
+                    ? Mathf.Sign(heroRoot.position.x - bossHomePos.x)
+                    : 1f;
+                Vector3 bossLungePos = bossHomePos + new Vector3(dirToHero * 0.55f, 0f, 0f);
+
+                float t = 0f;
+                while (t < lungeOutDuration)
+                {
+                    t += Time.deltaTime;
+                    bossRoot.position = Vector3.Lerp(bossHomePos, bossLungePos, Mathf.Clamp01(t / lungeOutDuration));
+                    yield return null;
+                }
+                bossRoot.position = bossLungePos;
+
+                ApplyPendingBossAttackDamage(pendingBossAtkDamage);
+
+                Vector3 heroHomePos = heroRoot != null ? heroRoot.position : Vector3.zero;
+                bool hasHero = heroRoot != null;
+                Vector3 heroKnockPos = heroHomePos + new Vector3(dirToHero * 0.12f, 0f, 0f);
+
+                t = 0f;
+                while (t < lungeReturnDuration)
+                {
+                    t += Time.deltaTime;
+                    float alpha = Mathf.Clamp01(t / lungeReturnDuration);
+                    bossRoot.position = Vector3.Lerp(bossLungePos, bossHomePos, alpha);
+                    if (hasHero)
+                    {
+                        float hitCurve = Mathf.Sin(alpha * Mathf.PI);
+                        heroRoot.position = Vector3.Lerp(heroHomePos, heroKnockPos, hitCurve);
+                    }
+                    yield return null;
+                }
+
+                bossRoot.position = bossHomePos;
+                if (hasHero)
+                {
+                    heroRoot.position = heroHomePos;
+                }
+            }
+            else if (bossPlaceholderRect != null)
             {
                 Vector2 homeAnchored = bossPlaceholderRect.anchoredPosition;
                 Vector2 lungeAnchored = homeAnchored + new Vector2(-45f, 0f);
@@ -3273,6 +3322,11 @@ namespace RPGWaifuPluzze.Unity
 
         public float ResolveBossWorldXAtHeroZ(float heroZ)
         {
+            if (bossRoot != null)
+            {
+                return bossRoot.position.x;
+            }
+
             if (bossPlaceholderRect != null)
             {
                 Canvas canvas = bossPlaceholderRect.GetComponentInParent<Canvas>();
@@ -3594,18 +3648,93 @@ namespace RPGWaifuPluzze.Unity
             }
         }
 
-        private Vector3 ResolveIsaiahBossHitWorldPosition(Vector3 isaiahHomePos)
+        private void SpawnActiveBoss()
         {
+            if (bossRoot == null)
+            {
+                return;
+            }
+
+            BossConfig boss = stageConfig != null ? stageConfig.boss : null;
+            if (boss == null || boss.prefab == null)
+            {
+                return;
+            }
+
+            for (int i = bossRoot.childCount - 1; i >= 0; i--)
+            {
+                Transform existing = bossRoot.GetChild(i);
+                existing.SetParent(null, false);
+                Destroy(existing.gameObject);
+            }
+
+            GameObject spawned = GameRoot.Instance != null && GameRoot.Instance.BossFactory != null
+                ? GameRoot.Instance.BossFactory.Create(boss.bossId, bossRoot, new[] { boss })
+                : Instantiate(boss.prefab, bossRoot);
+
+            if (spawned == null)
+            {
+                return;
+            }
+
+            _currentBossModel = spawned;
+            spawned.transform.localPosition = Vector3.zero;
+            spawned.transform.localRotation = Quaternion.identity;
+            spawned.transform.localScale = Vector3.one;
+
+            Renderer[] renderers = spawned.GetComponentsInChildren<Renderer>(true);
+            if (renderers.Length > 0)
+            {
+                Bounds bounds = renderers[0].bounds;
+                for (int i = 1; i < renderers.Length; i++)
+                {
+                    bounds.Encapsulate(renderers[i].bounds);
+                }
+
+                float worldDeltaY = bossRoot.position.y - bounds.min.y;
+                float scaleY = Mathf.Max(0.001f, bossRoot.lossyScale.y);
+                Vector3 localPos = spawned.transform.localPosition;
+                localPos.y += worldDeltaY / scaleY;
+                spawned.transform.localPosition = localPos;
+            }
+
+            if (bossAnimatorController != null)
+            {
+                Animator bossAnim = spawned.GetComponentInChildren<Animator>(true) ?? spawned.AddComponent<Animator>();
+                bossAnim.runtimeAnimatorController = bossAnimatorController;
+            }
+        }
+
+        private Vector3 ResolveBossHitWorldPosition(Vector3 attackerHomePos, float towardsCameraOffset)
+        {
+            if (bossRoot != null)
+            {
+                Renderer bossRenderer = bossRoot.GetComponentInChildren<Renderer>();
+                Vector3 center = bossRenderer != null
+                    ? bossRenderer.bounds.center
+                    : bossRoot.position + Vector3.up * 0.9f;
+                Camera cam = Camera.main;
+                Vector3 toCam = cam != null
+                    ? (cam.transform.position - center).normalized
+                    : Vector3.forward;
+                return center + toCam * towardsCameraOffset;
+            }
+
             if (bossPlaceholderRect != null)
             {
                 return NormalAttackSlashEffect.ResolveRectTransformWorldPosition(
                     bossPlaceholderRect,
-                    isaiahHomePos.z,
+                    attackerHomePos.z,
                     Camera.main,
-                    0.40f);
+                    towardsCameraOffset);
             }
 
-            return new Vector3(ResolveBossWorldXAtHeroZ(isaiahHomePos.z), isaiahHomePos.y + 0.9f, isaiahHomePos.z + 0.40f);
+            return new Vector3(ResolveBossWorldXAtHeroZ(attackerHomePos.z), attackerHomePos.y + 0.9f, attackerHomePos.z + towardsCameraOffset);
+        }
+
+        private Vector3 ResolveIsaiahBossHitWorldPosition(Vector3 isaiahHomePos)
+        {
+            return ResolveBossHitWorldPosition(isaiahHomePos, 0.40f);
         }
 
         private void SpawnIsaiahNormalAttackEffect(Vector3 isaiahHomePos, float effectDuration)
@@ -3633,19 +3762,7 @@ namespace RPGWaifuPluzze.Unity
 
         private void SpawnHeroNormalAttackEffect(Vector3 heroHomePos, float attackDuration)
         {
-            Vector3 hitPos;
-            if (bossPlaceholderRect != null)
-            {
-                hitPos = NormalAttackSlashEffect.ResolveRectTransformWorldPosition(
-                    bossPlaceholderRect,
-                    heroHomePos.z,
-                    Camera.main,
-                    0.35f);
-            }
-            else
-            {
-                hitPos = new Vector3(ResolveBossWorldXAtHeroZ(heroHomePos.z), heroHomePos.y + 0.9f, heroHomePos.z + 0.35f);
-            }
+            Vector3 hitPos = ResolveBossHitWorldPosition(heroHomePos, 0.35f);
 
             Vector3 attackDir = heroRoot != null ? hitPos - heroRoot.position : Vector3.left;
             attackDir.y = 0f;
