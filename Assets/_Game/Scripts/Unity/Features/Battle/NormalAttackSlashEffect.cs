@@ -19,6 +19,11 @@ namespace RPGWaifuPluzze.Unity
         public static readonly Color BladeTrailColor = new Color(0.55f, 0.88f, 1.00f, 0.95f);
         public static readonly Color WindSlashColor = new Color(0.76f, 0.95f, 1.00f, 0.85f);
 
+        // Holy white / pale gold palette for Isaiah (never red).
+        public static readonly Color IsaiahMainColor = new Color(1.00f, 0.99f, 0.90f, 1.00f);
+        public static readonly Color IsaiahTrailColor = new Color(1.00f, 0.93f, 0.68f, 0.95f);
+        public static readonly Color IsaiahWindColor = new Color(1.00f, 0.95f, 0.78f, 0.85f);
+
         private enum LayerKind
         {
             MainSlash = 0,
@@ -51,6 +56,7 @@ namespace RPGWaifuPluzze.Unity
         public bool IsFinished => _isFinished;
         public int LayerCount => _layers.Count;
         public float FacingSign => _facingSign;
+        public string EffectTag { get; private set; } = "Hero";
 
         /// <summary>
         /// Projects a UI RectTransform center (e.g., BossPlaceholderPanel) into world space
@@ -128,7 +134,12 @@ namespace RPGWaifuPluzze.Unity
             Sprite windTrailSprite,
             float durationSeconds = DefaultDurationSeconds,
             float worldScale = DefaultWorldScale,
-            Camera referenceCamera = null)
+            Camera referenceCamera = null,
+            Color? mainColor = null,
+            Color? trailColor = null,
+            Color? windColor = null,
+            int sortingOrderOffset = 0,
+            string effectTag = "Hero")
         {
             if (mainSlashSprite == null && bladeTrailSprite == null && windTrailSprite == null)
             {
@@ -160,7 +171,12 @@ namespace RPGWaifuPluzze.Unity
                 windTrailSprite,
                 durationSeconds,
                 worldScale,
-                facingSign);
+                facingSign,
+                mainColor ?? MainSlashColor,
+                trailColor ?? BladeTrailColor,
+                windColor ?? WindSlashColor,
+                sortingOrderOffset,
+                string.IsNullOrEmpty(effectTag) ? "Hero" : effectTag);
 
             return effect;
         }
@@ -171,13 +187,19 @@ namespace RPGWaifuPluzze.Unity
             Sprite windTrailSprite,
             float durationSeconds,
             float worldScale,
-            float facingSign)
+            float facingSign,
+            Color mainColor,
+            Color trailColor,
+            Color windColor,
+            int sortingOrderOffset,
+            string effectTag)
         {
             _duration = Mathf.Max(MinDurationSeconds, durationSeconds);
             _worldScale = Mathf.Max(0.1f, worldScale);
             _elapsed = 0f;
             _facingSign = facingSign;
             _isFinished = false;
+            EffectTag = effectTag;
 
             if (!_countedActive)
             {
@@ -185,9 +207,9 @@ namespace RPGWaifuPluzze.Unity
                 _countedActive = true;
             }
 
-            AddLayerIfPresent(LayerKind.WindTrail, "WindTrail", windTrailSprite, WindSlashColor, 100);
-            AddLayerIfPresent(LayerKind.BladeTrail, "BladeTrail", bladeTrailSprite, BladeTrailColor, 101);
-            AddLayerIfPresent(LayerKind.MainSlash, "MainSlash", mainSlashSprite, MainSlashColor, 102);
+            AddLayerIfPresent(LayerKind.WindTrail, "WindTrail", windTrailSprite, windColor, 100 + sortingOrderOffset);
+            AddLayerIfPresent(LayerKind.BladeTrail, "BladeTrail", bladeTrailSprite, trailColor, 101 + sortingOrderOffset);
+            AddLayerIfPresent(LayerKind.MainSlash, "MainSlash", mainSlashSprite, mainColor, 102 + sortingOrderOffset);
 
             EvaluateAtNormalizedTime(0f);
         }

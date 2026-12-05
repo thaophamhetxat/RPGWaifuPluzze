@@ -7802,6 +7802,10 @@ MonoBehaviour:
   normalAttackSlashTrailSprite: {fileID: 21300000, guid: b8083dc48905c0e418641318a36b1d97, type: 3}
   normalAttackSlashWindSprite: {fileID: 21300000, guid: b2e98198a1601214bb211ca220daa0fd, type: 3}
   normalAttackEffectScale: 2.1
+  isaiahAttackHitStarSprite: {fileID: 21300000, guid: ead929361e5eca54f9e0408536b34fb6, type: 3}
+  isaiahAttackHitLightSprite: {fileID: 21300000, guid: a0a56bc07317e7a45abd1e32ca29fac3, type: 3}
+  isaiahAttackHitWaveSprite: {fileID: 21300000, guid: be71a642b68352541aaca9bc6d8d9587, type: 3}
+  isaiahAttackEffectScale: 2
 --- !u!1 &1854021001
 GameObject:
   m_ObjectHideFlags: 0

@@ -200,6 +200,12 @@ namespace RPGWaifuPluzze.Unity
         public Sprite normalAttackSlashWindSprite;
         public float normalAttackEffectScale = 2.1f;
 
+        [Header("Isaiah Normal Attack Effect (Prompt 54)")]
+        public Sprite isaiahAttackHitStarSprite;
+        public Sprite isaiahAttackHitLightSprite;
+        public Sprite isaiahAttackHitWaveSprite;
+        public float isaiahAttackEffectScale = 2.0f;
+
         private GemType[,] _grid;
         private SpecialKind[,] _specials;
         private Image[,] _gemImages;
@@ -221,6 +227,7 @@ namespace RPGWaifuPluzze.Unity
         private int _pendingBossAtkDamage;
         private Coroutine _fallCoroutine;
         private Coroutine _skillTurnCoroutine;
+        private Coroutine _isaiahAttackCoroutine;
 
         private int turnCount;
         private int bossCurrentHp;
@@ -357,6 +364,11 @@ namespace RPGWaifuPluzze.Unity
                 StopCoroutine(_skillTurnCoroutine);
                 _skillTurnCoroutine = null;
             }
+            if (_isaiahAttackCoroutine != null)
+            {
+                StopCoroutine(_isaiahAttackCoroutine);
+                _isaiahAttackCoroutine = null;
+            }
             bool needsArenaFallback = heroRoot == null
                 || bossManaSegments == null
                 || bossManaSegments.Length == 0
@@ -428,6 +440,11 @@ namespace RPGWaifuPluzze.Unity
             {
                 StopCoroutine(_skillTurnCoroutine);
                 _skillTurnCoroutine = null;
+            }
+            if (_isaiahAttackCoroutine != null)
+            {
+                StopCoroutine(_isaiahAttackCoroutine);
+                _isaiahAttackCoroutine = null;
             }
             _isFalling = false;
             _isCombatAnimating = false;
@@ -3334,6 +3351,41 @@ namespace RPGWaifuPluzze.Unity
             RefreshHud();
         }
 
+        /// <summary>
+        /// Sat thuong don danh thuong cua Isaiah (1 nhat duy nhat, Prompt 54):
+        /// max(1, Atk Isaiah - Def boss x (1 - pen Isaiah / 100)).
+        /// Chi so Isaiah hien la so TAM tu Hero_Isaiah.asset (Atk 100, pen 0 — cho Thao chot so that).
+        /// </summary>
+        public static int CalculateIsaiahNormalAttackDamage(int isaiahAtk, int bossDef, int isaiahPen)
+        {
+            float effectiveDef = bossDef * (1f - isaiahPen / 100f);
+            return Mathf.Max(1, Mathf.RoundToInt(isaiahAtk - effectiveDef));
+        }
+
+        private int ResolveIsaiahNormalAttackDamage()
+        {
+            if (supportHeroConfig == null || stageConfig == null || stageConfig.boss == null)
+            {
+                return 0;
+            }
+
+            int effectiveBossDef = stageConfig.boss.defense + bossTempDefenseBonus;
+            return CalculateIsaiahNormalAttackDamage(supportHeroConfig.attack, effectiveBossDef, supportHeroConfig.pen);
+        }
+
+        private void ApplyIsaiahNormalAttackDamage(int damage)
+        {
+            if (damage <= 0)
+            {
+                return;
+            }
+
+            int before = bossCurrentHp;
+            bossCurrentHp = Mathf.Max(0, bossCurrentHp - damage);
+            Debug.Log($"[Match3Board] ISAIAH NORMAL ATTACK -> damage {damage}, boss HP {before} -> {bossCurrentHp}");
+            RefreshHud();
+        }
+
         private IEnumerator PlayHeroAttackRoutine(int pendingAtkDamage)
         {
             if (pendingAtkDamage <= 0)
@@ -3341,12 +3393,37 @@ namespace RPGWaifuPluzze.Unity
                 yield break;
             }
 
+            int isaiahDamage = ResolveIsaiahNormalAttackDamage();
             if (heroRoot == null)
             {
                 ApplyPendingHeroAttackDamage(pendingAtkDamage);
+                ApplyIsaiahNormalAttackDamage(isaiahDamage);
                 yield break;
             }
 
+            bool isaiahDone = true;
+            if (supportHero != null && isaiahDamage > 0)
+            {
+                isaiahDone = false;
+                _isaiahAttackCoroutine = StartCoroutine(PlayIsaiahAttackRoutine(isaiahDamage, () => isaiahDone = true));
+            }
+            else if (isaiahDamage > 0)
+            {
+                ApplyIsaiahNormalAttackDamage(isaiahDamage);
+            }
+
+            yield return PlayMainHeroAttackRoutine(pendingAtkDamage);
+
+            while (!isaiahDone)
+            {
+                yield return null;
+            }
+
+            _isaiahAttackCoroutine = null;
+        }
+
+        private IEnumerator PlayMainHeroAttackRoutine(int pendingAtkDamage)
+        {
             Animator animator = heroRoot.GetComponent<Animator>();
             Vector3 homePos = heroRoot.position;
             float bossX = ResolveBossWorldXAtHeroZ(homePos.z);
@@ -3428,6 +3505,113 @@ namespace RPGWaifuPluzze.Unity
                 animator.Play(HeroStanceStateName, 0, 0f);
                 animator.Update(0f);
             }
+        }
+
+        private IEnumerator PlayIsaiahAttackRoutine(int isaiahDamage, System.Action onComplete)
+        {
+            try
+            {
+                if (supportHero == null || isaiahDamage <= 0)
+                {
+                    yield break;
+                }
+
+                Transform isaiahTf = supportHero.transform;
+                Vector3 homePos = isaiahTf.position;
+                float bossX = ResolveBossWorldXAtHeroZ(homePos.z);
+                float stopX = ComputeHeroAttackStopX(homePos.x, bossX, Mathf.Max(0.1f, attackStopDistance));
+                float speed = Mathf.Max(0.01f, runSpeed);
+
+                supportHero.PlayRun();
+                while (!Mathf.Approximately(isaiahTf.position.x, stopX))
+                {
+                    Vector3 pos = isaiahTf.position;
+                    float nextX = Mathf.MoveTowards(pos.x, stopX, speed * Time.deltaTime);
+                    isaiahTf.position = new Vector3(nextX, pos.y, pos.z);
+                    if (Mathf.Approximately(nextX, stopX))
+                    {
+                        break;
+                    }
+
+                    yield return null;
+                }
+
+                supportHero.PlayNormalAttack();
+                float resolved = supportHero.ResolveNormalAttackClipLength();
+                float attackDuration = resolved > 0f ? resolved : NormalAttackSlashEffect.DefaultDurationSeconds;
+                float hitDelay = attackDuration * 0.45f;
+                if (hitDelay > 0f)
+                {
+                    yield return new WaitForSeconds(hitDelay);
+                }
+
+                ApplyIsaiahNormalAttackDamage(isaiahDamage);
+                float effectDuration = Mathf.Clamp(attackDuration, 0.5f, 1.2f);
+                SpawnIsaiahNormalAttackEffect(homePos, effectDuration);
+
+                float remaining = Mathf.Max(0f, attackDuration - hitDelay);
+                if (remaining > 0f)
+                {
+                    yield return new WaitForSeconds(remaining);
+                }
+
+                supportHero.PlayRun();
+                while (!Mathf.Approximately(isaiahTf.position.x, homePos.x))
+                {
+                    Vector3 pos = isaiahTf.position;
+                    float nextX = Mathf.MoveTowards(pos.x, homePos.x, speed * Time.deltaTime);
+                    isaiahTf.position = new Vector3(nextX, pos.y, pos.z);
+                    if (Mathf.Approximately(nextX, homePos.x))
+                    {
+                        break;
+                    }
+
+                    yield return null;
+                }
+
+                isaiahTf.position = homePos;
+                supportHero.PlayBattleStance();
+            }
+            finally
+            {
+                onComplete?.Invoke();
+            }
+        }
+
+        private void SpawnIsaiahNormalAttackEffect(Vector3 isaiahHomePos, float effectDuration)
+        {
+            Vector3 hitPos;
+            if (bossPlaceholderRect != null)
+            {
+                hitPos = NormalAttackSlashEffect.ResolveRectTransformWorldPosition(
+                    bossPlaceholderRect,
+                    isaiahHomePos.z,
+                    Camera.main,
+                    0.40f);
+            }
+            else
+            {
+                hitPos = new Vector3(ResolveBossWorldXAtHeroZ(isaiahHomePos.z), isaiahHomePos.y + 0.9f, isaiahHomePos.z + 0.40f);
+            }
+
+            Vector3 attackDir = supportHero != null ? hitPos - supportHero.transform.position : Vector3.left;
+            attackDir.y = 0f;
+            attackDir.z = 0f;
+
+            NormalAttackSlashEffect.Spawn(
+                hitPos,
+                attackDir,
+                isaiahAttackHitStarSprite,
+                isaiahAttackHitLightSprite,
+                isaiahAttackHitWaveSprite,
+                effectDuration,
+                isaiahAttackEffectScale,
+                Camera.main,
+                NormalAttackSlashEffect.IsaiahMainColor,
+                NormalAttackSlashEffect.IsaiahTrailColor,
+                NormalAttackSlashEffect.IsaiahWindColor,
+                sortingOrderOffset: 5,
+                effectTag: "Isaiah");
         }
 
         private void SpawnHeroNormalAttackEffect(Vector3 heroHomePos, float attackDuration)

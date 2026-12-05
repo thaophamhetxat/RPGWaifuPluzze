@@ -34,6 +34,9 @@ namespace RPGWaifuPluzze.Unity
         [Header("Animation")]
         public string battleStanceStateName = "Astand";
         public string skillCastStateName = "Skill1";
+        public string runStateName = "Run";
+        public string normalAttackStateName = "Attack1";
+        public string normalAttackClipName = "Hero_Isaiah@Attack1_Attack1";
 
         private Animator _animator;
 
@@ -114,6 +117,49 @@ namespace RPGWaifuPluzze.Unity
             if (_animator != null && _animator.runtimeAnimatorController != null)
             {
                 _animator.Play(skillCastStateName, 0, 0f);
+            }
+        }
+
+        public void PlayBattleStance()
+        {
+            PlayStateImmediate(battleStanceStateName);
+        }
+
+        public void PlayRun()
+        {
+            PlayStateImmediate(runStateName);
+        }
+
+        public void PlayNormalAttack()
+        {
+            PlayStateImmediate(normalAttackStateName);
+        }
+
+        public float ResolveNormalAttackClipLength()
+        {
+            if (_animator == null || _animator.runtimeAnimatorController == null)
+            {
+                return 0f;
+            }
+
+            AnimationClip[] clips = _animator.runtimeAnimatorController.animationClips;
+            for (int i = 0; i < clips.Length; i++)
+            {
+                if (clips[i] != null && clips[i].name == normalAttackClipName)
+                {
+                    return clips[i].length;
+                }
+            }
+
+            return 0f;
+        }
+
+        private void PlayStateImmediate(string stateName)
+        {
+            if (_animator != null && _animator.runtimeAnimatorController != null && !string.IsNullOrEmpty(stateName))
+            {
+                _animator.Play(stateName, 0, 0f);
+                _animator.Update(0f);
             }
         }
 
