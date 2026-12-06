@@ -15,10 +15,10 @@ namespace RPGWaifuPluzze.Unity
         public const float DefaultWorldScale = 2.2f;
         private const float MinDurationSeconds = 0.05f;
 
-        // Bright white / subtle ice-silver palette for normal attacks (per KR reference video).
-        public static readonly Color MainSlashColor = new Color(0.95f, 0.98f, 1.00f, 1.00f);
-        public static readonly Color BladeTrailColor = new Color(0.75f, 0.92f, 1.00f, 0.95f);
-        public static readonly Color WindSlashColor = new Color(0.85f, 0.95f, 1.00f, 0.85f);
+        // Saturated ice-blue palette for normal attacks (stands out clearly against grey gothic arena).
+        public static readonly Color MainSlashColor = new Color(0.55f, 0.85f, 1.00f, 1.00f);
+        public static readonly Color BladeTrailColor = new Color(0.35f, 0.70f, 1.00f, 0.95f);
+        public static readonly Color WindSlashColor = new Color(0.65f, 0.88f, 1.00f, 0.85f);
 
         // Bright red palette for critical hits (same geometry/timing/scale, color-only change).
         public static readonly Color CritSlashColor = new Color(1.00f, 0.25f, 0.20f, 1.00f);
