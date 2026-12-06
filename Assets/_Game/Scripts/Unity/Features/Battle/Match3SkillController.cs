@@ -6,8 +6,8 @@ namespace RPGWaifuPluzze.Unity
 {
     /// <summary>
     /// Kich hoat skill tren thanh skill man Match-3 (Prompt 43).
-    /// - Doc du lieu skill tu SkillConfig (D02): energyKind + energyCost (tieu No / Mana), cooldownSeconds (hoi chieu), level/maxLevel (sat thuong).
-    /// - Kiem Vu la skill duy nhat co du du lieu; Trong Kich / Ho The (du lieu trong/0) va Lac Hong (bi dong) bam khong co tac dung.
+    /// - Doc du lieu skill tu SkillConfig (D02): energyKind + energyCost (tieu No / Mana), cooldownSeconds (hoi chieu), level/maxLevel (sat thuong / khien).
+    /// - Kiem Vu (Skill 1), Trong Kich (Skill 2), Ho The (Skill 3) da co du du lieu; Lac Hong (bi dong) bam khong co tac dung.
     /// - Skill la 1 lan di cua hero: dung xong thi het luot hero (bonus turn neu con, neu khong boss danh tra).
     /// - Chay mau cua Kiem Vu TAM THOI KHONG CO (Thao chot 2026-12-04 22:02).
     /// Gan tren GameObject SkillBarPanel; goi board controller qua API public (khong vong tham chieu nguoc).
@@ -149,6 +149,23 @@ namespace RPGWaifuPluzze.Unity
             else
             {
                 Debug.Log($"[Match3SkillController] '{skill.skillId}' chua cau hinh energyKind ('{skill.energyKind}') — bo qua.");
+                return;
+            }
+
+            // (7b) Skill phong thu tao khien theo % Max HP hero (Prompt 66 — Ho The):
+            //   - doc shieldMaxHpPercent + shieldDurationTurns tu SkillConfig asset (khong hardcode % trong code);
+            //   - hoi chieu theo cooldownSeconds (Ho The = 10s);
+            //   - pha A mua anh sang vang quanh hero -> pha B dap manh kiem xuong dat + kich hoat khien + chuyen luot.
+            if (skill.shieldMaxHpPercent > 0f)
+            {
+                int shieldAmount = CalculateSkillShield(skill.shieldMaxHpPercent, heroConfig.hp);
+                int shieldTurns = Mathf.Max(1, skill.shieldDurationTurns);
+                Debug.Log($"[Match3SkillController] '{skill.skillId}' Lv{skill.level}: shield {skill.shieldMaxHpPercent:0.##}% MaxHP ({heroConfig.hp}) -> +{shieldAmount} shield ({shieldTurns} turns) (spent {skill.energyCost} {skill.energyKind})");
+
+                cooldownRemaining[skillIndex] = skill.cooldownSeconds;
+                RefreshSkillIcons();
+
+                boardController.ExecuteActiveHeroShieldSkill(skill.skillId, shieldAmount, shieldTurns);
                 return;
             }
 
@@ -310,6 +327,20 @@ namespace RPGWaifuPluzze.Unity
         public static int CalculateSkillDamage(float damagePercent, int heroAtk, int bossDef, int heroPen)
         {
             return Mathf.Max(1, Mathf.RoundToInt(damagePercent / 100f * heroAtk - bossDef * (1f - heroPen / 100f)));
+        }
+
+        /// <summary>
+        /// Gia tri khien tu skill phong thu (vd Ho The — Prompt 66) = RoundToInt(shieldMaxHpPercent / 100f x heroMaxHp).
+        /// Doc shieldMaxHpPercent tu SkillConfig asset (khong hardcode % trong code).
+        /// </summary>
+        public static int CalculateSkillShield(float shieldMaxHpPercent, int heroMaxHp)
+        {
+            if (shieldMaxHpPercent <= 0f || heroMaxHp <= 0)
+            {
+                return 0;
+            }
+
+            return Mathf.Max(1, Mathf.RoundToInt(shieldMaxHpPercent / 100f * heroMaxHp));
         }
     }
 }

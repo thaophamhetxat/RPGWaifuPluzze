@@ -6377,6 +6377,17 @@ MonoBehaviour:
   trongKichEffectScale: 2.3
   trongKichEffectDuration: 1
   trongKichChargeSeconds: 0.5
+  hoTheLightRainSprite: {fileID: 21300000, guid: 055e990fc7148c849a2106e2becda1eb,
+    type: 3}
+  hoTheLightMotesSprite: {fileID: 21300000, guid: b47c9e3bb16a3374f8ebabf8c182f7c8,
+    type: 3}
+  hoTheGroundCrackSprite: {fileID: 21300000, guid: 0b40f88bd7b2c4e49ab1ffc16029a010,
+    type: 3}
+  hoTheShockwaveSprite: {fileID: 21300000, guid: 1a6315be90aadca46939fa409234c35e,
+    type: 3}
+  hoTheEffectScale: 2.3
+  hoTheEffectDuration: 1.2
+  hoTheRainSeconds: 0.7
 --- !u!1 &1777867189
 GameObject:
   m_ObjectHideFlags: 0

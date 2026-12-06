@@ -63,10 +63,15 @@ namespace RPGWaifuPluzze.Unity
         private const string HeroRunStateName = "Run";
         private const string HeroSkill1StateName = "Skill1";
         private const string HeroSkill2StateName = "Skill2";
+        private const string HeroSkill3StateName = "Skill3";
+        private const string HeroSkill3SlamStateName = "Skill3_Slam";
         public const string HeroSkill1ClipName = "Hero_Clause_Traitor@Skill1_Skill1";
         public const string HeroSkill2ClipName = "Hero_Clause_Traitor@Skill2_Skill2";
+        public const string HeroSkill3RainClipName = "Hero_Clause_Traitor@Skill3_Skill3-1";
+        public const string HeroSkill3SlamClipName = "Hero_Clause_Traitor@Skill3_Skill3-3";
         public const string KiemVuSkillId = "kiem_vu";
         public const string TrongKichSkillId = "trong_kich";
+        public const string HoTheSkillId = "ho_the";
         public const int HeroNormalAttackSlashCount = 3;
         private static readonly string[] HeroAttackStateNames = { "Attack1_1", "Attack1_2", "Attack1_3" };
         private static readonly string[] HeroAttackClipNames =
@@ -234,6 +239,15 @@ namespace RPGWaifuPluzze.Unity
         public float trongKichEffectDuration = TrongKichSkillEffect.DefaultDurationSeconds;
         public float trongKichChargeSeconds = TrongKichSkillEffect.ChargePhaseSeconds;
 
+        [Header("Ho The Skill Effect (Prompt 66)")]
+        public Sprite hoTheLightRainSprite;
+        public Sprite hoTheLightMotesSprite;
+        public Sprite hoTheGroundCrackSprite;
+        public Sprite hoTheShockwaveSprite;
+        public float hoTheEffectScale = HoTheSkillEffect.DefaultWorldScale;
+        public float hoTheEffectDuration = HoTheSkillEffect.DefaultDurationSeconds;
+        public float hoTheRainSeconds = HoTheSkillEffect.RainPhaseSeconds;
+
         private GemType[,] _grid;
         private SpecialKind[,] _specials;
         private Image[,] _gemImages;
@@ -273,8 +287,11 @@ namespace RPGWaifuPluzze.Unity
         private TurnOwner currentTurnOwner;
         private bool isHeroTurn;
         private int bonusTurns;
-        // Khien cua hero chinh (Prompt 45): chan sat thuong boss truoc HP, reset moi tran. Boss khong co khien.
+        // Khien cua hero chinh (Prompt 45 / Prompt 66): 1 pool khien duy nhat chan sat thuong boss truoc HP, reset moi tran.
+        // Ho The cong don vao heroShield hien co va dat lai hen gio heroShieldRemainingTurns (3 luot ca hero + boss).
         private int heroShield;
+        private int heroShieldRemainingTurns;
+        private int _heroShieldGrantedTurn = -1;
         private int lastSupportCastTurn;
         private Color _heroHpFillBaseColor = Color.white;
         private Color _heroHpTextBaseColor = Color.white;
@@ -308,6 +325,7 @@ namespace RPGWaifuPluzze.Unity
         public bool IsHeroTurn => isHeroTurn;
         public int BonusTurns => bonusTurns;
         public int HeroShield => heroShield;
+        public int HeroShieldRemainingTurns => heroShieldRemainingTurns;
         public Vector2Int FocusedCell => _focusedCell;
         public int ActiveFocusArrowCount
         {
@@ -414,6 +432,8 @@ namespace RPGWaifuPluzze.Unity
             isHeroTurn = true;
             bonusTurns = 0;
             heroShield = 0;
+            heroShieldRemainingTurns = 0;
+            _heroShieldGrantedTurn = -1;
             lastSupportCastTurn = 0;
             _boardLocked = false;
             _isFalling = false;
@@ -1224,6 +1244,133 @@ namespace RPGWaifuPluzze.Unity
                 Camera.main);
         }
 
+        /// <summary>
+        /// Cong khien cua skill phong thu (Prompt 66 — Ho The) vao heroShield hien co va dat lai hen gio luot cho toan bo khien.
+        /// </summary>
+        public void ApplyHeroShieldSkill(int shieldAmount, int durationTurns)
+        {
+            if (IsBoardLocked || shieldAmount <= 0)
+            {
+                return;
+            }
+
+            int shieldBefore = heroShield;
+            heroShield += shieldAmount;
+            heroShieldRemainingTurns = Mathf.Max(1, durationTurns);
+            _heroShieldGrantedTurn = turnCount;
+            Debug.Log($"[Match3Board] SKILL shield +{shieldAmount} ({shieldBefore} -> {heroShield}), remainingTurns={heroShieldRemainingTurns} (castTurn={turnCount})");
+            RefreshHud();
+        }
+
+        /// <summary>
+        /// Thuc thi skill tao khien chu dong cua hero (Prompt 66 — Ho The):
+        /// - Pha A (0.0s .. ~0.7s): mua anh sang vang do xuong quanh hero + animation Skill3-1.
+        /// - Pha B (~0.7s .. ~1.2s): hero dap manh kiem xuong dat (Skill3-3 + song xung kich) + kich hoat khien ngay luc dap -> chuyen luot.
+        /// </summary>
+        public void ExecuteActiveHeroShieldSkill(string skillId, int shieldAmount, int durationTurns)
+        {
+            if (string.Equals(skillId, HoTheSkillId, System.StringComparison.OrdinalIgnoreCase))
+            {
+                if (Application.isPlaying && isActiveAndEnabled)
+                {
+                    Select(NoSelection);
+                    _isCombatAnimating = true;
+                    if (_skillTurnCoroutine != null)
+                    {
+                        StopCoroutine(_skillTurnCoroutine);
+                    }
+                    _skillTurnCoroutine = StartCoroutine(ExecuteHoTheSkillRoutine(shieldAmount, durationTurns));
+                    return;
+                }
+
+                TriggerHoTheSkillPresentation();
+                ApplyHeroShieldSkill(shieldAmount, durationTurns);
+                EndHeroTurnAfterSkill();
+                return;
+            }
+
+            ApplyHeroShieldSkill(shieldAmount, durationTurns);
+            EndHeroTurnAfterSkill();
+        }
+
+        private IEnumerator ExecuteHoTheSkillRoutine(int shieldAmount, int durationTurns)
+        {
+            float totalDur = hoTheEffectDuration > 0f ? hoTheEffectDuration : HoTheSkillEffect.DefaultDurationSeconds;
+            float rainDur = Mathf.Clamp(hoTheRainSeconds, 0f, totalDur * 0.78f);
+
+            TriggerHoTheSkillPresentation();
+
+            if (rainDur > 0f)
+            {
+                yield return new WaitForSeconds(rainDur);
+            }
+
+            Animator animator = ResolveHeroAnimator();
+            if (animator != null && animator.runtimeAnimatorController != null)
+            {
+                animator.Play(HeroSkill3SlamStateName, 0, 0f);
+                animator.Update(0f);
+            }
+
+            _isCombatAnimating = false;
+            ApplyHeroShieldSkill(shieldAmount, durationTurns);
+            _isCombatAnimating = true;
+
+            float remain = Mathf.Max(0f, totalDur - rainDur);
+            if (remain > 0f)
+            {
+                yield return new WaitForSeconds(remain);
+            }
+
+            ResetHeroStanceIfAlive();
+            yield return FinishHeroActionAndAdvanceTurnRoutine();
+            _isCombatAnimating = false;
+            _skillTurnCoroutine = null;
+        }
+
+        public HoTheSkillEffect TriggerHoTheSkillPresentation()
+        {
+            float totalDur = hoTheEffectDuration > 0f ? hoTheEffectDuration : HoTheSkillEffect.DefaultDurationSeconds;
+            float rainDur = Mathf.Clamp(hoTheRainSeconds, 0f, totalDur * 0.78f);
+
+            Animator animator = ResolveHeroAnimator();
+            if (animator != null && animator.runtimeAnimatorController != null)
+            {
+                animator.Play(HeroSkill3StateName, 0, 0f);
+                animator.Update(0f);
+            }
+
+            Vector3 heroEffectPos = ResolveHeroEffectWorldPosition(0.35f);
+            Vector3 heroGroundPos = ResolveHeroGroundWorldPosition(0.35f);
+
+            return HoTheSkillEffect.Spawn(
+                heroEffectPos,
+                heroGroundPos,
+                hoTheLightRainSprite,
+                hoTheLightMotesSprite,
+                hoTheGroundCrackSprite,
+                hoTheShockwaveSprite,
+                totalDur,
+                rainDur,
+                hoTheEffectScale,
+                Camera.main);
+        }
+
+        private Vector3 ResolveHeroGroundWorldPosition(float towardsCameraOffset)
+        {
+            if (heroRoot == null)
+            {
+                return Vector3.zero;
+            }
+
+            Vector3 ground = heroRoot.position;
+            Camera cam = Camera.main;
+            Vector3 toCam = cam != null
+                ? (cam.transform.position - ground).normalized
+                : Vector3.forward;
+            return ground + toCam * towardsCameraOffset;
+        }
+
         private Vector3 ResolveHeroEffectWorldPosition(float towardsCameraOffset)
         {
             if (heroRoot == null)
@@ -1602,6 +1749,11 @@ namespace RPGWaifuPluzze.Unity
             int before = heroCurrentHp;
             int shieldBefore = heroShield;
             int hpDamage = AbsorbWithShield(totalDamage, heroShield, out heroShield);
+            if (heroShield <= 0)
+            {
+                heroShieldRemainingTurns = 0;
+                _heroShieldGrantedTurn = -1;
+            }
             heroCurrentHp = Mathf.Max(0, heroCurrentHp - hpDamage);
             Debug.Log($"[Match3Board] BOSS ATTACK SLASH (turn {turnCount}): damage {totalDamage}, shield {shieldBefore} -> {heroShield}, hero HP {before} -> {heroCurrentHp}");
 
@@ -1862,7 +2014,14 @@ namespace RPGWaifuPluzze.Unity
         /// </summary>
         private void OnTurnStarted()
         {
-            if (supportHeroConfig == null || _boardLocked)
+            if (_boardLocked)
+            {
+                return;
+            }
+
+            TickHeroShieldTurnOnTurnStarted();
+
+            if (supportHeroConfig == null)
             {
                 return;
             }
@@ -1884,6 +2043,41 @@ namespace RPGWaifuPluzze.Unity
             if (supportHero != null)
             {
                 supportHero.PlaySkillCast();
+            }
+        }
+
+        /// <summary>
+        /// Dem nguoc hen gio khien Ho The (Prompt 66) moi khi bat dau 1 luot moi (ca luot hero + luot boss).
+        /// Luot dau tien ngay sau khi tung Ho The (turnCount == _heroShieldGrantedTurn + 1) la luot hieu luc thu 1;
+        /// sau du 3 luot hieu luc thi heroShieldRemainingTurns ve 0 va toan bo heroShield bien mat (ve 0).
+        /// </summary>
+        private void TickHeroShieldTurnOnTurnStarted()
+        {
+            if (heroShield <= 0)
+            {
+                heroShieldRemainingTurns = 0;
+                _heroShieldGrantedTurn = -1;
+                return;
+            }
+
+            if (heroShieldRemainingTurns <= 0)
+            {
+                return;
+            }
+
+            if (_heroShieldGrantedTurn >= 0 && turnCount <= _heroShieldGrantedTurn + 1)
+            {
+                return;
+            }
+
+            heroShieldRemainingTurns = Mathf.Max(0, heroShieldRemainingTurns - 1);
+            if (heroShieldRemainingTurns <= 0)
+            {
+                int expiredShield = heroShield;
+                heroShield = 0;
+                _heroShieldGrantedTurn = -1;
+                Debug.Log($"[Match3Board] Turn {turnCount}: Hero shield EXPIRED ({expiredShield} -> 0)");
+                RefreshHud();
             }
         }
 

@@ -15,12 +15,16 @@ MonoBehaviour:
   skillId: ho_the
   displayName: "H\u1ED9 Th\u1EC3"
   icon: {fileID: 21300000, guid: 0535a0ff38a01d14b944a81818984480, type: 3}
-  description: 
-  skillType: 
-  cooldownSeconds: 0
-  energyCost: 0
-  energyKind: 
+  description: "M\u01B0a \xE1nh s\xE1ng \u0111\u1ED5 xu\u1ED1ng r\u1ED3i \u0111\u1EADp m\u1EA1nh xu\u1ED1ng \u0111\u1EA5t, t\u1EA1o khi\xEAn 20% Max HP trong 3 l\u01B0\u1EE3t."
+  skillType: "K\u1EF9 n\u0103ng Ch\u1EE7 \u0111\u1ED9ng / Ph\xF2ng th\u1EE7"
+  cooldownSeconds: 10
+  energyCost: 40
+  energyKind: Mana
   level: 2
   maxLevel: 10
+  damagePercentMin: 0
+  damagePercentMax: 0
+  shieldMaxHpPercent: 20
+  shieldDurationTurns: 3
   isPassive: 0
   unlockText: 

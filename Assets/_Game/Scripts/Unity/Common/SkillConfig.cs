@@ -20,6 +20,8 @@ namespace RPGWaifuPluzze.Unity
         public int maxLevel;
         public float damagePercentMin;
         public float damagePercentMax;
+        public float shieldMaxHpPercent;
+        public int shieldDurationTurns;
         public bool isPassive;
         public string unlockText;
     }
