@@ -1,6 +1,12 @@
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
 using UnityEngine;
 using UnityEngine.SceneManagement;
+#if UNITY_EDITOR
+using System.Collections.Generic;
+using System.IO;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+#endif
 
 namespace RPGWaifuPluzze.Unity
 {
@@ -276,6 +282,12 @@ namespace RPGWaifuPluzze.Unity
                 statusMessage = "Copied: " + json;
                 statusMessageTime = Time.unscaledTime;
             }
+#if UNITY_EDITOR
+            if (GUILayout.Button("Bake to Scene", GUILayout.Height(40)))
+            {
+                BakeToScene(out _);
+            }
+#endif
             GUILayout.EndHorizontal();
 
             if (!string.IsNullOrEmpty(statusMessage) && Time.unscaledTime - statusMessageTime < 5f)
@@ -309,6 +321,344 @@ namespace RPGWaifuPluzze.Unity
             GUILayout.EndHorizontal();
             return value;
         }
+
+#if UNITY_EDITOR
+        private const string PendingBakeScenePathKey = "RPGWaifuPluzze.DevTools.PendingBakeScenePath";
+        private const string PendingBakeJsonPathKey = "RPGWaifuPluzze.DevTools.PendingBakeJsonPath";
+
+        private static readonly string[] HeroCandidateNames = { "HeroRoot" };
+        private static readonly string[] IsaiahCandidateNames = { "SupportHeroRoot" };
+        private static readonly string[] Match3BossCandidateNames = { "BossRoot", "BossPlaceholder" };
+        private static readonly string[] DefaultBossCandidateNames = { "BossPlaceholder", "BossRoot" };
+
+        /// <summary>
+        /// Reads saved positions from CharacterPositions.json and bakes matching characters into the active Editor scene file.
+        /// In PlayMode, queues a deferred save upon exiting PlayMode so edits persist to the .unity asset cleanly.
+        /// </summary>
+        public bool BakeToScene(out string summary, string customJsonPath = null, bool saveScene = true)
+        {
+            bool ok = BakeActiveSceneFromJson(
+                out _,
+                out _,
+                out _,
+                out summary,
+                customJsonPath,
+                saveScene);
+            statusMessage = summary;
+            statusMessageTime = Time.unscaledTime;
+            Debug.Log("[DevTools] " + summary);
+            return ok;
+        }
+
+        public static bool BakeActiveSceneFromJson(
+            out int appliedCount,
+            out List<string> appliedNames,
+            out List<string> skippedNames,
+            out string summary,
+            string customJsonPath = null,
+            bool saveScene = true)
+        {
+            appliedCount = 0;
+            appliedNames = new List<string>();
+            skippedNames = new List<string>();
+
+            string jsonPath = !string.IsNullOrEmpty(customJsonPath)
+                ? customJsonPath
+                : CharacterPositionConfigStore.ProjectFilePath;
+
+            if (!TryReadPositionsFile(jsonPath, out CharacterPositionsFile file, out string readError))
+            {
+                summary = readError;
+                return false;
+            }
+
+            Scene activeScene = EditorSceneManager.GetActiveScene();
+            if (!activeScene.IsValid())
+            {
+                summary = "Bake thất bại: không có scene hợp lệ đang mở.";
+                return false;
+            }
+
+            appliedCount = ApplyEntriesToScene(activeScene, file, appliedNames, skippedNames);
+            if (appliedCount <= 0)
+            {
+                summary = string.Format(
+                    "Không có nhân vật nào để áp cho scene: {0} ({1})",
+                    activeScene.name,
+                    string.Join(", ", skippedNames));
+                return false;
+            }
+
+            string appliedText = string.Join(", ", appliedNames);
+            if (!Application.isPlaying)
+            {
+                EditorSceneManager.MarkSceneDirty(activeScene);
+                if (saveScene && !string.IsNullOrEmpty(activeScene.path))
+                {
+                    if (!EditorSceneManager.SaveScene(activeScene))
+                    {
+                        summary = "Bake thất bại khi lưu scene: " + activeScene.path;
+                        return false;
+                    }
+                }
+
+                summary = string.Format(
+                    "Đã áp vào scene: {0} — {1} nhân vật ({2})",
+                    activeScene.name,
+                    appliedCount,
+                    appliedText);
+                return true;
+            }
+
+            if (saveScene && !string.IsNullOrEmpty(activeScene.path))
+            {
+                SessionState.SetString(PendingBakeScenePathKey, activeScene.path);
+                SessionState.SetString(PendingBakeJsonPathKey, jsonPath);
+                EditorApplication.playModeStateChanged -= OnPlayModeStateChangedForBake;
+                EditorApplication.playModeStateChanged += OnPlayModeStateChangedForBake;
+            }
+
+            summary = string.Format(
+                "Đã áp vào scene: {0} — {1} nhân vật ({2}) [tự lưu .unity khi tắt Play]",
+                activeScene.name,
+                appliedCount,
+                appliedText);
+            return true;
+        }
+
+        private static bool TryReadPositionsFile(
+            string jsonPath,
+            out CharacterPositionsFile file,
+            out string error)
+        {
+            file = null;
+            error = string.Empty;
+
+            if (string.IsNullOrEmpty(jsonPath) || !File.Exists(jsonPath))
+            {
+                error = "Không tìm thấy file JSON: " + jsonPath;
+                return false;
+            }
+
+            try
+            {
+                string raw = File.ReadAllText(jsonPath);
+                if (string.IsNullOrWhiteSpace(raw))
+                {
+                    error = "File JSON rỗng: " + jsonPath;
+                    return false;
+                }
+
+                file = JsonUtility.FromJson<CharacterPositionsFile>(raw);
+                if (file == null || file.characters == null || file.characters.Count == 0)
+                {
+                    error = "File JSON không có dữ liệu nhân vật: " + jsonPath;
+                    return false;
+                }
+
+                return true;
+            }
+            catch (System.Exception ex)
+            {
+                file = null;
+                error = "Lỗi đọc JSON (" + jsonPath + "): " + ex.Message;
+                return false;
+            }
+        }
+
+        private static int ApplyEntriesToScene(
+            Scene scene,
+            CharacterPositionsFile file,
+            List<string> appliedNames,
+            List<string> skippedNames)
+        {
+            int appliedCount = 0;
+            bool isMatch3Scene = string.Equals(scene.name, "Match3Battle", System.StringComparison.OrdinalIgnoreCase);
+
+            ApplySingleCharacter(
+                scene,
+                file,
+                CharacterPositionConfigStore.HeroKey,
+                HeroCandidateNames,
+                appliedNames,
+                skippedNames,
+                ref appliedCount);
+            ApplySingleCharacter(
+                scene,
+                file,
+                CharacterPositionConfigStore.IsaiahKey,
+                IsaiahCandidateNames,
+                appliedNames,
+                skippedNames,
+                ref appliedCount);
+            ApplySingleCharacter(
+                scene,
+                file,
+                CharacterPositionConfigStore.BossKey,
+                isMatch3Scene ? Match3BossCandidateNames : DefaultBossCandidateNames,
+                appliedNames,
+                skippedNames,
+                ref appliedCount);
+
+            return appliedCount;
+        }
+
+        private static void ApplySingleCharacter(
+            Scene scene,
+            CharacterPositionsFile file,
+            string key,
+            string[] candidateNames,
+            List<string> appliedNames,
+            List<string> skippedNames,
+            ref int appliedCount)
+        {
+            CharacterPositionEntry entry = FindEntryForScene(file, scene.name, key);
+            if (entry == null)
+            {
+                skippedNames.Add(key + " (không có trong JSON)");
+                return;
+            }
+
+            Transform target = FindTransformInScene(scene, candidateNames);
+            if (target == null)
+            {
+                skippedNames.Add(key + " (không có trong scene)");
+                return;
+            }
+
+            if (!Application.isPlaying)
+            {
+                Undo.RecordObject(target, "Bake Character Position");
+            }
+
+            target.localPosition = entry.position;
+            Vector3 euler = target.localEulerAngles;
+            target.localEulerAngles = new Vector3(
+                euler.x,
+                CharacterPositionConfigStore.NormalizeAngle(entry.rotationY),
+                euler.z);
+
+            if (!Application.isPlaying)
+            {
+                EditorUtility.SetDirty(target);
+            }
+
+            appliedNames.Add(key + " (" + target.name + ")");
+            appliedCount++;
+        }
+
+        private static CharacterPositionEntry FindEntryForScene(
+            CharacterPositionsFile file,
+            string sceneName,
+            string key)
+        {
+            CharacterPositionEntry fallback = null;
+            for (int i = 0; i < file.characters.Count; i++)
+            {
+                CharacterPositionEntry item = file.characters[i];
+                if (item == null || !string.Equals(item.name, key, System.StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                if (string.Equals(item.scene, sceneName, System.StringComparison.OrdinalIgnoreCase))
+                {
+                    return item;
+                }
+
+                if (string.IsNullOrEmpty(item.scene) && fallback == null)
+                {
+                    fallback = item;
+                }
+            }
+
+            return fallback;
+        }
+
+        private static Transform FindTransformInScene(Scene scene, string[] candidateNames)
+        {
+            GameObject[] roots = scene.GetRootGameObjects();
+            for (int c = 0; c < candidateNames.Length; c++)
+            {
+                string candidate = candidateNames[c];
+                for (int r = 0; r < roots.Length; r++)
+                {
+                    Transform[] transforms = roots[r].GetComponentsInChildren<Transform>(true);
+                    for (int t = 0; t < transforms.Length; t++)
+                    {
+                        if (string.Equals(transforms[t].name, candidate, System.StringComparison.Ordinal))
+                        {
+                            return transforms[t];
+                        }
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        private static void OnPlayModeStateChangedForBake(PlayModeStateChange state)
+        {
+            if (state != PlayModeStateChange.EnteredEditMode)
+            {
+                return;
+            }
+
+            EditorApplication.playModeStateChanged -= OnPlayModeStateChangedForBake;
+            string pendingScenePath = SessionState.GetString(PendingBakeScenePathKey, string.Empty);
+            string pendingJsonPath = SessionState.GetString(PendingBakeJsonPathKey, string.Empty);
+            SessionState.EraseString(PendingBakeScenePathKey);
+            SessionState.EraseString(PendingBakeJsonPathKey);
+
+            if (string.IsNullOrEmpty(pendingScenePath))
+            {
+                return;
+            }
+
+            Scene activeScene = EditorSceneManager.GetActiveScene();
+            if (activeScene.IsValid() &&
+                string.Equals(activeScene.path, pendingScenePath, System.StringComparison.OrdinalIgnoreCase))
+            {
+                BakeActiveSceneFromJson(
+                    out _,
+                    out _,
+                    out _,
+                    out string summary,
+                    pendingJsonPath,
+                    saveScene: true);
+                Debug.Log("[DevTools] Play->Edit Bake: " + summary);
+                return;
+            }
+
+            if (!TryReadPositionsFile(pendingJsonPath, out CharacterPositionsFile file, out string readError))
+            {
+                Debug.LogWarning("[DevTools] Play->Edit Bake skipped: " + readError);
+                return;
+            }
+
+            Scene targetScene = EditorSceneManager.OpenScene(pendingScenePath, OpenSceneMode.Additive);
+            if (!targetScene.IsValid())
+            {
+                return;
+            }
+
+            var appliedNames = new List<string>();
+            var skippedNames = new List<string>();
+            int appliedCount = ApplyEntriesToScene(targetScene, file, appliedNames, skippedNames);
+            if (appliedCount > 0)
+            {
+                EditorSceneManager.MarkSceneDirty(targetScene);
+                EditorSceneManager.SaveScene(targetScene);
+                Debug.Log(string.Format(
+                    "[DevTools] Play->Edit Bake saved {0}: {1} nhân vật ({2})",
+                    targetScene.name,
+                    appliedCount,
+                    string.Join(", ", appliedNames)));
+            }
+
+            EditorSceneManager.CloseScene(targetScene, true);
+        }
+#endif
     }
 }
 #endif

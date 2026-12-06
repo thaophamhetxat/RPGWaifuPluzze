@@ -1,35 +1,35 @@
 {
-  "version": 1,
-  "characters": [
-    {
-      "name": "Hero",
-      "scene": "Match3Battle",
-      "position": {
-        "x": 0.8336,
-        "y": -0.5117,
-        "z": 0.0538
-      },
-      "rotationY": 266.79
-    },
-    {
-      "name": "Isaiah",
-      "scene": "Match3Battle",
-      "position": {
-        "x": 2.2228,
-        "y": -0.0976,
-        "z": 0.0103
-      },
-      "rotationY": 270.0
-    },
-    {
-      "name": "Boss",
-      "scene": "Match3Battle",
-      "position": {
-        "x": -1.6568,
-        "y": -0.5117,
-        "z": 0.0538
-      },
-      "rotationY": 83.16
-    }
-  ]
+    "version": 1,
+    "characters": [
+        {
+            "name": "Hero",
+            "scene": "Match3Battle",
+            "position": {
+                "x": 1.9407999515533448,
+                "y": 0.004999999888241291,
+                "z": -2.9182000160217287
+            },
+            "rotationY": 268.8900146484375
+        },
+        {
+            "name": "Isaiah",
+            "scene": "Match3Battle",
+            "position": {
+                "x": 2.876800060272217,
+                "y": 0.41260001063346865,
+                "z": -2.9328999519348146
+            },
+            "rotationY": 265.2900085449219
+        },
+        {
+            "name": "Boss",
+            "scene": "Match3Battle",
+            "position": {
+                "x": -2.122999906539917,
+                "y": 0.012799999676644802,
+                "z": -5.0
+            },
+            "rotationY": 95.75
+        }
+    ]
 }
