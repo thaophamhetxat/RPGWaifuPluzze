@@ -330,6 +330,42 @@ namespace RPGWaifuPluzze.Unity
         /// <summary>Ban sao luoi trang thai dac biet hien tai ([hang, cot]).</summary>
         public SpecialKind[,] CopySpecials() => (SpecialKind[,])_specials.Clone();
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        private void Awake()
+        {
+            ApplySavedCharacterPositions();
+        }
+
+        private void ApplySavedCharacterPositions()
+        {
+            Transform hero = heroRoot;
+            if (hero == null)
+            {
+                Match3ArenaController arena = FindAnyObjectByType<Match3ArenaController>();
+                if (arena != null)
+                {
+                    hero = arena.heroRoot;
+                }
+            }
+
+            Transform isaiah = supportHero != null ? supportHero.transform : null;
+            if (isaiah == null)
+            {
+                Match3SupportHeroController foundSupport = FindAnyObjectByType<Match3SupportHeroController>();
+                if (foundSupport != null)
+                {
+                    isaiah = foundSupport.transform;
+                }
+            }
+
+            CharacterPositionConfigStore.ApplyForScene(
+                UnityEngine.SceneManagement.SceneManager.GetActiveScene().name,
+                hero,
+                isaiah,
+                bossRoot);
+        }
+#endif
+
         private void Start()
         {
             if (stageConfig == null || stageConfig.boss == null || heroConfig == null || boardArea == null)

@@ -73,6 +73,13 @@ namespace RPGWaifuPluzze.Unity
 
         private void Start()
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            CharacterPositionConfigStore.ApplyForScene(
+                UnityEngine.SceneManagement.SceneManager.GetActiveScene().name,
+                heroRoot,
+                null,
+                bossPlaceholder);
+#endif
             RefreshBattleFromConfig();
             SetupBattleStage();
         }
