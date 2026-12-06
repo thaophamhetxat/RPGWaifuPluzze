@@ -153,6 +153,7 @@ namespace RPGWaifuPluzze.Unity
         public TMP_Text heroHpValueText;
 
         [Header("Boss HUD")]
+        public TMP_Text bossNameText;
         public Image bossHpFillImage;
         public TMP_Text bossHpValueText;
         public Image[] bossManaSegments;
@@ -414,6 +415,7 @@ namespace RPGWaifuPluzze.Unity
                 _isaiahAttackCoroutine = null;
             }
             bool needsArenaFallback = heroRoot == null
+                || bossNameText == null
                 || bossManaSegments == null
                 || bossManaSegments.Length == 0
                 || bossRageFillImage == null
@@ -426,6 +428,10 @@ namespace RPGWaifuPluzze.Unity
                     if (heroRoot == null && arena.heroRoot != null)
                     {
                         heroRoot = arena.heroRoot;
+                    }
+                    if (bossNameText == null && arena.bossNameText != null)
+                    {
+                        bossNameText = arena.bossNameText;
                     }
                     if ((bossManaSegments == null || bossManaSegments.Length == 0) && arena.bossManaSegments != null)
                     {
@@ -3891,8 +3897,17 @@ namespace RPGWaifuPluzze.Unity
             return (gemSprites != null && idx >= 0 && idx < gemSprites.Length) ? gemSprites[idx] : null;
         }
 
+        public void RefreshBossName()
+        {
+            if (bossNameText != null && stageConfig != null && stageConfig.boss != null)
+            {
+                bossNameText.text = stageConfig.boss.displayName;
+            }
+        }
+
         private void RefreshHud()
         {
+            RefreshBossName();
             int bossMax = stageConfig.boss.hp;
             if (bossHpValueText != null)
             {
