@@ -174,6 +174,7 @@ namespace RPGWaifuPluzze.Unity
 
             Debug.Log($"[Match3SkillController] '{skill.skillId}' Lv{skill.level}: {percent:0.##}% Atk, hit={hit}, crit={crit} -> damage {total} (spent {skill.energyCost} {skill.energyKind})");
             boardController.ApplySkillDamage(total);
+            boardController.TriggerHeroSkillPresentation(skill.skillId);
 
             // (9) Hoi chieu theo cooldownSeconds trong SkillConfig (Kiem Vu = 6 giay thuc).
             cooldownRemaining[skillIndex] = skill.cooldownSeconds;

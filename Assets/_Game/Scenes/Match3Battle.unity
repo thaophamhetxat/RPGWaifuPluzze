@@ -6360,6 +6360,12 @@ MonoBehaviour:
     type: 3}
   isaiahAttackEffectScale: 2
   isaiahProjectileFlightSeconds: 0.4
+  kiemVuSwordRainSprite: {fileID: 21300000, guid: e78fe87e96d670742b6e8648a0664667,
+    type: 3}
+  kiemVuVortexSprite: {fileID: 21300000, guid: 64ff44c78ee29aa4b9ea4ec65400bc27, type: 3}
+  kiemVuPillarSprite: {fileID: 21300000, guid: 92457f9cfe720034d976792c8ae2f16a, type: 3}
+  kiemVuEffectScale: 2.3
+  kiemVuEffectDuration: 1.2
 --- !u!1 &1777867189
 GameObject:
   m_ObjectHideFlags: 0

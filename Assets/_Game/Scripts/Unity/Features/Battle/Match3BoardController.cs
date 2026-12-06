@@ -61,6 +61,9 @@ namespace RPGWaifuPluzze.Unity
         private const int MaxBoardGenerateAttempts = 64;
         private const string HeroStanceStateName = "Astand";
         private const string HeroRunStateName = "Run";
+        private const string HeroSkill1StateName = "Skill1";
+        public const string HeroSkill1ClipName = "Hero_Clause_Traitor@Skill1_Skill1";
+        public const string KiemVuSkillId = "kiem_vu";
         public const int HeroNormalAttackSlashCount = 3;
         private static readonly string[] HeroAttackStateNames = { "Attack1_1", "Attack1_2", "Attack1_3" };
         private static readonly string[] HeroAttackClipNames =
@@ -212,6 +215,13 @@ namespace RPGWaifuPluzze.Unity
         public float isaiahAttackEffectScale = 2.0f;
         public float isaiahProjectileFlightSeconds = IsaiahAttackProjectile.DefaultFlightSeconds;
 
+        [Header("Kiem Vu Skill Effect (Prompt 64)")]
+        public Sprite kiemVuSwordRainSprite;
+        public Sprite kiemVuVortexSprite;
+        public Sprite kiemVuPillarSprite;
+        public float kiemVuEffectScale = KiemVuSkillEffect.DefaultWorldScale;
+        public float kiemVuEffectDuration = KiemVuSkillEffect.DefaultDurationSeconds;
+
         private GemType[,] _grid;
         private SpecialKind[,] _specials;
         private Image[,] _gemImages;
@@ -234,7 +244,9 @@ namespace RPGWaifuPluzze.Unity
         private int _pendingBossAtkDamage;
         private Coroutine _fallCoroutine;
         private Coroutine _skillTurnCoroutine;
+        private Coroutine _heroSkillStanceCoroutine;
         private Coroutine _isaiahAttackCoroutine;
+        private float _pendingSkillEffectWaitSeconds;
         private GameObject _currentBossModel;
 
         private int turnCount;
@@ -409,6 +421,12 @@ namespace RPGWaifuPluzze.Unity
                 StopCoroutine(_skillTurnCoroutine);
                 _skillTurnCoroutine = null;
             }
+            if (_heroSkillStanceCoroutine != null)
+            {
+                StopCoroutine(_heroSkillStanceCoroutine);
+                _heroSkillStanceCoroutine = null;
+            }
+            _pendingSkillEffectWaitSeconds = 0f;
             if (_isaiahAttackCoroutine != null)
             {
                 StopCoroutine(_isaiahAttackCoroutine);
@@ -492,6 +510,12 @@ namespace RPGWaifuPluzze.Unity
                 StopCoroutine(_skillTurnCoroutine);
                 _skillTurnCoroutine = null;
             }
+            if (_heroSkillStanceCoroutine != null)
+            {
+                StopCoroutine(_heroSkillStanceCoroutine);
+                _heroSkillStanceCoroutine = null;
+            }
+            _pendingSkillEffectWaitSeconds = 0f;
             if (_isaiahAttackCoroutine != null)
             {
                 StopCoroutine(_isaiahAttackCoroutine);
@@ -1089,6 +1113,83 @@ namespace RPGWaifuPluzze.Unity
         }
 
         /// <summary>
+        /// Phat animation Skill1 cua hero va spawn hieu ung Kiem Vu tai vi tri boss dong bo voi luc tru sat thuong skill (Prompt 64).
+        /// </summary>
+        public KiemVuSkillEffect TriggerHeroSkillPresentation(string skillId)
+        {
+            if (!string.Equals(skillId, KiemVuSkillId, System.StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+
+            float duration = kiemVuEffectDuration > 0f ? kiemVuEffectDuration : KiemVuSkillEffect.DefaultDurationSeconds;
+            Animator animator = ResolveHeroAnimator();
+            if (animator != null && animator.runtimeAnimatorController != null)
+            {
+                animator.Play(HeroSkill1StateName, 0, 0f);
+                animator.Update(0f);
+            }
+
+            Vector3 heroHomePos = heroRoot != null ? heroRoot.position : Vector3.zero;
+            Vector3 hitPos = ResolveBossHitWorldPosition(heroHomePos, 0.40f);
+            KiemVuSkillEffect fx = KiemVuSkillEffect.Spawn(
+                hitPos,
+                kiemVuSwordRainSprite,
+                kiemVuVortexSprite,
+                kiemVuPillarSprite,
+                duration,
+                kiemVuEffectScale,
+                Camera.main);
+
+            if (Application.isPlaying && isActiveAndEnabled)
+            {
+                _pendingSkillEffectWaitSeconds = duration;
+                if (_heroSkillStanceCoroutine != null)
+                {
+                    StopCoroutine(_heroSkillStanceCoroutine);
+                }
+                _heroSkillStanceCoroutine = StartCoroutine(RestoreHeroStanceAfterSkillRoutine(duration));
+            }
+
+            return fx;
+        }
+
+        private Animator ResolveHeroAnimator()
+        {
+            if (heroRoot == null)
+            {
+                return null;
+            }
+
+            Animator anim = heroRoot.GetComponent<Animator>();
+            if (anim == null)
+            {
+                anim = heroRoot.GetComponentInChildren<Animator>();
+            }
+            return anim;
+        }
+
+        private IEnumerator RestoreHeroStanceAfterSkillRoutine(float delaySeconds)
+        {
+            if (delaySeconds > 0f)
+            {
+                yield return new WaitForSeconds(delaySeconds);
+            }
+
+            if (heroCurrentHp > 0)
+            {
+                Animator animator = ResolveHeroAnimator();
+                if (animator != null && animator.runtimeAnimatorController != null)
+                {
+                    animator.Play(HeroStanceStateName, 0, 0f);
+                    animator.Update(0f);
+                }
+            }
+
+            _heroSkillStanceCoroutine = null;
+        }
+
+        /// <summary>
         /// Ket thuc luot hero sau khi dung skill (skill la 1 lan di cua hero — Prompt 43 Quyet dinh (6)):
         /// goi dung logic chuyen luot da co (bonus turn neu con, neu khong thi boss danh tra).
         /// </summary>
@@ -1096,17 +1197,19 @@ namespace RPGWaifuPluzze.Unity
         {
             if (IsBoardLocked)
             {
+                _pendingSkillEffectWaitSeconds = 0f;
                 return;
             }
 
             Select(NoSelection);
-            if (ShouldAnimateBossTurn())
+            if (ShouldAnimateBossTurn() || (Application.isPlaying && isActiveAndEnabled && _pendingSkillEffectWaitSeconds > 0f))
             {
                 _isCombatAnimating = true;
                 _skillTurnCoroutine = StartCoroutine(EndSkillTurnRoutine());
                 return;
             }
 
+            _pendingSkillEffectWaitSeconds = 0f;
             FinishHeroActionAndAdvanceTurn();
         }
 
@@ -1117,6 +1220,22 @@ namespace RPGWaifuPluzze.Unity
 
         private IEnumerator EndSkillTurnRoutine()
         {
+            if (_pendingSkillEffectWaitSeconds > 0f)
+            {
+                float wait = _pendingSkillEffectWaitSeconds;
+                _pendingSkillEffectWaitSeconds = 0f;
+                yield return new WaitForSeconds(wait);
+                if (heroCurrentHp > 0)
+                {
+                    Animator animator = ResolveHeroAnimator();
+                    if (animator != null && animator.runtimeAnimatorController != null)
+                    {
+                        animator.Play(HeroStanceStateName, 0, 0f);
+                        animator.Update(0f);
+                    }
+                }
+            }
+
             yield return FinishHeroActionAndAdvanceTurnRoutine();
             _isCombatAnimating = false;
             _skillTurnCoroutine = null;
