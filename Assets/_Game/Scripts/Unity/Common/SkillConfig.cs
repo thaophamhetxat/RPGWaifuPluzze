@@ -18,6 +18,8 @@ namespace RPGWaifuPluzze.Unity
         public string energyKind;
         public int level;
         public int maxLevel;
+        public float damagePercentMin;
+        public float damagePercentMax;
         public bool isPassive;
         public string unlockText;
     }

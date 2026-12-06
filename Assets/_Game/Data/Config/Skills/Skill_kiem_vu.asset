@@ -26,5 +26,7 @@ MonoBehaviour:
   energyKind: "N\u1ED9"
   level: 4
   maxLevel: 10
+  damagePercentMin: 180
+  damagePercentMax: 210
   isPassive: 0
   unlockText: 

@@ -152,13 +152,13 @@ namespace RPGWaifuPluzze.Unity
                 return;
             }
 
-            // (8) Sat thuong skill — thu tu tinh (Prompt 43 Viec 1(b)):
-            //   1. percent = SkillDamagePercent(level, maxLevel) (Kiem Vu Lv4 = 190%);
+            // (8) Sat thuong skill — thu tu tinh (Prompt 43 / Prompt 65):
+            //   1. percent = ResolveSkillDamagePercent(skill) (doc tu SkillConfig asset);
             //   2. total = CalculateSkillDamage(percent, Atk hero, Def boss, pen hero) — Def tru nhu don ATK;
             //   3. roll trung 1 lan (Chinh xac - Ne boss): truot -> 0 (No van tru, hoi chieu van chay);
-            //   4. trung + roll crit 1 lan: chi mang -> ApplyCrit(total, critDamage) (x200%);
-            //   5. ApplySkillDamage(total) — tru HP boss truc tiep.
-            float percent = SkillDamagePercent(skill.level, skill.maxLevel);
+            //   4. trung + roll crit 1 lan: chi mang -> ApplyCrit(total, critDamage);
+            //   5. ExecuteActiveHeroSkill(skillId, total) — dong bo hieu ung + tru HP boss + chuyen luot.
+            float percent = ResolveSkillDamagePercent(skill);
             int total = CalculateSkillDamage(percent, heroConfig.attack, stageConfig.boss.defense, heroConfig.pen);
             bool hit = Match3BoardController.RollHit(heroConfig.accuracy, stageConfig.boss.dodge, Random.value);
             bool crit = false;
@@ -173,15 +173,13 @@ namespace RPGWaifuPluzze.Unity
             }
 
             Debug.Log($"[Match3SkillController] '{skill.skillId}' Lv{skill.level}: {percent:0.##}% Atk, hit={hit}, crit={crit} -> damage {total} (spent {skill.energyCost} {skill.energyKind})");
-            boardController.ApplySkillDamage(total);
-            boardController.TriggerHeroSkillPresentation(skill.skillId);
 
-            // (9) Hoi chieu theo cooldownSeconds trong SkillConfig (Kiem Vu = 6 giay thuc).
+            // (9) Hoi chieu theo cooldownSeconds trong SkillConfig (Kiem Vu = 6s, Trong Kich = 8s).
             cooldownRemaining[skillIndex] = skill.cooldownSeconds;
             RefreshSkillIcons();
 
-            // (10) Skill la 1 lan di cua hero -> chuyen luot bang logic da co cua board (bonus turn neu con, neu khong boss danh).
-            boardController.EndHeroTurnAfterSkill();
+            // (10) Skill la 1 lan di cua hero -> thuc thi hieu ung + sat thuong + chuyen luot.
+            boardController.ExecuteActiveHeroSkill(skill.skillId, total);
         }
 
         /// <summary>
@@ -263,6 +261,33 @@ namespace RPGWaifuPluzze.Unity
         // ===================================================================================
         // Static logic (test EditMode duoc, khong random ben trong)
         // ===================================================================================
+
+        /// <summary>
+        /// Doc % sat thuong tu SkillConfig asset (damagePercentMin -> damagePercentMax theo level/maxLevel).
+        /// Neu damagePercentMax == damagePercentMin (hoac chua chot tang theo level) thi tra dung damagePercentMin.
+        /// Neu asset cu chua dien damagePercentMin thi fallback ve SkillDamagePercent.
+        /// </summary>
+        public static float ResolveSkillDamagePercent(SkillConfig skill)
+        {
+            if (skill == null)
+            {
+                return 0f;
+            }
+
+            if (skill.damagePercentMin > 0f)
+            {
+                float maxPct = skill.damagePercentMax > 0f ? skill.damagePercentMax : skill.damagePercentMin;
+                if (skill.maxLevel <= 1 || Mathf.Approximately(maxPct, skill.damagePercentMin))
+                {
+                    return skill.damagePercentMin;
+                }
+
+                return skill.damagePercentMin
+                    + (skill.level - 1) * (maxPct - skill.damagePercentMin) / (skill.maxLevel - 1);
+            }
+
+            return SkillDamagePercent(skill.level, skill.maxLevel);
+        }
 
         /// <summary>
         /// % sat thuong Kiem Vu theo level — noi suy tuyen tinh "180% -> 210%" trong description (D02):

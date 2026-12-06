@@ -62,8 +62,11 @@ namespace RPGWaifuPluzze.Unity
         private const string HeroStanceStateName = "Astand";
         private const string HeroRunStateName = "Run";
         private const string HeroSkill1StateName = "Skill1";
+        private const string HeroSkill2StateName = "Skill2";
         public const string HeroSkill1ClipName = "Hero_Clause_Traitor@Skill1_Skill1";
+        public const string HeroSkill2ClipName = "Hero_Clause_Traitor@Skill2_Skill2";
         public const string KiemVuSkillId = "kiem_vu";
+        public const string TrongKichSkillId = "trong_kich";
         public const int HeroNormalAttackSlashCount = 3;
         private static readonly string[] HeroAttackStateNames = { "Attack1_1", "Attack1_2", "Attack1_3" };
         private static readonly string[] HeroAttackClipNames =
@@ -221,6 +224,15 @@ namespace RPGWaifuPluzze.Unity
         public Sprite kiemVuPillarSprite;
         public float kiemVuEffectScale = KiemVuSkillEffect.DefaultWorldScale;
         public float kiemVuEffectDuration = KiemVuSkillEffect.DefaultDurationSeconds;
+
+        [Header("Trong Kich Skill Effect (Prompt 65)")]
+        public Sprite trongKichAuraSprite;
+        public Sprite trongKichSwordGlowSprite;
+        public Sprite trongKichHeavySlashSprite;
+        public Sprite trongKichImpactFlashSprite;
+        public float trongKichEffectScale = TrongKichSkillEffect.DefaultWorldScale;
+        public float trongKichEffectDuration = TrongKichSkillEffect.DefaultDurationSeconds;
+        public float trongKichChargeSeconds = TrongKichSkillEffect.ChargePhaseSeconds;
 
         private GemType[,] _grid;
         private SpecialKind[,] _specials;
@@ -1110,6 +1122,139 @@ namespace RPGWaifuPluzze.Unity
             }
 
             RefreshHud();
+        }
+
+        /// <summary>
+        /// Thuc thi skill chu dong cua hero (Prompt 64 / Prompt 65):
+        /// - Trong Kich: pha A tu luc (aura + kiem phat sang quanh hero) -> pha B chem manh tai boss + ApplySkillDamage dong bo luc chem -> chuyen luot.
+        /// - Kiem Vu (va skill 1 pha): ApplySkillDamage + TriggerHeroSkillPresentation + EndHeroTurnAfterSkill.
+        /// </summary>
+        public void ExecuteActiveHeroSkill(string skillId, int totalDamage)
+        {
+            if (string.Equals(skillId, TrongKichSkillId, System.StringComparison.OrdinalIgnoreCase))
+            {
+                if (Application.isPlaying && isActiveAndEnabled)
+                {
+                    Select(NoSelection);
+                    _isCombatAnimating = true;
+                    if (_skillTurnCoroutine != null)
+                    {
+                        StopCoroutine(_skillTurnCoroutine);
+                    }
+                    _skillTurnCoroutine = StartCoroutine(ExecuteTrongKichSkillRoutine(totalDamage));
+                    return;
+                }
+
+                TriggerTrongKichSkillPresentation();
+                ApplySkillDamage(totalDamage);
+                EndHeroTurnAfterSkill();
+                return;
+            }
+
+            ApplySkillDamage(totalDamage);
+            TriggerHeroSkillPresentation(skillId);
+            EndHeroTurnAfterSkill();
+        }
+
+        private IEnumerator ExecuteTrongKichSkillRoutine(int totalDamage)
+        {
+            float totalDur = trongKichEffectDuration > 0f ? trongKichEffectDuration : TrongKichSkillEffect.DefaultDurationSeconds;
+            float chargeDur = Mathf.Clamp(trongKichChargeSeconds, 0f, totalDur * 0.75f);
+
+            TriggerTrongKichSkillPresentation();
+
+            if (chargeDur > 0f)
+            {
+                yield return new WaitForSeconds(chargeDur);
+            }
+
+            _isCombatAnimating = false;
+            ApplySkillDamage(totalDamage);
+            if (bossCurrentHp <= 0)
+            {
+                float remainAfterKill = Mathf.Max(0f, totalDur - chargeDur);
+                if (remainAfterKill > 0f)
+                {
+                    yield return new WaitForSeconds(remainAfterKill);
+                }
+                ResetHeroStanceIfAlive();
+                _skillTurnCoroutine = null;
+                yield break;
+            }
+
+            _isCombatAnimating = true;
+            float remain = Mathf.Max(0f, totalDur - chargeDur);
+            if (remain > 0f)
+            {
+                yield return new WaitForSeconds(remain);
+            }
+
+            ResetHeroStanceIfAlive();
+            yield return FinishHeroActionAndAdvanceTurnRoutine();
+            _isCombatAnimating = false;
+            _skillTurnCoroutine = null;
+        }
+
+        public TrongKichSkillEffect TriggerTrongKichSkillPresentation()
+        {
+            float totalDur = trongKichEffectDuration > 0f ? trongKichEffectDuration : TrongKichSkillEffect.DefaultDurationSeconds;
+            float chargeDur = Mathf.Clamp(trongKichChargeSeconds, 0f, totalDur * 0.75f);
+
+            Animator animator = ResolveHeroAnimator();
+            if (animator != null && animator.runtimeAnimatorController != null)
+            {
+                animator.Play(HeroSkill2StateName, 0, 0f);
+                animator.Update(0f);
+            }
+
+            Vector3 heroHomePos = heroRoot != null ? heroRoot.position : Vector3.zero;
+            Vector3 heroEffectPos = ResolveHeroEffectWorldPosition(0.35f);
+            Vector3 bossHitPos = ResolveBossHitWorldPosition(heroHomePos, 0.40f);
+
+            return TrongKichSkillEffect.Spawn(
+                heroEffectPos,
+                bossHitPos,
+                trongKichAuraSprite,
+                trongKichSwordGlowSprite,
+                trongKichHeavySlashSprite,
+                trongKichImpactFlashSprite,
+                totalDur,
+                chargeDur,
+                trongKichEffectScale,
+                Camera.main);
+        }
+
+        private Vector3 ResolveHeroEffectWorldPosition(float towardsCameraOffset)
+        {
+            if (heroRoot == null)
+            {
+                return Vector3.zero;
+            }
+
+            Renderer heroRenderer = heroRoot.GetComponentInChildren<Renderer>();
+            Vector3 center = heroRenderer != null
+                ? heroRenderer.bounds.center
+                : heroRoot.position + Vector3.up * 0.85f;
+            Camera cam = Camera.main;
+            Vector3 toCam = cam != null
+                ? (cam.transform.position - center).normalized
+                : Vector3.forward;
+            return center + toCam * towardsCameraOffset;
+        }
+
+        private void ResetHeroStanceIfAlive()
+        {
+            if (heroCurrentHp <= 0)
+            {
+                return;
+            }
+
+            Animator animator = ResolveHeroAnimator();
+            if (animator != null && animator.runtimeAnimatorController != null)
+            {
+                animator.Play(HeroStanceStateName, 0, 0f);
+                animator.Update(0f);
+            }
         }
 
         /// <summary>
