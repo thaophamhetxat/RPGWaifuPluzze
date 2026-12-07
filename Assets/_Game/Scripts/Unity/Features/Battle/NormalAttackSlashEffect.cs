@@ -89,10 +89,10 @@ namespace RPGWaifuPluzze.Unity
             p2: new Vector3(0.28f, -0.02f, 0f),
             startAngleDeg: -6f,
             endAngleDeg: 4f,
-            arcRadiusFactor: 0.24f,
+            arcRadiusFactor: 0.36f,
             arcDegrees: 68f,
-            bodyWidthFactor: 0.075f,
-            edgeWidthFactor: 0.042f,
+            bodyWidthFactor: 0.18f,
+            edgeWidthFactor: 0.10f,
             sparkleOffsetNormalized: new Vector3(0.02f, 0.02f, 0f));
 
         private static readonly SlashHitConfig Hit2Config = new SlashHitConfig(
@@ -104,10 +104,10 @@ namespace RPGWaifuPluzze.Unity
             p2: new Vector3(0.26f, -0.16f, 0f),
             startAngleDeg: 52f,
             endAngleDeg: -48f,
-            arcRadiusFactor: 0.36f,
+            arcRadiusFactor: 0.52f,
             arcDegrees: 132f,
-            bodyWidthFactor: 0.22f,
-            edgeWidthFactor: 0.085f,
+            bodyWidthFactor: 0.30f,
+            edgeWidthFactor: 0.12f,
             sparkleOffsetNormalized: new Vector3(0.04f, 0.04f, 0f));
 
         private static readonly SlashHitConfig Hit3Config = new SlashHitConfig(
@@ -119,10 +119,10 @@ namespace RPGWaifuPluzze.Unity
             p2: new Vector3(0.30f, -0.10f, 0f),
             startAngleDeg: -54f,
             endAngleDeg: 38f,
-            arcRadiusFactor: 0.38f,
+            arcRadiusFactor: 0.54f,
             arcDegrees: 138f,
-            bodyWidthFactor: 0.23f,
-            edgeWidthFactor: 0.09f,
+            bodyWidthFactor: 0.32f,
+            edgeWidthFactor: 0.13f,
             sparkleOffsetNormalized: new Vector3(0.05f, -0.14f, 0f));
 
         private static readonly int BaseMapId = Shader.PropertyToID("_BaseMap");
@@ -320,8 +320,16 @@ namespace RPGWaifuPluzze.Unity
                 }
             }
 
+            Vector3 spawnPosition = worldPosition;
+            if (!isCrit && !isIsaiah)
+            {
+                // Shift toward hero-facing torso so bossRenderer.bounds.center (skewed toward wolf tail) lands on torso inside 1080x2400 view.
+                Vector3 screenRight = cam != null ? cam.transform.right : Vector3.right;
+                spawnPosition -= screenRight * (0.28f * worldScale * facingSign);
+            }
+
             GameObject root = new GameObject("NormalAttackSlashEffect_Runtime");
-            root.transform.position = worldPosition;
+            root.transform.position = spawnPosition;
             root.transform.rotation = cam != null ? cam.transform.rotation : Quaternion.identity;
             root.transform.localScale = Vector3.one;
 
@@ -508,62 +516,49 @@ namespace RPGWaifuPluzze.Unity
 
         private void CreateSlashBodyArcSystem(Texture2D tex, Color color, SlashHitConfig cfg, int sortingOrder)
         {
-            ParticleSystem ps = CreateChildParticleSystem("SlashBodyArc", Vector3.zero, _sweepRig);
+            // Center the circle backward inside the sweep rig so the leading crescent blade lands across the boss torso inside the viewport.
+            Vector3 arcCenterOffset = new Vector3(-cfg.ArcRadiusFactor * _worldScale * _facingSign * 0.78f, 0f, 0f);
+            ParticleSystem ps = CreateChildParticleSystem("SlashBodyArc", arcCenterOffset, _sweepRig);
 
             ParticleSystem.MainModule main = ps.main;
             main.playOnAwake = false;
             main.loop = false;
             main.duration = _duration;
             main.simulationSpace = ParticleSystemSimulationSpace.Local;
-            main.startLifetime = _duration * 0.92f;
-            main.startSpeed = 0.18f * _worldScale;
+            main.startLifetime = _duration * 0.96f;
+            main.startSpeed = 0.20f * _worldScale;
             main.startSize = cfg.BodyWidthFactor * _worldScale;
             main.startColor = color;
-            main.maxParticles = 24;
+            main.maxParticles = 44;
 
-            ConfigureSingleBurst(ps, 11);
+            ConfigureSingleBurst(ps, 36);
 
             float forwardCenterDeg = _facingSign >= 0f ? 0f : 180f;
             ParticleSystem.ShapeModule shape = ps.shape;
             shape.enabled = true;
             shape.shapeType = ParticleSystemShapeType.Circle;
             shape.radius = cfg.ArcRadiusFactor * _worldScale;
-            shape.radiusThickness = 0.14f;
+            shape.radiusThickness = 0.06f;
             shape.arc = cfg.ArcDegrees;
             shape.arcMode = ParticleSystemShapeMultiModeValue.BurstSpread;
+            shape.alignToDirection = true;
             shape.rotation = new Vector3(0f, 0f, forwardCenterDeg - cfg.ArcDegrees * 0.5f);
 
             ConfigureSizeCurve(ps, new[]
             {
-                new Keyframe(0.00f, 0.72f),
-                new Keyframe(0.24f, 1.08f),
-                new Keyframe(0.68f, 0.88f),
+                new Keyframe(0.00f, 0.88f),
+                new Keyframe(0.25f, 1.15f),
+                new Keyframe(0.72f, 1.00f),
                 new Keyframe(1.00f, 0.00f)
             });
 
-            ConfigureFadeGradient(ps, color, 0.02f, 0.54f);
+            ConfigureSlashFadeGradient(ps, color, 0.02f, 0.66f);
 
-            ParticleSystem.TrailModule trails = ps.trails;
-            trails.enabled = true;
-            trails.mode = ParticleSystemTrailMode.PerParticle;
-            trails.ratio = 1.0f;
-            trails.lifetime = _duration * 0.54f;
-            trails.minVertexDistance = 0.015f;
-            trails.worldSpace = true;
-            trails.dieWithParticles = true;
-            trails.sizeAffectsWidth = true;
-            trails.inheritParticleColor = true;
-            trails.widthOverTrail = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
-                new Keyframe(0.00f, 0.25f),
-                new Keyframe(0.32f, 1.00f),
-                new Keyframe(1.00f, 0.00f)));
-            trails.colorOverTrail = BuildAlphaGradient(color, 0.02f, 0.52f);
-
-            Material mat = CreateAdditiveParticleMaterial(tex);
+            Material mat = CreateAlphaBlendParticleMaterial(tex);
             ParticleSystemRenderer renderer = ps.GetComponent<ParticleSystemRenderer>();
             renderer.renderMode = ParticleSystemRenderMode.Billboard;
+            renderer.alignment = ParticleSystemRenderSpace.Local;
             renderer.sharedMaterial = mat;
-            renderer.trailMaterial = mat;
             renderer.sortingOrder = sortingOrder;
 
             _systems.Add(ps);
@@ -571,63 +566,49 @@ namespace RPGWaifuPluzze.Unity
 
         private void CreateSlashEdgeArcSystem(Texture2D tex, Color color, SlashHitConfig cfg, int sortingOrder)
         {
-            ParticleSystem ps = CreateChildParticleSystem("SlashEdgeArc", Vector3.zero, _sweepRig);
+            Vector3 arcCenterOffset = new Vector3(-cfg.ArcRadiusFactor * _worldScale * _facingSign * 0.78f, 0f, 0f);
+            ParticleSystem ps = CreateChildParticleSystem("SlashEdgeArc", arcCenterOffset, _sweepRig);
 
             ParticleSystem.MainModule main = ps.main;
             main.playOnAwake = false;
             main.loop = false;
             main.duration = _duration;
             main.simulationSpace = ParticleSystemSimulationSpace.Local;
-            main.startLifetime = _duration * 0.88f;
-            main.startSpeed = 0.14f * _worldScale;
+            main.startLifetime = _duration * 0.94f;
+            main.startSpeed = 0.16f * _worldScale;
             main.startSize = cfg.EdgeWidthFactor * _worldScale;
             main.startColor = color;
-            main.maxParticles = 20;
+            main.maxParticles = 40;
 
-            ConfigureSingleBurst(ps, 9);
+            ConfigureSingleBurst(ps, 32);
 
             float forwardCenterDeg = _facingSign >= 0f ? 0f : 180f;
             float edgeArc = cfg.ArcDegrees * 0.96f;
             ParticleSystem.ShapeModule shape = ps.shape;
             shape.enabled = true;
             shape.shapeType = ParticleSystemShapeType.Circle;
-            shape.radius = (cfg.ArcRadiusFactor + cfg.BodyWidthFactor * 0.36f) * _worldScale;
-            shape.radiusThickness = 0.06f;
+            shape.radius = (cfg.ArcRadiusFactor + cfg.BodyWidthFactor * 0.30f) * _worldScale;
+            shape.radiusThickness = 0.03f;
             shape.arc = edgeArc;
             shape.arcMode = ParticleSystemShapeMultiModeValue.BurstSpread;
+            shape.alignToDirection = true;
             shape.rotation = new Vector3(0f, 0f, forwardCenterDeg - edgeArc * 0.5f);
 
             ConfigureSizeCurve(ps, new[]
             {
-                new Keyframe(0.00f, 0.78f),
-                new Keyframe(0.22f, 1.05f),
-                new Keyframe(0.64f, 0.82f),
+                new Keyframe(0.00f, 0.90f),
+                new Keyframe(0.22f, 1.10f),
+                new Keyframe(0.68f, 0.92f),
                 new Keyframe(1.00f, 0.00f)
             });
 
-            ConfigureFadeGradient(ps, color, 0.02f, 0.50f);
-
-            ParticleSystem.TrailModule trails = ps.trails;
-            trails.enabled = true;
-            trails.mode = ParticleSystemTrailMode.PerParticle;
-            trails.ratio = 1.0f;
-            trails.lifetime = _duration * 0.48f;
-            trails.minVertexDistance = 0.015f;
-            trails.worldSpace = true;
-            trails.dieWithParticles = true;
-            trails.sizeAffectsWidth = true;
-            trails.inheritParticleColor = true;
-            trails.widthOverTrail = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
-                new Keyframe(0.00f, 0.30f),
-                new Keyframe(0.30f, 1.00f),
-                new Keyframe(1.00f, 0.00f)));
-            trails.colorOverTrail = BuildAlphaGradient(color, 0.02f, 0.48f);
+            ConfigureSlashFadeGradient(ps, color, 0.02f, 0.62f);
 
             Material mat = CreateAdditiveParticleMaterial(tex);
             ParticleSystemRenderer renderer = ps.GetComponent<ParticleSystemRenderer>();
             renderer.renderMode = ParticleSystemRenderMode.Billboard;
+            renderer.alignment = ParticleSystemRenderSpace.Local;
             renderer.sharedMaterial = mat;
-            renderer.trailMaterial = mat;
             renderer.sortingOrder = sortingOrder;
 
             _systems.Add(ps);
@@ -638,20 +619,20 @@ namespace RPGWaifuPluzze.Unity
             ParticleSystem ps = CreateChildParticleSystem("ImpactSparkle", ScaleHitVector(cfg.SparkleOffsetNormalized));
 
             Color sparkleCol = color;
-            sparkleCol.a *= 0.90f;
+            sparkleCol.a *= 0.92f;
 
             ParticleSystem.MainModule main = ps.main;
             main.playOnAwake = false;
             main.loop = false;
             main.duration = _duration;
             main.simulationSpace = ParticleSystemSimulationSpace.Local;
-            main.startLifetime = _duration * 0.68f;
-            main.startSpeed = 1.35f * _worldScale;
-            main.startSize = 0.09f * _worldScale;
+            main.startLifetime = _duration * 0.78f;
+            main.startSpeed = 1.45f * _worldScale;
+            main.startSize = 0.16f * _worldScale;
             main.startColor = sparkleCol;
-            main.maxParticles = 10;
+            main.maxParticles = 14;
 
-            ConfigureSingleBurst(ps, 5);
+            ConfigureSingleBurst(ps, 7);
 
             ParticleSystem.ShapeModule shape = ps.shape;
             shape.enabled = true;
@@ -662,12 +643,12 @@ namespace RPGWaifuPluzze.Unity
 
             ConfigureSizeCurve(ps, new[]
             {
-                new Keyframe(0.00f, 0.80f),
-                new Keyframe(0.24f, 1.15f),
+                new Keyframe(0.00f, 0.85f),
+                new Keyframe(0.24f, 1.18f),
                 new Keyframe(1.00f, 0.00f)
             });
 
-            ConfigureFadeGradient(ps, sparkleCol, 0.02f, 0.42f);
+            ConfigureSlashFadeGradient(ps, sparkleCol, 0.02f, 0.50f);
 
             Material mat = CreateAdditiveParticleMaterial(tex);
             ParticleSystemRenderer renderer = ps.GetComponent<ParticleSystemRenderer>();
@@ -904,6 +885,32 @@ namespace RPGWaifuPluzze.Unity
             size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(keys));
         }
 
+        private static void ConfigureSlashFadeGradient(ParticleSystem ps, Color baseColor, float fadeInEnd, float fadeOutStart)
+        {
+            ParticleSystem.ColorOverLifetimeModule col = ps.colorOverLifetime;
+            col.enabled = true;
+            col.color = new ParticleSystem.MinMaxGradient(BuildSlashAlphaGradient(baseColor, fadeInEnd, fadeOutStart));
+        }
+
+        private static Gradient BuildSlashAlphaGradient(Color baseColor, float fadeInEnd, float fadeOutStart)
+        {
+            Gradient grad = new Gradient();
+            grad.SetKeys(
+                new[]
+                {
+                    new GradientColorKey(baseColor, 0f),
+                    new GradientColorKey(baseColor, 1f)
+                },
+                new[]
+                {
+                    new GradientAlphaKey(0.55f * baseColor.a, 0f),
+                    new GradientAlphaKey(baseColor.a, Mathf.Max(0.02f, fadeInEnd)),
+                    new GradientAlphaKey(baseColor.a, fadeOutStart),
+                    new GradientAlphaKey(0f, 1f)
+                });
+            return grad;
+        }
+
         private static void ConfigureFadeGradient(ParticleSystem ps, Color baseColor, float fadeInEnd, float fadeOutStart)
         {
             ParticleSystem.ColorOverLifetimeModule col = ps.colorOverLifetime;
@@ -940,6 +947,16 @@ namespace RPGWaifuPluzze.Unity
 
         private Material CreateAdditiveParticleMaterial(Texture tex)
         {
+            return CreateParticleMaterial(tex, additive: true);
+        }
+
+        private Material CreateAlphaBlendParticleMaterial(Texture tex)
+        {
+            return CreateParticleMaterial(tex, additive: false);
+        }
+
+        private Material CreateParticleMaterial(Texture tex, bool additive)
+        {
             Material mat = null;
             RenderPipelineAsset rp = GraphicsSettings.currentRenderPipeline;
             if (rp != null && rp.defaultParticleMaterial != null)
@@ -963,14 +980,21 @@ namespace RPGWaifuPluzze.Unity
             if (mat.HasProperty(BaseColorId)) mat.SetColor(BaseColorId, Color.white);
             if (mat.HasProperty(ColorId)) mat.SetColor(ColorId, Color.white);
 
-            // Configure Additive transparent blending so dark black backgrounds in KR textures vanish cleanly.
+            // Body arc uses Premultiplied AlphaBlend (Src=One, Dst=OneMinusSrcAlpha) because grayscale-to-alpha KR textures
+            // already store luminance*alpha in RGB; SrcAlpha would square the falloff into dark halos on grey stone.
             if (mat.HasProperty(SurfaceId)) mat.SetFloat(SurfaceId, 1f);
-            if (mat.HasProperty(BlendId)) mat.SetFloat(BlendId, 2f);
+            if (mat.HasProperty(BlendId)) mat.SetFloat(BlendId, additive ? 2f : 0f);
             if (mat.HasProperty(BlendOpId)) mat.SetFloat(BlendOpId, (float)BlendOp.Add);
-            if (mat.HasProperty(SrcBlendId)) mat.SetFloat(SrcBlendId, (float)BlendMode.SrcAlpha);
-            if (mat.HasProperty(DstBlendId)) mat.SetFloat(DstBlendId, (float)BlendMode.One);
+            if (mat.HasProperty(SrcBlendId)) mat.SetFloat(SrcBlendId, (float)(additive ? BlendMode.SrcAlpha : BlendMode.One));
+            if (mat.HasProperty(DstBlendId))
+            {
+                mat.SetFloat(DstBlendId, (float)(additive ? BlendMode.One : BlendMode.OneMinusSrcAlpha));
+            }
             if (mat.HasProperty(SrcBlendAlphaId)) mat.SetFloat(SrcBlendAlphaId, (float)BlendMode.One);
-            if (mat.HasProperty(DstBlendAlphaId)) mat.SetFloat(DstBlendAlphaId, (float)BlendMode.One);
+            if (mat.HasProperty(DstBlendAlphaId))
+            {
+                mat.SetFloat(DstBlendAlphaId, (float)(additive ? BlendMode.One : BlendMode.OneMinusSrcAlpha));
+            }
             if (mat.HasProperty(ZWriteId)) mat.SetFloat(ZWriteId, 0f);
             if (mat.HasProperty(CullId)) mat.SetFloat(CullId, 0f);
 
