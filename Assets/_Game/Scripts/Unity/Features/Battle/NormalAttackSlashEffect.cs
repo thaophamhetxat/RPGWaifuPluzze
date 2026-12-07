@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -6,27 +7,123 @@ namespace RPGWaifuPluzze.Unity
 {
     /// <summary>
     /// Shared runtime ParticleSystem slash effect for Hero Normal Attack (Attack1).
-    /// Spawns 3 built-in Unity ParticleSystem layers (WindTrail, BladeTrail with TrailModule crescent arc,
-    /// and MainSlash) at the boss hit point, auto-destroys after duration completes, and never blocks UI input.
+    /// Supports Rebel Clause's 3-hit sweeping combo (Hit 1/2/3 measured from KR reference video, ~0.20s per hit)
+    /// while preserving the legacy 3-layer burst behavior for critical hits and Isaiah.
     /// </summary>
     public class NormalAttackSlashEffect : MonoBehaviour
     {
-        public const float DefaultDurationSeconds = 0.8f;
-        public const float DefaultWorldScale = 2.2f;
+        public const float DefaultDurationSeconds = 0.20f;
+        public const float DefaultWorldScale = 2.4f;
+        public const float CritFallbackDurationSeconds = 0.80f;
+        public const float CritFallbackWorldScale = 2.2f;
         private const float MinDurationSeconds = 0.05f;
+        private const float SweepActiveFraction = 0.68f;
 
-        // Saturated ice-blue palette for normal attacks (stands out clearly against grey gothic arena).
-        public static readonly Color MainSlashColor = new Color(0.55f, 0.85f, 1.00f, 1.00f);
-        public static readonly Color BladeTrailColor = new Color(0.35f, 0.70f, 1.00f, 0.95f);
-        public static readonly Color WindSlashColor = new Color(0.65f, 0.88f, 1.00f, 0.85f);
+        // Measured KR video tints on Attack1_1 white-on-black mask textures (Hit 1/2/3).
+        public static readonly Color Hit1SlashTint = new Color(0.95f, 0.98f, 1.00f, 1.00f);
+        public static readonly Color Hit2SlashTint = new Color(0.38f, 0.34f, 0.76f, 1.00f);
+        public static readonly Color Hit3SlashTint = new Color(0.40f, 0.38f, 0.62f, 1.00f);
+        public static readonly Color SlashEdgeHighlightColor = Color.white;
 
-        // Bright red palette for critical hits (same geometry/timing/scale, color-only change).
+        // Bright red palette for critical hits (untouched legacy behavior).
         public static readonly Color CritSlashColor = new Color(1.00f, 0.25f, 0.20f, 1.00f);
 
-        // Holy white / pale gold palette for Isaiah.
+        // Holy white / pale gold palette for Isaiah (untouched legacy behavior).
         public static readonly Color IsaiahMainColor = new Color(1.00f, 0.99f, 0.90f, 1.00f);
         public static readonly Color IsaiahTrailColor = new Color(1.00f, 0.93f, 0.68f, 0.95f);
         public static readonly Color IsaiahWindColor = new Color(1.00f, 0.95f, 0.78f, 0.85f);
+
+        public readonly struct SlashHitConfig
+        {
+            public readonly int HitIndex;
+            public readonly Color BodyTint;
+            public readonly Color EdgeTint;
+            public readonly Vector3 P0;
+            public readonly Vector3 P1;
+            public readonly Vector3 P2;
+            public readonly float StartAngleDeg;
+            public readonly float EndAngleDeg;
+            public readonly float ArcRadiusFactor;
+            public readonly float ArcDegrees;
+            public readonly float BodyWidthFactor;
+            public readonly float EdgeWidthFactor;
+            public readonly Vector3 SparkleOffsetNormalized;
+
+            public SlashHitConfig(
+                int hitIndex,
+                Color bodyTint,
+                Color edgeTint,
+                Vector3 p0,
+                Vector3 p1,
+                Vector3 p2,
+                float startAngleDeg,
+                float endAngleDeg,
+                float arcRadiusFactor,
+                float arcDegrees,
+                float bodyWidthFactor,
+                float edgeWidthFactor,
+                Vector3 sparkleOffsetNormalized)
+            {
+                HitIndex = hitIndex;
+                BodyTint = bodyTint;
+                EdgeTint = edgeTint;
+                P0 = p0;
+                P1 = p1;
+                P2 = p2;
+                StartAngleDeg = startAngleDeg;
+                EndAngleDeg = endAngleDeg;
+                ArcRadiusFactor = arcRadiusFactor;
+                ArcDegrees = arcDegrees;
+                BodyWidthFactor = bodyWidthFactor;
+                EdgeWidthFactor = edgeWidthFactor;
+                SparkleOffsetNormalized = sparkleOffsetNormalized;
+            }
+        }
+
+        private static readonly SlashHitConfig Hit1Config = new SlashHitConfig(
+            hitIndex: 1,
+            bodyTint: Hit1SlashTint,
+            edgeTint: Hit1SlashTint,
+            p0: new Vector3(-0.48f, 0.02f, 0f),
+            p1: new Vector3(-0.08f, 0.05f, 0f),
+            p2: new Vector3(0.28f, -0.02f, 0f),
+            startAngleDeg: -6f,
+            endAngleDeg: 4f,
+            arcRadiusFactor: 0.24f,
+            arcDegrees: 68f,
+            bodyWidthFactor: 0.075f,
+            edgeWidthFactor: 0.042f,
+            sparkleOffsetNormalized: new Vector3(0.02f, 0.02f, 0f));
+
+        private static readonly SlashHitConfig Hit2Config = new SlashHitConfig(
+            hitIndex: 2,
+            bodyTint: Hit2SlashTint,
+            edgeTint: SlashEdgeHighlightColor,
+            p0: new Vector3(-0.44f, 0.42f, 0f),
+            p1: new Vector3(0.06f, 0.48f, 0f),
+            p2: new Vector3(0.26f, -0.16f, 0f),
+            startAngleDeg: 52f,
+            endAngleDeg: -48f,
+            arcRadiusFactor: 0.36f,
+            arcDegrees: 132f,
+            bodyWidthFactor: 0.22f,
+            edgeWidthFactor: 0.085f,
+            sparkleOffsetNormalized: new Vector3(0.04f, 0.04f, 0f));
+
+        private static readonly SlashHitConfig Hit3Config = new SlashHitConfig(
+            hitIndex: 3,
+            bodyTint: Hit3SlashTint,
+            edgeTint: SlashEdgeHighlightColor,
+            p0: new Vector3(-0.46f, -0.32f, 0f),
+            p1: new Vector3(-0.02f, -0.38f, 0f),
+            p2: new Vector3(0.30f, -0.10f, 0f),
+            startAngleDeg: -54f,
+            endAngleDeg: 38f,
+            arcRadiusFactor: 0.38f,
+            arcDegrees: 138f,
+            bodyWidthFactor: 0.23f,
+            edgeWidthFactor: 0.09f,
+            sparkleOffsetNormalized: new Vector3(0.05f, -0.14f, 0f));
 
         private static readonly int BaseMapId = Shader.PropertyToID("_BaseMap");
         private static readonly int MainTexId = Shader.PropertyToID("_MainTex");
@@ -47,6 +144,7 @@ namespace RPGWaifuPluzze.Unity
 
         private readonly List<ParticleSystem> _systems = new List<ParticleSystem>(3);
         private readonly List<Material> _runtimeMaterials = new List<Material>(3);
+        private Transform _sweepRig;
         private float _duration = DefaultDurationSeconds;
         private float _worldScale = DefaultWorldScale;
         private float _elapsed;
@@ -62,9 +160,42 @@ namespace RPGWaifuPluzze.Unity
         public float FacingSign => _facingSign;
         public string EffectTag { get; private set; } = "Hero";
         public bool IsCrit { get; private set; }
+        public int HitIndex { get; private set; } = 1;
+        public bool UsesSweepArc { get; private set; }
+        public Transform SweepRigTransform => _sweepRig;
+        public SlashHitConfig ActiveHitConfig { get; private set; }
         public Color ResolvedMainColor { get; private set; }
         public Color ResolvedTrailColor { get; private set; }
         public Color ResolvedWindColor { get; private set; }
+
+        /// <summary>
+        /// Returns the measured per-hit configuration for Rebel Clause's 3-hit normal attack combo (1..3).
+        /// </summary>
+        public static SlashHitConfig GetHitConfig(int hitIndex)
+        {
+            switch (Mathf.Clamp(hitIndex, 1, 3))
+            {
+                case 2:
+                    return Hit2Config;
+                case 3:
+                    return Hit3Config;
+                default:
+                    return Hit1Config;
+            }
+        }
+
+        /// <summary>
+        /// Evaluates the local-space Bézier sweep position along the active hit trajectory for normalizedSweepT in [0, 1].
+        /// </summary>
+        public Vector3 EvaluateSweepLocalPosition(float normalizedSweepT)
+        {
+            float u = Mathf.Clamp01(normalizedSweepT);
+            float oneMinusU = 1f - u;
+            Vector3 raw = (oneMinusU * oneMinusU) * ActiveHitConfig.P0
+                + (2f * oneMinusU * u) * ActiveHitConfig.P1
+                + (u * u) * ActiveHitConfig.P2;
+            return ScaleHitVector(raw);
+        }
 
         /// <summary>
         /// Projects a UI RectTransform center into world space on a plane slightly in front of targetPlaneZ.
@@ -111,7 +242,8 @@ namespace RPGWaifuPluzze.Unity
             float worldScale = DefaultWorldScale,
             Camera referenceCamera = null,
             float towardsCameraOffset = 0.35f,
-            bool isCrit = false)
+            bool isCrit = false,
+            int hitIndex = 1)
         {
             Vector3 worldPos = ResolveRectTransformWorldPosition(
                 targetRect,
@@ -128,7 +260,8 @@ namespace RPGWaifuPluzze.Unity
                 durationSeconds,
                 worldScale,
                 referenceCamera,
-                isCrit: isCrit);
+                isCrit: isCrit,
+                hitIndex: hitIndex);
         }
 
         /// <summary>
@@ -149,7 +282,8 @@ namespace RPGWaifuPluzze.Unity
             Color? windColor = null,
             int sortingOrderOffset = 0,
             string effectTag = "Hero",
-            bool isCrit = false)
+            bool isCrit = false,
+            int hitIndex = 1)
         {
             if (mainSlashSprite == null && bladeTrailSprite == null && windTrailSprite == null)
             {
@@ -169,14 +303,51 @@ namespace RPGWaifuPluzze.Unity
                 facingSign = attackDirection.x < -0.001f ? -1f : 1f;
             }
 
+            string resolvedTag = string.IsNullOrEmpty(effectTag) ? "Hero" : effectTag;
+            int normalizedHitIndex = Mathf.Clamp(hitIndex, 1, 3);
+            bool isIsaiah = string.Equals(resolvedTag, "Isaiah", StringComparison.OrdinalIgnoreCase);
+
+            if (isCrit)
+            {
+                if (Mathf.Approximately(durationSeconds, DefaultDurationSeconds))
+                {
+                    durationSeconds = CritFallbackDurationSeconds;
+                }
+
+                if (Mathf.Approximately(worldScale, DefaultWorldScale))
+                {
+                    worldScale = CritFallbackWorldScale;
+                }
+            }
+
             GameObject root = new GameObject("NormalAttackSlashEffect_Runtime");
             root.transform.position = worldPosition;
             root.transform.rotation = cam != null ? cam.transform.rotation : Quaternion.identity;
             root.transform.localScale = Vector3.one;
 
-            Color defaultMain = isCrit ? CritSlashColor : MainSlashColor;
-            Color defaultTrail = isCrit ? CritSlashColor : BladeTrailColor;
-            Color defaultWind = isCrit ? CritSlashColor : WindSlashColor;
+            Color defaultMain;
+            Color defaultTrail;
+            Color defaultWind;
+
+            if (isCrit)
+            {
+                defaultMain = CritSlashColor;
+                defaultTrail = CritSlashColor;
+                defaultWind = CritSlashColor;
+            }
+            else if (isIsaiah)
+            {
+                defaultMain = IsaiahMainColor;
+                defaultTrail = IsaiahTrailColor;
+                defaultWind = IsaiahWindColor;
+            }
+            else
+            {
+                SlashHitConfig cfg = GetHitConfig(normalizedHitIndex);
+                defaultMain = cfg.BodyTint;
+                defaultTrail = cfg.EdgeTint;
+                defaultWind = SlashEdgeHighlightColor;
+            }
 
             NormalAttackSlashEffect effect = root.AddComponent<NormalAttackSlashEffect>();
             effect.Initialize(
@@ -190,8 +361,9 @@ namespace RPGWaifuPluzze.Unity
                 trailColor ?? defaultTrail,
                 windColor ?? defaultWind,
                 sortingOrderOffset,
-                string.IsNullOrEmpty(effectTag) ? "Hero" : effectTag,
-                isCrit);
+                resolvedTag,
+                isCrit,
+                normalizedHitIndex);
 
             return effect;
         }
@@ -208,7 +380,8 @@ namespace RPGWaifuPluzze.Unity
             Color windColor,
             int sortingOrderOffset,
             string effectTag,
-            bool isCrit)
+            bool isCrit,
+            int hitIndex = 1)
         {
             _duration = Mathf.Max(MinDurationSeconds, durationSeconds);
             _worldScale = Mathf.Max(0.1f, worldScale);
@@ -217,6 +390,7 @@ namespace RPGWaifuPluzze.Unity
             _isFinished = false;
             EffectTag = effectTag;
             IsCrit = isCrit;
+            HitIndex = Mathf.Clamp(hitIndex, 1, 3);
             ResolvedMainColor = mainColor;
             ResolvedTrailColor = trailColor;
             ResolvedWindColor = windColor;
@@ -227,21 +401,61 @@ namespace RPGWaifuPluzze.Unity
                 _countedActive = true;
             }
 
-            if (windTrailSprite != null)
+            bool useLegacyEffect = isCrit || string.Equals(effectTag, "Isaiah", StringComparison.OrdinalIgnoreCase);
+            if (useLegacyEffect)
             {
-                CreateWindTrailSystem(windTrailSprite.texture, windColor, 100 + sortingOrderOffset);
-            }
+                UsesSweepArc = false;
 
-            Sprite trailSource = bladeTrailSprite != null ? bladeTrailSprite : mainSlashSprite;
-            if (trailSource != null)
-            {
-                CreateBladeTrailSystem(trailSource.texture, trailColor, 101 + sortingOrderOffset);
-            }
+                if (windTrailSprite != null)
+                {
+                    CreateWindTrailSystem(windTrailSprite.texture, windColor, 100 + sortingOrderOffset);
+                }
 
-            Sprite mainSource = mainSlashSprite != null ? mainSlashSprite : bladeTrailSprite;
-            if (mainSource != null)
+                Sprite trailSource = bladeTrailSprite != null ? bladeTrailSprite : mainSlashSprite;
+                if (trailSource != null)
+                {
+                    CreateBladeTrailSystem(trailSource.texture, trailColor, 101 + sortingOrderOffset);
+                }
+
+                Sprite mainSource = mainSlashSprite != null ? mainSlashSprite : bladeTrailSprite;
+                if (mainSource != null)
+                {
+                    CreateMainSlashSystem(mainSource.texture, mainColor, 102 + sortingOrderOffset);
+                }
+            }
+            else
             {
-                CreateMainSlashSystem(mainSource.texture, mainColor, 102 + sortingOrderOffset);
+                UsesSweepArc = true;
+                ActiveHitConfig = GetHitConfig(HitIndex);
+
+                GameObject rigGo = new GameObject("SlashSweepRig");
+                rigGo.transform.SetParent(transform, false);
+                _sweepRig = rigGo.transform;
+                UpdateSweepRig(0f);
+
+                Sprite bodySource = bladeTrailSprite != null
+                    ? bladeTrailSprite
+                    : (mainSlashSprite != null ? mainSlashSprite : windTrailSprite);
+                if (bodySource != null)
+                {
+                    CreateSlashBodyArcSystem(bodySource.texture, mainColor, ActiveHitConfig, 101 + sortingOrderOffset);
+                }
+
+                Sprite edgeSource = mainSlashSprite != null
+                    ? mainSlashSprite
+                    : (bladeTrailSprite != null ? bladeTrailSprite : windTrailSprite);
+                if (edgeSource != null)
+                {
+                    CreateSlashEdgeArcSystem(edgeSource.texture, trailColor, ActiveHitConfig, 102 + sortingOrderOffset);
+                }
+
+                Sprite sparkleSource = windTrailSprite != null
+                    ? windTrailSprite
+                    : (mainSlashSprite != null ? mainSlashSprite : bladeTrailSprite);
+                if (sparkleSource != null)
+                {
+                    CreateImpactSparkleSystem(sparkleSource.texture, windColor, ActiveHitConfig, 103 + sortingOrderOffset);
+                }
             }
 
             StartSystems();
@@ -266,6 +480,204 @@ namespace RPGWaifuPluzze.Unity
                     ps.Simulate(0.001f, false, true, false);
                 }
             }
+        }
+
+        private Vector3 ScaleHitVector(Vector3 normalized)
+        {
+            return new Vector3(
+                normalized.x * _facingSign * _worldScale,
+                normalized.y * _worldScale,
+                normalized.z * _worldScale);
+        }
+
+        private void UpdateSweepRig(float elapsed)
+        {
+            if (_sweepRig == null)
+            {
+                return;
+            }
+
+            float sweepDuration = Mathf.Max(0.03f, _duration * SweepActiveFraction);
+            float t = Mathf.Clamp01(elapsed / sweepDuration);
+            float eased = 1f - (1f - t) * (1f - t);
+
+            _sweepRig.localPosition = EvaluateSweepLocalPosition(eased);
+            float zAngle = Mathf.Lerp(ActiveHitConfig.StartAngleDeg, ActiveHitConfig.EndAngleDeg, eased) * _facingSign;
+            _sweepRig.localRotation = Quaternion.Euler(0f, 0f, zAngle);
+        }
+
+        private void CreateSlashBodyArcSystem(Texture2D tex, Color color, SlashHitConfig cfg, int sortingOrder)
+        {
+            ParticleSystem ps = CreateChildParticleSystem("SlashBodyArc", Vector3.zero, _sweepRig);
+
+            ParticleSystem.MainModule main = ps.main;
+            main.playOnAwake = false;
+            main.loop = false;
+            main.duration = _duration;
+            main.simulationSpace = ParticleSystemSimulationSpace.Local;
+            main.startLifetime = _duration * 0.92f;
+            main.startSpeed = 0.18f * _worldScale;
+            main.startSize = cfg.BodyWidthFactor * _worldScale;
+            main.startColor = color;
+            main.maxParticles = 24;
+
+            ConfigureSingleBurst(ps, 11);
+
+            float forwardCenterDeg = _facingSign >= 0f ? 0f : 180f;
+            ParticleSystem.ShapeModule shape = ps.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Circle;
+            shape.radius = cfg.ArcRadiusFactor * _worldScale;
+            shape.radiusThickness = 0.14f;
+            shape.arc = cfg.ArcDegrees;
+            shape.arcMode = ParticleSystemShapeMultiModeValue.BurstSpread;
+            shape.rotation = new Vector3(0f, 0f, forwardCenterDeg - cfg.ArcDegrees * 0.5f);
+
+            ConfigureSizeCurve(ps, new[]
+            {
+                new Keyframe(0.00f, 0.72f),
+                new Keyframe(0.24f, 1.08f),
+                new Keyframe(0.68f, 0.88f),
+                new Keyframe(1.00f, 0.00f)
+            });
+
+            ConfigureFadeGradient(ps, color, 0.02f, 0.54f);
+
+            ParticleSystem.TrailModule trails = ps.trails;
+            trails.enabled = true;
+            trails.mode = ParticleSystemTrailMode.PerParticle;
+            trails.ratio = 1.0f;
+            trails.lifetime = _duration * 0.54f;
+            trails.minVertexDistance = 0.015f;
+            trails.worldSpace = true;
+            trails.dieWithParticles = true;
+            trails.sizeAffectsWidth = true;
+            trails.inheritParticleColor = true;
+            trails.widthOverTrail = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+                new Keyframe(0.00f, 0.25f),
+                new Keyframe(0.32f, 1.00f),
+                new Keyframe(1.00f, 0.00f)));
+            trails.colorOverTrail = BuildAlphaGradient(color, 0.02f, 0.52f);
+
+            Material mat = CreateAdditiveParticleMaterial(tex);
+            ParticleSystemRenderer renderer = ps.GetComponent<ParticleSystemRenderer>();
+            renderer.renderMode = ParticleSystemRenderMode.Billboard;
+            renderer.sharedMaterial = mat;
+            renderer.trailMaterial = mat;
+            renderer.sortingOrder = sortingOrder;
+
+            _systems.Add(ps);
+        }
+
+        private void CreateSlashEdgeArcSystem(Texture2D tex, Color color, SlashHitConfig cfg, int sortingOrder)
+        {
+            ParticleSystem ps = CreateChildParticleSystem("SlashEdgeArc", Vector3.zero, _sweepRig);
+
+            ParticleSystem.MainModule main = ps.main;
+            main.playOnAwake = false;
+            main.loop = false;
+            main.duration = _duration;
+            main.simulationSpace = ParticleSystemSimulationSpace.Local;
+            main.startLifetime = _duration * 0.88f;
+            main.startSpeed = 0.14f * _worldScale;
+            main.startSize = cfg.EdgeWidthFactor * _worldScale;
+            main.startColor = color;
+            main.maxParticles = 20;
+
+            ConfigureSingleBurst(ps, 9);
+
+            float forwardCenterDeg = _facingSign >= 0f ? 0f : 180f;
+            float edgeArc = cfg.ArcDegrees * 0.96f;
+            ParticleSystem.ShapeModule shape = ps.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Circle;
+            shape.radius = (cfg.ArcRadiusFactor + cfg.BodyWidthFactor * 0.36f) * _worldScale;
+            shape.radiusThickness = 0.06f;
+            shape.arc = edgeArc;
+            shape.arcMode = ParticleSystemShapeMultiModeValue.BurstSpread;
+            shape.rotation = new Vector3(0f, 0f, forwardCenterDeg - edgeArc * 0.5f);
+
+            ConfigureSizeCurve(ps, new[]
+            {
+                new Keyframe(0.00f, 0.78f),
+                new Keyframe(0.22f, 1.05f),
+                new Keyframe(0.64f, 0.82f),
+                new Keyframe(1.00f, 0.00f)
+            });
+
+            ConfigureFadeGradient(ps, color, 0.02f, 0.50f);
+
+            ParticleSystem.TrailModule trails = ps.trails;
+            trails.enabled = true;
+            trails.mode = ParticleSystemTrailMode.PerParticle;
+            trails.ratio = 1.0f;
+            trails.lifetime = _duration * 0.48f;
+            trails.minVertexDistance = 0.015f;
+            trails.worldSpace = true;
+            trails.dieWithParticles = true;
+            trails.sizeAffectsWidth = true;
+            trails.inheritParticleColor = true;
+            trails.widthOverTrail = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+                new Keyframe(0.00f, 0.30f),
+                new Keyframe(0.30f, 1.00f),
+                new Keyframe(1.00f, 0.00f)));
+            trails.colorOverTrail = BuildAlphaGradient(color, 0.02f, 0.48f);
+
+            Material mat = CreateAdditiveParticleMaterial(tex);
+            ParticleSystemRenderer renderer = ps.GetComponent<ParticleSystemRenderer>();
+            renderer.renderMode = ParticleSystemRenderMode.Billboard;
+            renderer.sharedMaterial = mat;
+            renderer.trailMaterial = mat;
+            renderer.sortingOrder = sortingOrder;
+
+            _systems.Add(ps);
+        }
+
+        private void CreateImpactSparkleSystem(Texture2D tex, Color color, SlashHitConfig cfg, int sortingOrder)
+        {
+            ParticleSystem ps = CreateChildParticleSystem("ImpactSparkle", ScaleHitVector(cfg.SparkleOffsetNormalized));
+
+            Color sparkleCol = color;
+            sparkleCol.a *= 0.90f;
+
+            ParticleSystem.MainModule main = ps.main;
+            main.playOnAwake = false;
+            main.loop = false;
+            main.duration = _duration;
+            main.simulationSpace = ParticleSystemSimulationSpace.Local;
+            main.startLifetime = _duration * 0.68f;
+            main.startSpeed = 1.35f * _worldScale;
+            main.startSize = 0.09f * _worldScale;
+            main.startColor = sparkleCol;
+            main.maxParticles = 10;
+
+            ConfigureSingleBurst(ps, 5);
+
+            ParticleSystem.ShapeModule shape = ps.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Cone;
+            shape.angle = 36f;
+            shape.radius = 0.06f * _worldScale;
+            shape.rotation = new Vector3(0f, _facingSign >= 0f ? 90f : -90f, 0f);
+
+            ConfigureSizeCurve(ps, new[]
+            {
+                new Keyframe(0.00f, 0.80f),
+                new Keyframe(0.24f, 1.15f),
+                new Keyframe(1.00f, 0.00f)
+            });
+
+            ConfigureFadeGradient(ps, sparkleCol, 0.02f, 0.42f);
+
+            Material mat = CreateAdditiveParticleMaterial(tex);
+            ParticleSystemRenderer renderer = ps.GetComponent<ParticleSystemRenderer>();
+            renderer.renderMode = ParticleSystemRenderMode.Stretch;
+            renderer.lengthScale = 1.9f;
+            renderer.velocityScale = 0.18f;
+            renderer.sharedMaterial = mat;
+            renderer.sortingOrder = sortingOrder;
+
+            _systems.Add(ps);
         }
 
         private void CreateBladeTrailSystem(Texture2D tex, Color color, int sortingOrder)
@@ -461,10 +873,10 @@ namespace RPGWaifuPluzze.Unity
             _systems.Add(ps);
         }
 
-        private ParticleSystem CreateChildParticleSystem(string childName, Vector3 localPosition)
+        private ParticleSystem CreateChildParticleSystem(string childName, Vector3 localPosition, Transform parent = null)
         {
             GameObject child = new GameObject(childName);
-            child.transform.SetParent(transform, false);
+            child.transform.SetParent(parent != null ? parent : transform, false);
             child.transform.localPosition = localPosition;
             child.transform.localRotation = Quaternion.identity;
             child.transform.localScale = Vector3.one;
@@ -579,7 +991,7 @@ namespace RPGWaifuPluzze.Unity
         }
 
         /// <summary>
-        /// Advances the slash particle effect by deltaTime and destroys the runtime GameObject on completion.
+        /// Advances the slash particle effect by deltaTime, sweeps the crescent rig, and destroys the runtime GameObject on completion.
         /// Exposed for deterministic EditMode lifecycle and leak testing.
         /// </summary>
         public void AdvanceTime(float deltaTime)
@@ -592,6 +1004,11 @@ namespace RPGWaifuPluzze.Unity
             if (deltaTime > 0f)
             {
                 _elapsed += deltaTime;
+                if (UsesSweepArc)
+                {
+                    UpdateSweepRig(_elapsed);
+                }
+
                 if (!Application.isPlaying)
                 {
                     for (int i = 0; i < _systems.Count; i++)

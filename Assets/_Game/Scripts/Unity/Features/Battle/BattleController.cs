@@ -171,7 +171,7 @@ namespace RPGWaifuPluzze.Unity
                     yield return new WaitForSeconds(hitDelay);
                 }
 
-                SpawnNormalAttackEffect(attackDuration);
+                SpawnNormalAttackEffect(NormalAttackSlashEffect.DefaultDurationSeconds, slashIndex + 1);
 
                 float remaining = Mathf.Max(0f, attackDuration - hitDelay);
                 if (remaining > 0f)
@@ -197,7 +197,7 @@ namespace RPGWaifuPluzze.Unity
             }
         }
 
-        private void SpawnNormalAttackEffect(float attackDuration)
+        private void SpawnNormalAttackEffect(float effectDuration, int hitIndex = 1)
         {
             if (bossPlaceholder == null)
             {
@@ -229,9 +229,10 @@ namespace RPGWaifuPluzze.Unity
                 normalAttackSlashMainSprite,
                 normalAttackSlashTrailSprite,
                 normalAttackSlashWindSprite,
-                attackDuration,
+                effectDuration,
                 normalAttackEffectScale,
-                cam);
+                cam,
+                hitIndex: hitIndex);
         }
 
         private static float ResolveClipLength(Animator animator, string clipName)

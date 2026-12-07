@@ -4039,7 +4039,11 @@ namespace RPGWaifuPluzze.Unity
                 }
 
                 ApplyPendingHeroAttackDamage(slashDamages[slashIndex], slashIndex + 1, HeroAttackStateNames.Length);
-                SpawnHeroNormalAttackEffect(homePos, attackDuration, isCrit);
+                SpawnHeroNormalAttackEffect(
+                    homePos,
+                    isCrit ? attackDuration : NormalAttackSlashEffect.DefaultDurationSeconds,
+                    isCrit,
+                    slashIndex + 1);
 
                 float remaining = Mathf.Max(0f, attackDuration - hitDelay);
                 if (remaining > 0f)
@@ -4273,7 +4277,7 @@ namespace RPGWaifuPluzze.Unity
                 effectTag: "Isaiah");
         }
 
-        private void SpawnHeroNormalAttackEffect(Vector3 heroHomePos, float attackDuration, bool isCrit = false)
+        private void SpawnHeroNormalAttackEffect(Vector3 heroHomePos, float attackDuration, bool isCrit = false, int hitIndex = 1)
         {
             Vector3 hitPos = ResolveBossHitWorldPosition(heroHomePos, 0.35f);
 
@@ -4290,7 +4294,8 @@ namespace RPGWaifuPluzze.Unity
                 attackDuration,
                 normalAttackEffectScale,
                 Camera.main,
-                isCrit: isCrit);
+                isCrit: isCrit,
+                hitIndex: hitIndex);
         }
 
         private void RefreshAllGemViews()
