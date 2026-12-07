@@ -3,6 +3,7 @@ using System.Globalization;
 using RPGWaifuPluzze.Core;
 using TMPro;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 namespace RPGWaifuPluzze.Unity
@@ -178,6 +179,8 @@ namespace RPGWaifuPluzze.Unity
         private TMP_Text _slot2StatusText;
         private Transform _formationSlot2StageRoot;
         private GameObject _formationSlot2Model;
+        private GameObject _formationPickerCanvasGo;
+        private Canvas _formationPickerCanvas;
         private GameObject _formationPickerOverlay;
 
         public int ActiveTabIndex => activeTabIndex;
@@ -211,6 +214,8 @@ namespace RPGWaifuPluzze.Unity
         public GameObject CurrentHeroModel => currentHeroModel;
         public IReadOnlyList<string> ActiveHeroCardIds => _activeHeroCardIds;
         public GameObject FormationSlot2Model => _formationSlot2Model;
+        public Canvas FormationPickerCanvas => _formationPickerCanvas;
+        public GameObject FormationPickerOverlay => _formationPickerOverlay;
 
         private void OnEnable()
         {
@@ -249,6 +254,7 @@ namespace RPGWaifuPluzze.Unity
 
         private void OnDestroy()
         {
+            DestroyFormationPickerOverlay();
             DestroyFormationSlot2Stage();
             ReleaseRuntimeSprites();
         }
@@ -364,6 +370,10 @@ namespace RPGWaifuPluzze.Unity
                     if (!string.IsNullOrEmpty(_selectedHeroId))
                     {
                         ApplyStageModelForHero(_selectedHeroId);
+                    }
+                    if (isSkillsTab && heroConfig != null)
+                    {
+                        RefreshSkillsForHero();
                     }
                 }
             }
@@ -881,28 +891,41 @@ namespace RPGWaifuPluzze.Unity
 
         private void RefreshSkillsForHero()
         {
+            if (heroConfig == null)
+            {
+                return;
+            }
+
             int skillCount = heroConfig.skills != null ? heroConfig.skills.Count : 0;
-            int slotCount = skillSlotButtons != null ? skillSlotButtons.Length : 0;
+            int buttonCount = skillSlotButtons != null ? skillSlotButtons.Length : 0;
+            int nameCount = skillNameTexts != null ? skillNameTexts.Length : 0;
+            int levelCount = skillLevelTexts != null ? skillLevelTexts.Length : 0;
+            int slotCount = Mathf.Max(buttonCount, Mathf.Max(nameCount, levelCount));
 
             for (int i = 0; i < slotCount; i++)
             {
-                bool hasSkill = i < skillCount && heroConfig.skills[i] != null;
-                if (skillSlotButtons[i] != null)
+                SkillConfig sk = i < skillCount ? heroConfig.skills[i] : null;
+                bool hasSkill = sk != null;
+
+                if (skillSlotButtons != null && i < buttonCount && skillSlotButtons[i] != null)
                 {
                     skillSlotButtons[i].gameObject.SetActive(hasSkill);
                 }
 
+                if (skillNameTexts != null && i < nameCount && skillNameTexts[i] != null)
+                {
+                    skillNameTexts[i].gameObject.SetActive(hasSkill);
+                    skillNameTexts[i].text = hasSkill ? sk.displayName.ToUpperInvariant() : string.Empty;
+                }
+
+                if (skillLevelTexts != null && i < levelCount && skillLevelTexts[i] != null)
+                {
+                    skillLevelTexts[i].gameObject.SetActive(hasSkill);
+                    skillLevelTexts[i].text = hasSkill ? FormatSkillLevel(sk) : string.Empty;
+                }
+
                 if (!hasSkill) continue;
 
-                SkillConfig sk = heroConfig.skills[i];
-                if (skillNameTexts != null && i < skillNameTexts.Length && skillNameTexts[i] != null)
-                {
-                    skillNameTexts[i].text = sk.displayName.ToUpperInvariant();
-                }
-                if (skillLevelTexts != null && i < skillLevelTexts.Length && skillLevelTexts[i] != null)
-                {
-                    skillLevelTexts[i].text = FormatSkillLevel(sk);
-                }
                 if (skillIconImages != null && i < skillIconImages.Length && skillIconImages[i] != null && sk.icon != null)
                 {
                     skillIconImages[i].sprite = sk.icon;
@@ -912,6 +935,10 @@ namespace RPGWaifuPluzze.Unity
             if (skillCount > 0)
             {
                 SelectSkill(0);
+            }
+            else if (skillSelectedGlowImage != null)
+            {
+                skillSelectedGlowImage.gameObject.SetActive(false);
             }
         }
 
@@ -1085,6 +1112,10 @@ namespace RPGWaifuPluzze.Unity
             {
                 _formationPickerOverlay.SetActive(false);
             }
+            if (_formationPickerCanvasGo != null)
+            {
+                _formationPickerCanvasGo.SetActive(false);
+            }
         }
 
         public bool AssignSupportHero(string heroId)
@@ -1248,25 +1279,91 @@ namespace RPGWaifuPluzze.Unity
             }
         }
 
+        private void DestroyFormationPickerOverlay()
+        {
+            if (_formationPickerCanvasGo != null)
+            {
+                if (Application.isPlaying) Destroy(_formationPickerCanvasGo);
+                else DestroyImmediate(_formationPickerCanvasGo);
+            }
+            else if (_formationPickerOverlay != null)
+            {
+                if (Application.isPlaying) Destroy(_formationPickerOverlay);
+                else DestroyImmediate(_formationPickerOverlay);
+            }
+
+            _formationPickerCanvasGo = null;
+            _formationPickerCanvas = null;
+            _formationPickerOverlay = null;
+        }
+
         private void BuildOrRefreshFormationPickerOverlay(PlayerSaveData save)
         {
             if (_formationPickerOverlay == null)
             {
-                _formationPickerOverlay = new GameObject("FormationPickerOverlay", typeof(RectTransform), typeof(Image));
-                _formationPickerOverlay.transform.SetParent(formationTabContent.transform, false);
-                RectTransform bgRt = _formationPickerOverlay.GetComponent<RectTransform>();
-                bgRt.anchorMin = Vector2.zero;
-                bgRt.anchorMax = Vector2.one;
-                bgRt.offsetMin = Vector2.zero;
-                bgRt.offsetMax = Vector2.zero;
+                _formationPickerCanvasGo = new GameObject(
+                    "FormationPickerCanvas",
+                    typeof(RectTransform),
+                    typeof(Canvas),
+                    typeof(CanvasScaler),
+                    typeof(GraphicRaycaster));
+                _formationPickerCanvasGo.layer = 5;
+                if (gameObject.scene.IsValid())
+                {
+                    SceneManager.MoveGameObjectToScene(_formationPickerCanvasGo, gameObject.scene);
+                }
 
-                Image bgImg = _formationPickerOverlay.GetComponent<Image>();
+                _formationPickerCanvas = _formationPickerCanvasGo.GetComponent<Canvas>();
+                _formationPickerCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                _formationPickerCanvas.overrideSorting = true;
+                _formationPickerCanvas.sortingOrder = 100;
+
+                CanvasScaler pickerScaler = _formationPickerCanvasGo.GetComponent<CanvasScaler>();
+                CanvasScaler sourceScaler = GetComponent<CanvasScaler>() ?? GetComponentInParent<CanvasScaler>();
+                if (sourceScaler != null)
+                {
+                    pickerScaler.uiScaleMode = sourceScaler.uiScaleMode;
+                    pickerScaler.referenceResolution = sourceScaler.referenceResolution;
+                    pickerScaler.screenMatchMode = sourceScaler.screenMatchMode;
+                    pickerScaler.matchWidthOrHeight = sourceScaler.matchWidthOrHeight;
+                    pickerScaler.referencePixelsPerUnit = sourceScaler.referencePixelsPerUnit;
+                }
+                else
+                {
+                    pickerScaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+                    pickerScaler.referenceResolution = new Vector2(1080f, 2400f);
+                    pickerScaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+                    pickerScaler.matchWidthOrHeight = 0.5f;
+                }
+
+                _formationPickerOverlay = new GameObject("FormationPickerOverlay", typeof(RectTransform));
+                _formationPickerOverlay.layer = 5;
+                _formationPickerOverlay.transform.SetParent(_formationPickerCanvasGo.transform, false);
+                RectTransform overlayRt = _formationPickerOverlay.GetComponent<RectTransform>();
+                overlayRt.anchorMin = Vector2.zero;
+                overlayRt.anchorMax = Vector2.one;
+                overlayRt.offsetMin = Vector2.zero;
+                overlayRt.offsetMax = Vector2.zero;
+
+                GameObject dimGo = new GameObject("DimBackdrop", typeof(RectTransform), typeof(Image), typeof(Button));
+                dimGo.layer = 5;
+                dimGo.transform.SetParent(_formationPickerOverlay.transform, false);
+                RectTransform dimRt = dimGo.GetComponent<RectTransform>();
+                dimRt.anchorMin = Vector2.zero;
+                dimRt.anchorMax = Vector2.one;
+                dimRt.offsetMin = Vector2.zero;
+                dimRt.offsetMax = Vector2.zero;
+
+                Image bgImg = dimGo.GetComponent<Image>();
                 bgImg.color = new Color32(10, 9, 14, 215);
-                Button bgBtn = _formationPickerOverlay.AddComponent<Button>();
+                bgImg.raycastTarget = true;
+                Button bgBtn = dimGo.GetComponent<Button>();
+                bgBtn.targetGraphic = bgImg;
                 bgBtn.transition = Selectable.Transition.None;
                 bgBtn.onClick.AddListener(CloseFormationPicker);
 
                 GameObject panelGo = new GameObject("PickerPanel", typeof(RectTransform), typeof(Image), typeof(BagProceduralGraphic));
+                panelGo.layer = 5;
                 panelGo.transform.SetParent(_formationPickerOverlay.transform, false);
                 RectTransform panelRt = panelGo.GetComponent<RectTransform>();
                 panelRt.anchorMin = new Vector2(0.5f, 0.5f);
@@ -1281,6 +1378,7 @@ namespace RPGWaifuPluzze.Unity
                 titleTxt.text = "CHỌN ANH HÙNG (VỊ TRÍ 2)";
 
                 GameObject closeGo = new GameObject("Btn_ClosePicker", typeof(RectTransform), typeof(Image), typeof(Button), typeof(BagProceduralGraphic));
+                closeGo.layer = 5;
                 closeGo.transform.SetParent(panelGo.transform, false);
                 RectTransform closeRt = closeGo.GetComponent<RectTransform>();
                 closeRt.anchorMin = new Vector2(1f, 1f);
@@ -1290,11 +1388,14 @@ namespace RPGWaifuPluzze.Unity
                 closeRt.sizeDelta = new Vector2(64f, 64f);
                 closeGo.GetComponent<BagProceduralGraphic>().ConfigureRoundedPanel(
                     12f, 2f, new Color32(52, 46, 60, 255), new Color32(36, 32, 44, 255), GoldColor);
-                closeGo.GetComponent<Button>().onClick.AddListener(CloseFormationPicker);
+                Button closeBtn = closeGo.GetComponent<Button>();
+                closeBtn.targetGraphic = closeGo.GetComponent<Image>();
+                closeBtn.onClick.AddListener(CloseFormationPicker);
                 TMP_Text closeLbl = CreateOverlayText("Label", closeGo.transform, Vector2.zero, new Vector2(64f, 64f), 30f, Color.white, TextAlignmentOptions.Center);
                 closeLbl.text = "X";
 
                 GameObject listGo = new GameObject("PickerList", typeof(RectTransform));
+                listGo.layer = 5;
                 listGo.transform.SetParent(panelGo.transform, false);
                 RectTransform listRt = listGo.GetComponent<RectTransform>();
                 listRt.anchorMin = new Vector2(0.5f, 0.5f);
@@ -1304,6 +1405,10 @@ namespace RPGWaifuPluzze.Unity
                 listRt.sizeDelta = new Vector2(800f, 460f);
             }
 
+            if (_formationPickerCanvasGo != null)
+            {
+                _formationPickerCanvasGo.SetActive(true);
+            }
             _formationPickerOverlay.SetActive(true);
             _formationPickerOverlay.transform.SetAsLastSibling();
 
@@ -1338,6 +1443,7 @@ namespace RPGWaifuPluzze.Unity
                     entry.costumes != null ? entry.costumes.Length : 1);
 
                 GameObject rowGo = new GameObject($"PickerOption_{candidateId}", typeof(RectTransform), typeof(Image), typeof(Button), typeof(BagProceduralGraphic));
+                rowGo.layer = 5;
                 rowGo.transform.SetParent(listTf, false);
                 RectTransform rowRt = rowGo.GetComponent<RectTransform>();
                 rowRt.anchorMin = new Vector2(0.5f, 1f);
@@ -1349,6 +1455,7 @@ namespace RPGWaifuPluzze.Unity
                     14f, 2.5f, new Color32(30, 27, 40, 255), new Color32(20, 18, 28, 255), GoldColor);
 
                 GameObject portraitGo = new GameObject("Portrait", typeof(RectTransform), typeof(Image));
+                portraitGo.layer = 5;
                 portraitGo.transform.SetParent(rowGo.transform, false);
                 RectTransform pRt = portraitGo.GetComponent<RectTransform>();
                 pRt.anchorMin = new Vector2(0f, 0.5f);
@@ -1386,13 +1493,16 @@ namespace RPGWaifuPluzze.Unity
                 actionTxt.text = "CHỌN";
 
                 string capturedId = candidateId;
-                rowGo.GetComponent<Button>().onClick.AddListener(() => AssignSupportHero(capturedId));
+                Button rowBtn = rowGo.GetComponent<Button>();
+                rowBtn.targetGraphic = rowGo.GetComponent<Image>();
+                rowBtn.onClick.AddListener(() => AssignSupportHero(capturedId));
             }
         }
 
         private TMP_Text CreateOverlayText(string name, Transform parent, Vector2 anchoredPos, Vector2 size, float fontSize, Color color, TextAlignmentOptions align)
         {
             GameObject go = new GameObject(name, typeof(RectTransform));
+            go.layer = 5;
             go.transform.SetParent(parent, false);
             RectTransform rt = go.GetComponent<RectTransform>();
             rt.anchoredPosition = anchoredPos;

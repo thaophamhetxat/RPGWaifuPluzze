@@ -163,7 +163,9 @@ namespace RPGWaifuPluzze.Unity
         private Vector2 _savedContentPosition;
 
         private string _selectedHeroId = HeroIds.RebelClause;
+        private int _selectedDotIndex;
         private GameObject _currentHeroModel;
+        private GameObject _stageHeroModel;
         private ComputedHeroStats _currentHeroStats;
 
         private Texture2D _circleTex;
@@ -182,6 +184,8 @@ namespace RPGWaifuPluzze.Unity
         public bool IsHeroZoomed => _isHeroZoomed;
         public BagItemPlaceholderData SelectedItem => _selectedItem;
         public string SelectedHeroId => _selectedHeroId;
+        public int SelectedDotIndex => _selectedDotIndex;
+        public bool IsSelectedSlotEmpty => string.IsNullOrEmpty(_selectedHeroId);
         public GameObject CurrentHeroModel => _currentHeroModel;
         public ComputedHeroStats CurrentHeroStats => _currentHeroStats;
         public int VisibleHeroDotCount { get; private set; }
@@ -309,7 +313,7 @@ namespace RPGWaifuPluzze.Unity
                 Debug.LogError("[Bag] GameRoot save is not available.");
                 return;
             }
-            items = BuildItemsFromSave(GameRoot.Instance.SaveData.inventory.items, itemDatabase, _selectedHeroId);
+            items = BuildItemsFromSave(GameRoot.Instance.SaveData.inventory.items, itemDatabase, _selectedHeroId ?? string.Empty);
         }
 
         public static BagEquipSlot ResolveDefaultEquipSlot(string iconFileName, BagItemCategory category)
@@ -340,6 +344,7 @@ namespace RPGWaifuPluzze.Unity
             if (heroRoot != null && heroRoot.childCount > 0)
             {
                 _currentHeroModel = heroRoot.GetChild(0).gameObject;
+                _stageHeroModel = _currentHeroModel;
             }
             RebuildItemsFromSave();
             EnsureEquipSlotsAssigned();
@@ -358,7 +363,7 @@ namespace RPGWaifuPluzze.Unity
         private void Start()
         {
             SelectCategory(BagItemCategory.All);
-            SelectBagHero(HeroIds.RebelClause);
+            SelectBagHeroByDotIndex(0);
         }
 
         public void WireHeroDotButtons()
@@ -376,50 +381,57 @@ namespace RPGWaifuPluzze.Unity
 
         public void SelectBagHeroByDotIndex(int dotIndex)
         {
-            if (heroCatalog != null && dotIndex >= 0 && dotIndex < heroCatalog.Length &&
-                heroCatalog[dotIndex] != null && heroCatalog[dotIndex].heroConfig != null)
-            {
-                SelectBagHero(heroCatalog[dotIndex].heroConfig.heroId);
-                return;
-            }
-
-            SelectBagHero(dotIndex == 1 ? HeroIds.Isaiah : HeroIds.RebelClause);
+            int clamped = dotIndex == 1 ? 1 : 0;
+            _selectedDotIndex = clamped;
+            ApplySelectedHeroState(ResolveFormationHeroId(clamped));
         }
 
         public void SelectBagHero(string heroId)
         {
-            string targetId = string.IsNullOrEmpty(heroId) ? HeroIds.RebelClause : heroId;
-            if (!IsHeroAvailable(targetId))
+            if (string.IsNullOrEmpty(heroId))
             {
-                targetId = HeroIds.RebelClause;
+                _selectedDotIndex = 1;
+                ApplySelectedHeroState(null);
+                return;
             }
 
-            _selectedHeroId = targetId;
+            string slot0 = ResolveFormationHeroId(0);
+            if (string.Equals(heroId, slot0, StringComparison.Ordinal))
+            {
+                _selectedDotIndex = 0;
+                ApplySelectedHeroState(slot0);
+                return;
+            }
+
+            string slot1 = ResolveFormationHeroId(1);
+            if (!string.IsNullOrEmpty(slot1) && string.Equals(heroId, slot1, StringComparison.Ordinal))
+            {
+                _selectedDotIndex = 1;
+                ApplySelectedHeroState(slot1);
+                return;
+            }
+
+            _selectedDotIndex = 0;
+            ApplySelectedHeroState(slot0);
+        }
+
+        private void ApplySelectedHeroState(string heroId)
+        {
+            _selectedHeroId = string.IsNullOrEmpty(heroId) ? null : heroId;
             CloseItemDetail();
 
-            HeroPresentationEntry entry = FindHeroCatalogEntry(_selectedHeroId);
-            if (heroRoot != null && entry != null && entry.costumes != null && entry.costumes.Length > 0)
+            if (string.IsNullOrEmpty(_selectedHeroId))
             {
-                if (_currentHeroModel == null && heroRoot.childCount > 0)
-                {
-                    _currentHeroModel = heroRoot.GetChild(0).gameObject;
-                }
+                HideStageHeroModel();
+            }
+            else
+            {
+                ShowStageHeroModel(_selectedHeroId);
+            }
 
-                if (GameRoot.Instance != null && GameRoot.Instance.HeroFactory != null)
-                {
-                    GameObject spawned = GameRoot.Instance.HeroFactory.CreateWorn(
-                        _selectedHeroId,
-                        heroRoot,
-                        _currentHeroModel,
-                        entry.animatorController,
-                        entry.facialPrefab,
-                        entry.costumes);
-                    if (spawned != null)
-                    {
-                        _currentHeroModel = spawned;
-                    }
-                }
-                heroRoot.localRotation = Quaternion.identity;
+            if (rotate360Indicator != null)
+            {
+                rotate360Indicator.SetActive(!_isHeroZoomed && !string.IsNullOrEmpty(_selectedHeroId));
             }
 
             RebuildItemsFromSave();
@@ -430,12 +442,80 @@ namespace RPGWaifuPluzze.Unity
             RefreshHeroDots();
         }
 
+        private void HideStageHeroModel()
+        {
+            if (_currentHeroModel != null)
+            {
+                _stageHeroModel = _currentHeroModel;
+            }
+            _currentHeroModel = null;
+
+            if (heroRoot == null) return;
+            for (int i = 0; i < heroRoot.childCount; i++)
+            {
+                GameObject child = heroRoot.GetChild(i).gameObject;
+                if (_stageHeroModel == null)
+                {
+                    _stageHeroModel = child;
+                }
+                child.SetActive(false);
+            }
+        }
+
+        private void ShowStageHeroModel(string heroId)
+        {
+            HeroPresentationEntry entry = FindHeroCatalogEntry(heroId);
+            if (heroRoot == null || entry == null || entry.costumes == null || entry.costumes.Length == 0)
+            {
+                return;
+            }
+
+            heroRoot.gameObject.SetActive(true);
+            GameObject existing = _currentHeroModel != null
+                ? _currentHeroModel
+                : (_stageHeroModel != null
+                    ? _stageHeroModel
+                    : (heroRoot.childCount > 0 ? heroRoot.GetChild(0).gameObject : null));
+
+            if (GameRoot.Instance != null && GameRoot.Instance.HeroFactory != null)
+            {
+                if (existing != null)
+                {
+                    existing.SetActive(true);
+                }
+
+                GameObject spawned = GameRoot.Instance.HeroFactory.CreateWorn(
+                    heroId,
+                    heroRoot,
+                    existing,
+                    entry.animatorController,
+                    entry.facialPrefab,
+                    entry.costumes);
+                if (spawned != null)
+                {
+                    spawned.SetActive(true);
+                    _currentHeroModel = spawned;
+                    _stageHeroModel = spawned;
+                }
+            }
+            else if (existing != null)
+            {
+                existing.SetActive(true);
+                _currentHeroModel = existing;
+                _stageHeroModel = existing;
+            }
+
+            heroRoot.localRotation = Quaternion.identity;
+        }
+
         public void RefreshHeroDots()
         {
             EnsureBadgeSprites();
 
-            bool showIsaiahDot = IsHeroAvailable(HeroIds.Isaiah);
-            VisibleHeroDotCount = showIsaiahDot ? 2 : 1;
+            int dotCount = heroDotButtons != null
+                ? Mathf.Min(heroDotButtons.Length, HeroFormationService.MaxFormationSlots)
+                : 0;
+            VisibleHeroDotCount = dotCount;
 
             if (heroSwitchDotsRoot != null)
             {
@@ -449,7 +529,7 @@ namespace RPGWaifuPluzze.Unity
                     Button btn = heroDotButtons[i];
                     if (btn == null) continue;
 
-                    bool visible = i == 0 || (i == 1 && showIsaiahDot);
+                    bool visible = i < HeroFormationService.MaxFormationSlots;
                     btn.gameObject.SetActive(visible);
                     if (!visible) continue;
 
@@ -469,8 +549,7 @@ namespace RPGWaifuPluzze.Unity
                     Image dotImg = heroDotVisuals[i];
                     if (dotImg == null) continue;
 
-                    bool isSelected = (i == 0 && string.Equals(_selectedHeroId, HeroIds.RebelClause, StringComparison.Ordinal))
-                        || (i == 1 && string.Equals(_selectedHeroId, HeroIds.Isaiah, StringComparison.Ordinal));
+                    bool isSelected = i == _selectedDotIndex;
 
                     if (_dotSprite != null)
                     {
@@ -491,9 +570,16 @@ namespace RPGWaifuPluzze.Unity
 
         public void RefreshHeroStatsUI()
         {
+            if (string.IsNullOrEmpty(_selectedHeroId))
+            {
+                ClearHeroStatsUI();
+                return;
+            }
+
             HeroPresentationEntry entry = FindHeroCatalogEntry(_selectedHeroId);
             if (entry == null || entry.heroConfig == null)
             {
+                ClearHeroStatsUI();
                 return;
             }
 
@@ -521,18 +607,60 @@ namespace RPGWaifuPluzze.Unity
             }
         }
 
-        private bool IsHeroAvailable(string heroId)
+        private void ClearHeroStatsUI()
         {
-            if (string.IsNullOrEmpty(heroId)) return false;
-            if (FindHeroCatalogEntry(heroId) == null) return false;
+            _currentHeroStats = default;
 
-            if (string.Equals(heroId, HeroIds.RebelClause, StringComparison.Ordinal))
+            if (statHpText != null) statHpText.text = string.Empty;
+            if (statManaText != null) statManaText.text = string.Empty;
+            if (statAtkText != null) statAtkText.text = string.Empty;
+            if (statDefText != null) statDefText.text = string.Empty;
+            if (statsCombatPowerText != null) statsCombatPowerText.text = string.Empty;
+
+            if (statsPanelValueTexts != null)
             {
-                return true;
+                for (int i = 0; i < statsPanelValueTexts.Length; i++)
+                {
+                    if (statsPanelValueTexts[i] != null)
+                    {
+                        statsPanelValueTexts[i].text = string.Empty;
+                    }
+                }
+            }
+        }
+
+        private string ResolveFormationHeroId(int slotIndex)
+        {
+            PlayerSaveData save = GameRoot.Instance != null ? GameRoot.Instance.SaveData : null;
+            HeroesData heroes = save != null ? save.heroes : null;
+
+            if (slotIndex == 0)
+            {
+                string slot0 = HeroFormationService.GetSlotHeroId(heroes, 0);
+                if (!string.IsNullOrEmpty(slot0) && FindHeroCatalogEntry(slot0) != null)
+                {
+                    return slot0;
+                }
+
+                if (heroCatalog != null && heroCatalog.Length > 0 &&
+                    heroCatalog[0] != null && heroCatalog[0].heroConfig != null)
+                {
+                    return heroCatalog[0].heroConfig.heroId;
+                }
+
+                return HeroIds.RebelClause;
             }
 
-            PlayerSaveData save = GameRoot.Instance != null ? GameRoot.Instance.SaveData : null;
-            return save != null && HeroFormationService.IsHeroOwned(save.heroes, heroId);
+            if (slotIndex == 1)
+            {
+                string slot1 = HeroFormationService.GetSlotHeroId(heroes, 1);
+                if (!string.IsNullOrEmpty(slot1) && FindHeroCatalogEntry(slot1) != null)
+                {
+                    return slot1;
+                }
+            }
+
+            return null;
         }
 
         private HeroPresentationEntry FindHeroCatalogEntry(string heroId)
@@ -703,7 +831,7 @@ namespace RPGWaifuPluzze.Unity
 
             if (rotate360Indicator != null)
             {
-                rotate360Indicator.SetActive(!zoomed);
+                rotate360Indicator.SetActive(!zoomed && !string.IsNullOrEmpty(_selectedHeroId));
             }
 
             if (heroSwitchDotsRoot != null)
@@ -913,6 +1041,11 @@ namespace RPGWaifuPluzze.Unity
                 popupDescriptionText.text = GetDescription(item);
             }
 
+            if (popupLeftButton != null)
+            {
+                popupLeftButton.interactable = (item.equipSlot == BagEquipSlot.None) || !string.IsNullOrEmpty(_selectedHeroId);
+            }
+
             if (popupLeftButtonLabel != null)
             {
                 if (item.equipSlot == BagEquipSlot.None)
@@ -934,6 +1067,11 @@ namespace RPGWaifuPluzze.Unity
                 return;
             }
 
+            if (string.IsNullOrEmpty(_selectedHeroId))
+            {
+                return;
+            }
+
             if (_selectedItem.equipped)
             {
                 UnequipItem(_selectedItem);
@@ -946,7 +1084,7 @@ namespace RPGWaifuPluzze.Unity
 
         public void EquipItem(BagItemPlaceholderData item)
         {
-            if (item == null || item.equipSlot == BagEquipSlot.None) return;
+            if (item == null || item.equipSlot == BagEquipSlot.None || string.IsNullOrEmpty(_selectedHeroId)) return;
 
             // 1. Unequip any other item currently occupying the same equipment slot for this hero
             for (int i = 0; i < items.Count; i++)
@@ -989,7 +1127,7 @@ namespace RPGWaifuPluzze.Unity
 
         public void UnequipItem(BagItemPlaceholderData item)
         {
-            if (item == null || item.equipSlot == BagEquipSlot.None || !item.equipped) return;
+            if (item == null || item.equipSlot == BagEquipSlot.None || !item.equipped || string.IsNullOrEmpty(_selectedHeroId)) return;
 
             // 1. Mark item unequipped for the active Bag hero
             item.equipped = false;
@@ -1075,7 +1213,7 @@ namespace RPGWaifuPluzze.Unity
 
         public BagItemPlaceholderData FindEquippedItemForSlot(BagEquipSlot slot)
         {
-            if (slot == BagEquipSlot.None || items == null) return null;
+            if (slot == BagEquipSlot.None || items == null || string.IsNullOrEmpty(_selectedHeroId)) return null;
             for (int i = 0; i < items.Count; i++)
             {
                 BagItemPlaceholderData item = items[i];
