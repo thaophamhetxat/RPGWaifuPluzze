@@ -22,3 +22,12 @@ MonoBehaviour:
   description: "Chi\u1EBFc qu\u1EA1t x\u1EBFp \u1EA9n ch\u1EE9a linh tr\u1EADn gi\xF3
     l\u1ED1c.\nM\u1ED7i c\xE1i ph\u1EA9y tay \u0111\u1EC1u cu\u1ED1n theo lu\u1ED3ng
     linh kh\xED\n\u0111\u1EA9y l\xF9i k\u1EBB \u0111\u1ECBch."
+  bonusHp: 0
+  bonusHpPercent: 0
+  bonusAtk: 0
+  bonusAtkPercent: 10
+  bonusDef: 0
+  bonusSpeed: 0
+  bonusCritRate: 0
+  bonusDodge: 0
+  bonusPen: 0

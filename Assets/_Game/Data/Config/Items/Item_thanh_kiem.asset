@@ -22,3 +22,12 @@ MonoBehaviour:
   description: "Thanh b\u1EA3o ki\u1EBFm mang theo th\xE1nh quang c\u1ED5 x\u01B0a.\nGia
     t\u0103ng s\u1EE9c t\u1EA5n c\xF4ng v\xE0 b\u1EA3o h\u1ED9 sinh l\u1EF1c\ncho
     ng\u01B0\u1EDDi c\u1EA7m ki\u1EBFm."
+  bonusHp: 0
+  bonusHpPercent: 30
+  bonusAtk: 0
+  bonusAtkPercent: 10
+  bonusDef: 0
+  bonusSpeed: 0
+  bonusCritRate: 0
+  bonusDodge: 0
+  bonusPen: 0

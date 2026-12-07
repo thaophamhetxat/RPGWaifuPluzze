@@ -122,6 +122,7 @@ namespace RPGWaifuPluzze.Unity
 
         [Header("Data Binding (D04)")]
         [SerializeField] private HeroConfig heroConfig;
+        [SerializeField] private ItemDatabase itemDatabase;
         [SerializeField] private HeroPresentationEntry[] heroCatalog;
         [SerializeField] private GameObject heroCardTemplate;
         [SerializeField] private TMP_Text[] heroNameTexts;
@@ -533,7 +534,18 @@ namespace RPGWaifuPluzze.Unity
         private int ResolveHeroPower(string heroId)
         {
             HeroPresentationEntry entry = FindCatalogEntry(heroId);
-            return entry != null && entry.heroConfig != null ? entry.heroConfig.power : 0;
+            if (entry == null || entry.heroConfig == null)
+            {
+                return 0;
+            }
+
+            PlayerSaveData save = GameRoot.Instance != null ? GameRoot.Instance.SaveData : null;
+            if (itemDatabase != null && save != null)
+            {
+                return HeroRuntimeStatsUtility.CalculateHeroStats(entry.heroConfig, save, itemDatabase).power;
+            }
+
+            return entry.heroConfig.power;
         }
 
         private string ResolveSlot1HeroId()
@@ -1009,7 +1021,7 @@ namespace RPGWaifuPluzze.Unity
                 }
                 if (_slot2HeroNameText != null) _slot2HeroNameText.text = slot2Entry.heroConfig.displayName;
                 if (_slot2HeroSubText != null) _slot2HeroSubText.text = $"{slot2Entry.heroConfig.heroClass} • Cấp {slot2Level}";
-                if (_slot2PowerValText != null) _slot2PowerValText.text = slot2Entry.heroConfig.power.ToString("N0", CultureInfo.InvariantCulture);
+                if (_slot2PowerValText != null) _slot2PowerValText.text = ResolveHeroPower(slot2Id).ToString("N0", CultureInfo.InvariantCulture);
                 if (_slot2StatusText != null) _slot2StatusText.text = "Đang trận • Chạm để gỡ";
 
                 SetCardBorderColor(formationCard2Button, GoldColor);
@@ -1365,7 +1377,7 @@ namespace RPGWaifuPluzze.Unity
                 powerTxt.rectTransform.anchorMin = new Vector2(0f, 0.5f);
                 powerTxt.rectTransform.anchorMax = new Vector2(0f, 0.5f);
                 powerTxt.rectTransform.pivot = new Vector2(0f, 0.5f);
-                powerTxt.text = FormatPower(entry.heroConfig.power);
+                powerTxt.text = FormatPower(ResolveHeroPower(candidateId));
 
                 TMP_Text actionTxt = CreateOverlayText("Txt_Action", rowGo.transform, new Vector2(-28f, 0f), new Vector2(160f, 52f), 26f, GoldColor, TextAlignmentOptions.Right);
                 actionTxt.rectTransform.anchorMin = new Vector2(1f, 0.5f);

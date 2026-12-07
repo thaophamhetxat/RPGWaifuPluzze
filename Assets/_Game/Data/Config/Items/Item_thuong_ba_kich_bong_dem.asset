@@ -23,3 +23,12 @@ MonoBehaviour:
     u t\u1ED1i.\n\u0110\u1EA7u th\u01B0\u01A1ng s\u1EAFc nh\u1ECDn c\xF3 th\u1EC3
     ph\xE1 v\u1EE1 h\xE0ng ph\xF2ng\nth\u1EE7 d\xE0y \u0111\u1EB7c c\u1EE7a \u0111\u1ED1i
     ph\u01B0\u01A1ng."
+  bonusHp: 0
+  bonusHpPercent: 0
+  bonusAtk: 0
+  bonusAtkPercent: 10
+  bonusDef: 0
+  bonusSpeed: 0
+  bonusCritRate: 0
+  bonusDodge: 0
+  bonusPen: 0

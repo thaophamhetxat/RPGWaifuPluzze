@@ -22,3 +22,12 @@ MonoBehaviour:
   description: "Tr\xE1i \u0111\xE0o th\u01A1m ng\xE1t k\u1EBFt tinh t\u1EEB ti\xEAn
     kh\xED.\nGi\xFAp h\u1ED3i ph\u1EE5c sinh l\u1EF1c v\xE0 xua tan m\u1EC7t m\u1ECFi\nngay
     l\u1EADp t\u1EE9c."
+  bonusHp: 0
+  bonusHpPercent: 0
+  bonusAtk: 0
+  bonusAtkPercent: 0
+  bonusDef: 0
+  bonusSpeed: 0
+  bonusCritRate: 0
+  bonusDodge: 0
+  bonusPen: 0

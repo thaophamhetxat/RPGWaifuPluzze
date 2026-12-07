@@ -22,3 +22,12 @@ MonoBehaviour:
   description: "C\u1EB7p song \u0111ao \u0111\u1ED3ng b\u1ED9 nh\u1EB9 nh\u01B0 c\xE1nh
     \xE9n.\nCho ph\xE9p ng\u01B0\u1EDDi s\u1EED d\u1EE5ng li\xEAn ho\xE0n c\xF4ng
     k\xEDch\nv\u1EDBi t\u1ED1c \u0111\u1ED9 ch\u1EDBp nho\xE1ng."
+  bonusHp: 0
+  bonusHpPercent: 0
+  bonusAtk: 0
+  bonusAtkPercent: 10
+  bonusDef: 0
+  bonusSpeed: 0
+  bonusCritRate: 0
+  bonusDodge: 0
+  bonusPen: 0

@@ -41,7 +41,8 @@ namespace RPGWaifuPluzze.Unity
             DeleteStalePlayerPrefsKey();
             bool seededInventory = EnsureInventorySeeded(data);
             bool seededHeroes = HeroFormationService.EnsureOwnedHeroesAndFormation(data);
-            if (seededInventory || seededHeroes)
+            bool migratedEquip = HeroStatCalculator.MigrateEquippedHeroIds(data);
+            if (seededInventory || seededHeroes || migratedEquip)
             {
                 Save(data);
             }

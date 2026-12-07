@@ -22,3 +22,12 @@ MonoBehaviour:
   description: "Tinh hoa linh m\u1EA1ch k\u1EBFt t\u1EE5 qua h\xE0ng ngh\xECn n\u0103m.\nV\u1EADt
     ph\u1EA9m qu\xFD hi\u1EBFm gi\xFAp khai m\u1EDF s\u1EE9c m\u1EA1nh\n\u0111\u1EC9nh
     cao c\u1EE7a trang b\u1ECB."
+  bonusHp: 0
+  bonusHpPercent: 0
+  bonusAtk: 0
+  bonusAtkPercent: 0
+  bonusDef: 0
+  bonusSpeed: 0
+  bonusCritRate: 0
+  bonusDodge: 0
+  bonusPen: 0

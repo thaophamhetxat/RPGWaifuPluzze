@@ -10,6 +10,7 @@ namespace RPGWaifuPluzze.Core
         public int count;
         public int enhance;
         public bool equipped;
+        public string equippedHeroId;
     }
 
     [Serializable]

@@ -23,7 +23,7 @@ namespace RPGWaifuPluzze.Unity
             CostumeConfig[] costumes)
         {
             int wornIndex = RebelClauseAssembler.GetWornCostumeIndex();
-            if (wornIndex == 0 && IsRebelClauseModel(currentHeroModel))
+            if (Application.isPlaying && wornIndex == 0 && IsRebelClauseModel(currentHeroModel))
             {
                 GameObject normalized = NormalizeModelForHeroRoot(heroRoot, currentHeroModel);
                 BindHeroRootAnimator(heroRoot, animatorController);

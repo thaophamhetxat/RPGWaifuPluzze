@@ -10063,6 +10063,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 8653694d26937ad4f8dba8b73b432586, type: 2}
   - {fileID: 11400000, guid: c893f93494022274e84065db6d03c6ca, type: 2}
   heroConfig: {fileID: 11400000, guid: 482934199adac55469bbaf89e9508c13, type: 2}
+  itemDatabase: {fileID: 11400000, guid: 39d4dd48e7cd52b44b7e2e40211e6e36, type: 2}
   heroCatalog:
   - heroConfig: {fileID: 11400000, guid: 482934199adac55469bbaf89e9508c13, type: 2}
     animatorController: {fileID: 9100000, guid: a97590ab9ad7cc14e8c07ad99020ca8e,

@@ -22,3 +22,12 @@ MonoBehaviour:
   description: "Thanh ki\u1EBFm nh\u1EB9 t\u1EF1a l\xF4ng h\u1ED3ng nh\u01B0ng s\u1EAFc
     b\xE9n.\nTh\xEDch h\u1EE3p cho nh\u1EEFng chi\xEAu th\u1EE9c linh ho\u1EA1t\nv\xE0
     bi\u1EBFn h\xF3a kh\xF4n l\u01B0\u1EDDng."
+  bonusHp: 0
+  bonusHpPercent: 0
+  bonusAtk: 0
+  bonusAtkPercent: 10
+  bonusDef: 0
+  bonusSpeed: 0
+  bonusCritRate: 0
+  bonusDodge: 0
+  bonusPen: 0
