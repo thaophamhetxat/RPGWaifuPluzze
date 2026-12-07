@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fcec867f768214f42bce452c58aa5fac, type: 3}
+  m_Name: Costume_Isaiah_Cos21Fallen
+  m_EditorClassIdentifier: Game.Unity::RPGWaifuPluzze.Unity.CostumeConfig
+  bodyPrefab: {fileID: 919132149155446097, guid: c5bf66c4b9f93de418d96ff13d824a4e,
+    type: 3}
+  weaponPrefab: {fileID: 919132149155446097, guid: f8fa293052e7e1c43bde28ae252dad11,
+    type: 3}
+  hairPrefab: {fileID: 919132149155446097, guid: e71d24da1cb50c948a46b03f1edbeb13,
+    type: 3}
+  portrait: {fileID: 0}
+  title: Cos21Fallen
+  description: "Trang ph\u1EE5c Cos21Fallen c\u1EE7a Isaiah."

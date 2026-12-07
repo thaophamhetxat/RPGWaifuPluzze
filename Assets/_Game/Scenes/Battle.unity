@@ -1673,6 +1673,9 @@ MonoBehaviour:
     type: 3}
   supportCostumes:
   - {fileID: 11400000, guid: 7b4d2c9e1a3f4e8b9c6d0a1e2f3b4c5d, type: 2}
+  - {fileID: 11400000, guid: 92c55cbca822730468ec4dbd7e3d0b3c, type: 2}
+  - {fileID: 11400000, guid: 05d505eb53cf1a5468059afab6e1da0b, type: 2}
+  - {fileID: 11400000, guid: 78d2acc474dc74940adebf3d01895a36, type: 2}
   supportHeroLocalOffset: {x: 1.05, y: 0, z: -0.55}
   bossPlaceholderColor: {r: 0.16, g: 0.13, b: 0.18, a: 1}
   runSpeed: 2.1

@@ -16,7 +16,7 @@ namespace RPGWaifuPluzze.Unity
         private const string WeaponFallbackBoneName = "Bip001 R Hand";
         private const string DefaultStateName = "Idle";
 
-        public int CostumeCount => 1;
+        public int CostumeCount => 4;
 
         public GameObject ApplyWornCostume(
             Transform heroRoot,
@@ -196,17 +196,23 @@ namespace RPGWaifuPluzze.Unity
                 Transform[] newBones = new Transform[oldBones.Length];
                 for (int i = 0; i < oldBones.Length; i++)
                 {
-                    if (oldBones[i] == null || !bones.TryGetValue(oldBones[i].name, out newBones[i]))
+                    Transform resolved = ResolveOrGraftBone(oldBones[i], bones);
+                    if (resolved == null)
                     {
                         Debug.LogError($"[IsaiahCostumeAssembler] Missing bone '{(oldBones[i] != null ? oldBones[i].name : "null")}' for {part.name}/{smr.name}.");
                         return;
                     }
+                    newBones[i] = resolved;
                 }
 
                 smr.bones = newBones;
-                if (smr.rootBone != null && bones.TryGetValue(smr.rootBone.name, out Transform root))
+                if (smr.rootBone != null)
                 {
-                    smr.rootBone = root;
+                    Transform root = ResolveOrGraftBone(smr.rootBone, bones);
+                    if (root != null)
+                    {
+                        smr.rootBone = root;
+                    }
                 }
             }
 
@@ -218,6 +224,49 @@ namespace RPGWaifuPluzze.Unity
                     child.gameObject.SetActive(false);
                 }
             }
+        }
+
+        private static Transform ResolveOrGraftBone(Transform oldBone, Dictionary<string, Transform> bodyBones)
+        {
+            if (oldBone == null)
+            {
+                return null;
+            }
+
+            if (bodyBones.TryGetValue(oldBone.name, out Transform existing))
+            {
+                return existing;
+            }
+
+            Transform graftRoot = oldBone;
+            Transform parentInPart = oldBone.parent;
+            Transform matchedBodyParent = null;
+            while (parentInPart != null)
+            {
+                if (bodyBones.TryGetValue(parentInPart.name, out matchedBodyParent))
+                {
+                    break;
+                }
+
+                graftRoot = parentInPart;
+                parentInPart = parentInPart.parent;
+            }
+
+            if (matchedBodyParent == null)
+            {
+                return null;
+            }
+
+            graftRoot.SetParent(matchedBodyParent, false);
+            foreach (Transform t in graftRoot.GetComponentsInChildren<Transform>(true))
+            {
+                if (!bodyBones.ContainsKey(t.name))
+                {
+                    bodyBones.Add(t.name, t);
+                }
+            }
+
+            return bodyBones.TryGetValue(oldBone.name, out Transform mapped) ? mapped : null;
         }
 
         private static Transform FindByName(Transform current, string targetName)

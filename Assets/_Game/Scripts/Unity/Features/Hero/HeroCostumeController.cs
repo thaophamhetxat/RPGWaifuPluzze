@@ -79,6 +79,7 @@ namespace RPGWaifuPluzze.Unity
         private CostumeConfig[] _activeCostumes;
         private RuntimeAnimatorController _activeAnimatorController;
         private GameObject _activeFacialPrefab;
+        private int _displayedCostumeIndex = -1;
 
         private bool _trackingSwipe;
         private Vector2 _swipeStartPos;
@@ -130,6 +131,7 @@ namespace RPGWaifuPluzze.Unity
             int wornIndex = HeroFormationService.GetWornCostumeIndex(costumesData, _activeHeroId, count);
             equippedIndex = wornIndex;
             selectedIndex = wornIndex;
+            _displayedCostumeIndex = -1;
 
             if (GameRoot.Instance == null || GameRoot.Instance.HeroFactory == null)
             {
@@ -148,6 +150,7 @@ namespace RPGWaifuPluzze.Unity
                 if (wornModel != null)
                 {
                     currentHeroModel = wornModel;
+                    _displayedCostumeIndex = wornIndex;
                 }
             }
 
@@ -209,8 +212,15 @@ namespace RPGWaifuPluzze.Unity
                     RectTransform rt = btn.GetComponent<RectTransform>();
                     if (rt != null)
                     {
-                        float posX = count == 1 ? 390f : (i == 0 ? 48f : (i == 1 ? 390f : 732f));
-                        rt.anchoredPosition = new Vector2(posX, -1330f);
+                        float cardScale = count >= 4 ? 0.81f : 1f;
+                        float posY = count >= 4 ? -1370f : -1330f;
+                        float posX;
+                        if (count == 1) posX = 390f;
+                        else if (count == 2) posX = 219f + i * 342f;
+                        else if (count == 3) posX = 48f + i * 342f;
+                        else posX = 24f + i * 263f;
+                        rt.localScale = new Vector3(cardScale, cardScale, 1f);
+                        rt.anchoredPosition = new Vector2(posX, posY);
                     }
 
                     CostumeConfig cfg = _activeCostumes[i];
@@ -252,8 +262,8 @@ namespace RPGWaifuPluzze.Unity
                     RectTransform rt = dot.rectTransform;
                     if (rt != null)
                     {
-                        float posX = count == 1 ? 540f : (500f + i * 40f);
-                        rt.anchoredPosition = new Vector2(posX, -2020f);
+                        float startX = 540f - (count - 1) * 20f;
+                        rt.anchoredPosition = new Vector2(startX + i * 40f, -2020f);
                     }
                 }
             }
@@ -277,6 +287,7 @@ namespace RPGWaifuPluzze.Unity
         public void SelectCostume0() => SelectCostume(0);
         public void SelectCostume1() => SelectCostume(1);
         public void SelectCostume2() => SelectCostume(2);
+        public void SelectCostume3() => SelectCostume(3);
 
         public void SelectNextCostume()
         {
@@ -298,6 +309,15 @@ namespace RPGWaifuPluzze.Unity
             if (count == 0) return;
 
             selectedIndex = ((index % count) + count) % count;
+            if (Application.isPlaying &&
+                _displayedCostumeIndex != selectedIndex &&
+                GameRoot.Instance != null &&
+                GameRoot.Instance.HeroFactory != null &&
+                _activeCostumes != null &&
+                _activeCostumes.Length > 0)
+            {
+                SwapHeroCostume(selectedIndex);
+            }
             ApplySelectionVisuals();
         }
 
@@ -308,9 +328,12 @@ namespace RPGWaifuPluzze.Unity
                 return;
             }
 
-            if (!SwapHeroCostume(selectedIndex))
+            if (!Application.isPlaying || _displayedCostumeIndex != selectedIndex || currentHeroModel == null)
             {
-                return;
+                if (!SwapHeroCostume(selectedIndex))
+                {
+                    return;
+                }
             }
 
             equippedIndex = selectedIndex;
@@ -356,6 +379,7 @@ namespace RPGWaifuPluzze.Unity
                 return false;
             }
             currentHeroModel = newHeroModel;
+            _displayedCostumeIndex = costumeIndex;
             return true;
         }
 
