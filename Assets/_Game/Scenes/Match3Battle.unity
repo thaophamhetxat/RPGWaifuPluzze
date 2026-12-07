@@ -4956,6 +4956,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Game.Unity::RPGWaifuPluzze.Unity.Match3SupportHeroController
   supportHeroConfig: {fileID: 11400000, guid: 0582175d0add4cd4b9e47baddd8a35e3, type: 2}
+  defaultCostume: {fileID: 11400000, guid: 7b4d2c9e1a3f4e8b9c6d0a1e2f3b4c5d, type: 2}
   bodyPrefab: {fileID: 919132149155446097, guid: 3cee2a687d1e0b945a88bfd1916ec6ae,
     type: 3}
   hairPrefab: {fileID: 919132149155446097, guid: 9d792bf11e56ced4cb9bb5bbb55ebc61,
@@ -6290,6 +6291,7 @@ MonoBehaviour:
   heroConfig: {fileID: 11400000, guid: 482934199adac55469bbaf89e9508c13, type: 2}
   supportHeroConfig: {fileID: 11400000, guid: 0582175d0add4cd4b9e47baddd8a35e3, type: 2}
   supportHero: {fileID: 1205281202}
+  supportSkillBarSlot: {fileID: 1970702497}
   boardArea: {fileID: 1442944617}
   gemSprites:
   - {fileID: 21300000, guid: 9de52338c1e2c6e4eac2853df5a8aa20, type: 3}

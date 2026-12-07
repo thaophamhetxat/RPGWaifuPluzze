@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using RPGWaifuPluzze.Core;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -144,9 +145,13 @@ namespace RPGWaifuPluzze.Unity
         public HeroConfig heroConfig;
 
         [Header("Hero phu (Prompt 45)")]
-        // Isaiah — hero phu: khong bi boss danh, khong danh thuong; Skill 1 tu kich hoat moi 5 luot (Thao chot 2026-12-04 22:10).
+        // Isaiah — hero phu: chi spawn & hoat dong khi co trong doi hinh (Prompt 69); Skill 1 tu kich hoat moi 5 luot.
         public HeroConfig supportHeroConfig;
         public Match3SupportHeroController supportHero;
+        public GameObject supportSkillBarSlot;
+
+        private bool _hasActiveSupportHero;
+        public bool HasActiveSupportHero => _hasActiveSupportHero;
 
         [Header("Board")]
         public RectTransform boardArea; // BoardFrame — gem sinh lam con
@@ -409,8 +414,33 @@ namespace RPGWaifuPluzze.Unity
         }
 #endif
 
+        public void RefreshSupportHeroPresenceFromFormation()
+        {
+            PlayerSaveData save = GameRoot.Instance != null ? GameRoot.Instance.SaveData : null;
+            string slot2HeroId = save != null ? HeroFormationService.GetSlotHeroId(save.heroes, 1) : null;
+            _hasActiveSupportHero = supportHeroConfig != null &&
+                !string.IsNullOrEmpty(slot2HeroId) &&
+                string.Equals(slot2HeroId, supportHeroConfig.heroId, System.StringComparison.Ordinal);
+
+            if (supportSkillBarSlot == null)
+            {
+                supportSkillBarSlot = GameObject.Find("Img_SkillSupportEmpty");
+            }
+            if (supportSkillBarSlot != null)
+            {
+                supportSkillBarSlot.SetActive(_hasActiveSupportHero);
+            }
+
+            if (supportHero != null)
+            {
+                supportHero.TrySpawnIfInFormation();
+            }
+        }
+
         private void Start()
         {
+            RefreshSupportHeroPresenceFromFormation();
+
             if (stageConfig == null || stageConfig.boss == null || heroConfig == null || boardArea == null)
             {
                 Debug.LogError("[Match3BoardController] stageConfig/boss/heroConfig/boardArea is not assigned.", this);
@@ -2021,7 +2051,7 @@ namespace RPGWaifuPluzze.Unity
 
             TickHeroShieldTurnOnTurnStarted();
 
-            if (supportHeroConfig == null)
+            if (!_hasActiveSupportHero || supportHeroConfig == null)
             {
                 return;
             }
@@ -3930,9 +3960,9 @@ namespace RPGWaifuPluzze.Unity
             return Mathf.Max(1, Mathf.RoundToInt(isaiahAtk - effectiveDef));
         }
 
-        private int ResolveIsaiahNormalAttackDamage()
+        public int ResolveIsaiahNormalAttackDamage()
         {
-            if (supportHeroConfig == null || stageConfig == null || stageConfig.boss == null)
+            if (!_hasActiveSupportHero || supportHeroConfig == null || stageConfig == null || stageConfig.boss == null)
             {
                 return 0;
             }
@@ -3970,12 +4000,12 @@ namespace RPGWaifuPluzze.Unity
             }
 
             bool isaiahDone = true;
-            if (supportHero != null && isaiahDamage > 0)
+            if (_hasActiveSupportHero && supportHero != null && supportHero.IsSpawned && isaiahDamage > 0)
             {
                 isaiahDone = false;
                 _isaiahAttackCoroutine = StartCoroutine(PlayIsaiahAttackRoutine(isaiahDamage, () => isaiahDone = true));
             }
-            else if (isaiahDamage > 0)
+            else if (_hasActiveSupportHero && isaiahDamage > 0)
             {
                 ApplyIsaiahNormalAttackDamage(isaiahDamage);
             }

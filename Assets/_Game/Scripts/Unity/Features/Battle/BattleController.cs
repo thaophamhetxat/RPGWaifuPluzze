@@ -27,6 +27,7 @@ namespace RPGWaifuPluzze.Unity
         [Header("Configs")]
         public StageConfig stageConfig;
         public HeroConfig heroConfig;
+        public HeroConfig supportHeroConfig;
 
         [Header("Battle Stage (3D)")]
         public Transform heroRoot;
@@ -35,6 +36,12 @@ namespace RPGWaifuPluzze.Unity
         public RuntimeAnimatorController bossAnimatorController;
         public GameObject facialPrefab;
         public CostumeConfig[] costumes;
+
+        [Header("Support Hero Stage (3D, Prompt 69)")]
+        public RuntimeAnimatorController supportAnimatorController;
+        public GameObject supportFacialPrefab;
+        public CostumeConfig[] supportCostumes;
+        public Vector3 supportHeroLocalOffset = new Vector3(1.05f, 0f, -0.55f);
         // Số chỉnh prototype — màu tối cho khối vuông placeholder boss trước khi thay bằng BossConfig.prefab.
         public Color bossPlaceholderColor = new Color(0.16f, 0.13f, 0.18f, 1f);
         // Số chỉnh prototype — tốc độ hero chạy tới boss (đo HeroRoot.x=1.65 -> BossPlaceholder.x=-1.65, quãng đường 2.10u / 2.1f ~ 1.0s).
@@ -43,8 +50,12 @@ namespace RPGWaifuPluzze.Unity
         public float stopDistance = 1.2f;
 
         private GameObject currentHeroModel;
+        private Transform runtimeSupportHeroRoot;
+        private GameObject currentSupportHeroModel;
         private GameObject currentBossModel;
         private bool isAttacking;
+
+        public GameObject CurrentSupportHeroModel => currentSupportHeroModel;
 
         [Header("Stage & Boss UI")]
         public TMP_Text stageTitleText;
@@ -88,6 +99,7 @@ namespace RPGWaifuPluzze.Unity
         {
             SpawnActiveBoss();
             SpawnActiveHero();
+            SpawnSupportHeroIfInFormation();
         }
 
         public void OnAttackButton()
@@ -375,6 +387,62 @@ namespace RPGWaifuPluzze.Unity
             {
                 currentHeroModel = createdModel;
                 ResetHeroAnimatorToBattleStance();
+            }
+        }
+
+        public void SpawnSupportHeroIfInFormation()
+        {
+            string expectedSupportId = supportHeroConfig != null && !string.IsNullOrEmpty(supportHeroConfig.heroId)
+                ? supportHeroConfig.heroId
+                : HeroIds.Isaiah;
+
+            PlayerSaveData save = GameRoot.Instance != null ? GameRoot.Instance.SaveData : null;
+            string slot2HeroId = save != null ? HeroFormationService.GetSlotHeroId(save.heroes, 1) : null;
+            if (!string.Equals(slot2HeroId, expectedSupportId, System.StringComparison.Ordinal))
+            {
+                if (runtimeSupportHeroRoot != null)
+                {
+                    if (Application.isPlaying) Destroy(runtimeSupportHeroRoot.gameObject);
+                    else DestroyImmediate(runtimeSupportHeroRoot.gameObject);
+                    runtimeSupportHeroRoot = null;
+                }
+                currentSupportHeroModel = null;
+                return;
+            }
+
+            if (heroRoot == null || supportCostumes == null || supportCostumes.Length == 0 ||
+                GameRoot.Instance == null || GameRoot.Instance.HeroFactory == null)
+            {
+                return;
+            }
+
+            if (runtimeSupportHeroRoot == null)
+            {
+                GameObject supportGo = new GameObject("SupportHeroRoot");
+                runtimeSupportHeroRoot = supportGo.transform;
+            }
+
+            runtimeSupportHeroRoot.position = heroRoot.position + supportHeroLocalOffset;
+            runtimeSupportHeroRoot.rotation = heroRoot.rotation;
+            runtimeSupportHeroRoot.localScale = heroRoot.localScale;
+
+            GameObject createdSupport = GameRoot.Instance.HeroFactory.CreateWorn(
+                expectedSupportId,
+                runtimeSupportHeroRoot,
+                currentSupportHeroModel,
+                supportAnimatorController,
+                supportFacialPrefab,
+                supportCostumes);
+
+            if (createdSupport != null)
+            {
+                currentSupportHeroModel = createdSupport;
+                Animator supportAnim = createdSupport.GetComponent<Animator>();
+                if (supportAnim != null && supportAnim.runtimeAnimatorController != null)
+                {
+                    supportAnim.Play(BattleStanceStateName, 0, 0f);
+                    supportAnim.Update(0f);
+                }
             }
         }
 

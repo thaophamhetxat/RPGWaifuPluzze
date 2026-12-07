@@ -8,6 +8,7 @@ namespace RPGWaifuPluzze.Unity
         public GameObject bodyPrefab;
         public GameObject weaponPrefab;
         public GameObject hairPrefab;
+        public Sprite portrait;
         public string title;
         [TextArea] public string description;
     }

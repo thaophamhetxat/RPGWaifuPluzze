@@ -122,10 +122,16 @@ namespace RPGWaifuPluzze.Unity
 
         [Header("Data Binding (D04)")]
         [SerializeField] private HeroConfig heroConfig;
+        [SerializeField] private HeroPresentationEntry[] heroCatalog;
+        [SerializeField] private GameObject heroCardTemplate;
         [SerializeField] private TMP_Text[] heroNameTexts;
         [SerializeField] private TMP_Text[] heroClassTexts;
         [SerializeField] private TMP_Text[] heroLevelTexts;
+        [SerializeField] private TMP_Text[] heroElementTexts;
         [SerializeField] private TMP_Text heroSubText;
+        [SerializeField] private TMP_Text slot1HeroNameText;
+        [SerializeField] private TMP_Text slot1HeroSubText;
+        [SerializeField] private TMP_Text formationPowerValueText;
         [SerializeField] private TMP_Text levelCurText;
         [SerializeField] private TMP_Text statsPowerText;
         [SerializeField] private TMP_Text statHpText;
@@ -148,12 +154,30 @@ namespace RPGWaifuPluzze.Unity
         private static bool _persistedStatsExpanded;
         private bool _isStatsExpanded;
         private int _selectedSkillIndex;
+        private string _selectedHeroId;
         private Sprite _selectedSkillRingSprite;
         private Sprite _unselectedSkillRingSprite;
         private Sprite _lockedSkillRingSprite;
 
         private readonly List<Texture2D> _runtimeTextures = new List<Texture2D>();
         private readonly List<Sprite> _runtimeSprites = new List<Sprite>();
+        private readonly List<GameObject> _spawnedHeroCards = new List<GameObject>();
+        private readonly List<Button> _activeHeroCardButtons = new List<Button>();
+        private readonly List<string> _activeHeroCardIds = new List<string>();
+        private readonly List<string> _formationPickerHeroIds = new List<string>();
+
+        private GameObject _slot2FilledGroup;
+        private Image _slot2PortraitImage;
+        private TMP_Text _slot2HeroNameText;
+        private TMP_Text _slot2HeroSubText;
+        private TMP_Text _slot2PowerValText;
+        private GameObject _slot2EmptyIcon;
+        private GameObject _slot2EmptyTitle;
+        private GameObject _slot2EmptySub;
+        private TMP_Text _slot2StatusText;
+        private Transform _formationSlot2StageRoot;
+        private GameObject _formationSlot2Model;
+        private GameObject _formationPickerOverlay;
 
         public int ActiveTabIndex => activeTabIndex;
         public Transform HeroRoot => heroRoot;
@@ -181,6 +205,11 @@ namespace RPGWaifuPluzze.Unity
         public RectTransform ExpandStatsChevron => expandStatsChevron;
         public GameObject StatsPanelRoot => statsPanelRoot;
         public bool IsStatsExpanded => _isStatsExpanded;
+        public string SelectedHeroId => _selectedHeroId;
+        public int VisibleHeroCardCount => _activeHeroCardIds.Count;
+        public GameObject CurrentHeroModel => currentHeroModel;
+        public IReadOnlyList<string> ActiveHeroCardIds => _activeHeroCardIds;
+        public GameObject FormationSlot2Model => _formationSlot2Model;
 
         private void OnEnable()
         {
@@ -192,41 +221,61 @@ namespace RPGWaifuPluzze.Unity
             if (Application.isPlaying)
             {
                 _isStatsExpanded = _persistedStatsExpanded;
+                BindFormationButtons();
+                BindSkillSlotButtons();
+
+                PlayerSaveData save = GameRoot.Instance != null ? GameRoot.Instance.SaveData : null;
+                if (save != null)
+                {
+                    HeroFormationService.EnsureOwnedHeroesAndFormation(save);
+                }
+
+                string initialHeroId = GameRoot.Instance != null ? GameRoot.Instance.SelectedHeroId : null;
+                if (string.IsNullOrEmpty(initialHeroId) || (save != null && !HeroFormationService.IsHeroOwned(save.heroes, initialHeroId)))
+                {
+                    initialHeroId = save != null && save.heroes != null && !string.IsNullOrEmpty(save.heroes.activeHeroId)
+                        ? save.heroes.activeHeroId
+                        : HeroIds.RebelClause;
+                }
+
+                _selectedHeroId = initialHeroId;
+                RebuildOwnedHeroGrid();
                 SelectTab(activeTabIndex);
-
-                if (heroRoot != null && costumes != null && costumes.Length > 0)
-                {
-                    if (GameRoot.Instance == null || GameRoot.Instance.HeroFactory == null)
-                    {
-                        Debug.LogError("[HeroController] GameRoot/HeroFactory is missing; worn costume was not applied.", this);
-                    }
-                    else
-                    {
-                        GameObject wornModel = GameRoot.Instance.HeroFactory.CreateWorn(HeroFactory.RebelClauseId, heroRoot, currentHeroModel, heroAnimatorController, facialPrefab, costumes);
-                        if (wornModel != null)
-                        {
-                            currentHeroModel = wornModel;
-                        }
-                    }
-                }
-
-                RefreshHeroFromConfig();
-
-                if (skillSlotButtons != null)
-                {
-                    for (int i = 0; i < skillSlotButtons.Length; i++)
-                    {
-                        if (skillSlotButtons[i] == null) continue;
-                        int capturedIndex = i;
-                        skillSlotButtons[i].onClick.AddListener(() => SelectSkill(capturedIndex));
-                    }
-                }
+                SelectHero(_selectedHeroId);
+                RefreshFormationUI();
             }
         }
 
         private void OnDestroy()
         {
+            DestroyFormationSlot2Stage();
             ReleaseRuntimeSprites();
+        }
+
+        private void BindFormationButtons()
+        {
+            if (formationCard2Button != null)
+            {
+                formationCard2Button.onClick.RemoveListener(OnFormationSlot2Clicked);
+                formationCard2Button.onClick.AddListener(OnFormationSlot2Clicked);
+            }
+
+            if (formationStageSlot2Button != null)
+            {
+                formationStageSlot2Button.onClick.RemoveListener(OnFormationSlot2Clicked);
+                formationStageSlot2Button.onClick.AddListener(OnFormationSlot2Clicked);
+            }
+        }
+
+        private void BindSkillSlotButtons()
+        {
+            if (skillSlotButtons == null) return;
+            for (int i = 0; i < skillSlotButtons.Length; i++)
+            {
+                if (skillSlotButtons[i] == null) continue;
+                int capturedIndex = i;
+                skillSlotButtons[i].onClick.AddListener(() => SelectSkill(capturedIndex));
+            }
         }
 
         public void SelectHeroTab() => SelectTab(0);
@@ -298,6 +347,25 @@ namespace RPGWaifuPluzze.Unity
 
             UpdateTabVisuals();
             ApplyStatsPanelState();
+
+            if (Application.isPlaying)
+            {
+                if (isFormationTab)
+                {
+                    CloseFormationPicker();
+                    ApplyStageModelForHero(ResolveSlot1HeroId());
+                    RefreshFormationUI();
+                }
+                else
+                {
+                    CloseFormationPicker();
+                    UpdateSlot2StageModel(null);
+                    if (!string.IsNullOrEmpty(_selectedHeroId))
+                    {
+                        ApplyStageModelForHero(_selectedHeroId);
+                    }
+                }
+            }
         }
 
         public void ToggleStatsPanel()
@@ -432,6 +500,300 @@ namespace RPGWaifuPluzze.Unity
             return result;
         }
 
+        private HeroPresentationEntry FindCatalogEntry(string heroId)
+        {
+            if (heroCatalog != null && !string.IsNullOrEmpty(heroId))
+            {
+                for (int i = 0; i < heroCatalog.Length; i++)
+                {
+                    HeroPresentationEntry entry = heroCatalog[i];
+                    if (entry != null && entry.heroConfig != null &&
+                        string.Equals(entry.heroConfig.heroId, heroId, System.StringComparison.Ordinal))
+                    {
+                        return entry;
+                    }
+                }
+            }
+
+            if (heroConfig != null && (string.IsNullOrEmpty(heroId) || string.Equals(heroConfig.heroId, heroId, System.StringComparison.Ordinal)))
+            {
+                return new HeroPresentationEntry
+                {
+                    heroConfig = heroConfig,
+                    animatorController = heroAnimatorController,
+                    facialPrefab = facialPrefab,
+                    costumes = costumes,
+                    starCount = 4
+                };
+            }
+
+            return null;
+        }
+
+        private int ResolveHeroPower(string heroId)
+        {
+            HeroPresentationEntry entry = FindCatalogEntry(heroId);
+            return entry != null && entry.heroConfig != null ? entry.heroConfig.power : 0;
+        }
+
+        private string ResolveSlot1HeroId()
+        {
+            PlayerSaveData save = GameRoot.Instance != null ? GameRoot.Instance.SaveData : null;
+            string slot1 = save != null ? HeroFormationService.GetSlotHeroId(save.heroes, 0) : null;
+            return !string.IsNullOrEmpty(slot1) ? slot1 : HeroIds.RebelClause;
+        }
+
+        public void RebuildOwnedHeroGrid()
+        {
+            if (heroGridObject == null) return;
+
+            for (int i = 0; i < _spawnedHeroCards.Count; i++)
+            {
+                if (_spawnedHeroCards[i] != null)
+                {
+                    if (Application.isPlaying) Destroy(_spawnedHeroCards[i]);
+                    else DestroyImmediate(_spawnedHeroCards[i]);
+                }
+            }
+            _spawnedHeroCards.Clear();
+            _activeHeroCardButtons.Clear();
+            _activeHeroCardIds.Clear();
+
+            GameObject template = heroCardTemplate;
+            if (template == null && heroCardButtons != null && heroCardButtons.Length > 0 && heroCardButtons[0] != null)
+            {
+                template = heroCardButtons[0].gameObject;
+            }
+            if (template == null) return;
+
+            // Hide any legacy static locked cards if still present in scene.
+            if (heroCardButtons != null)
+            {
+                for (int i = 0; i < heroCardButtons.Length; i++)
+                {
+                    if (heroCardButtons[i] != null && heroCardButtons[i].gameObject != template)
+                    {
+                        heroCardButtons[i].gameObject.SetActive(false);
+                    }
+                }
+            }
+
+            PlayerSaveData save = GameRoot.Instance != null ? GameRoot.Instance.SaveData : null;
+            List<HeroSaveData> owned = save != null && save.heroes != null && save.heroes.ownedHeroes != null
+                ? save.heroes.ownedHeroes
+                : new List<HeroSaveData> { new HeroSaveData { heroId = HeroIds.RebelClause, level = 4, exp = 0 } };
+
+            int cardIndex = 0;
+            for (int i = 0; i < owned.Count; i++)
+            {
+                HeroSaveData heroSave = owned[i];
+                if (heroSave == null || string.IsNullOrEmpty(heroSave.heroId)) continue;
+
+                HeroPresentationEntry entry = FindCatalogEntry(heroSave.heroId);
+                if (entry == null || entry.heroConfig == null) continue;
+
+                GameObject cardGo = cardIndex == 0
+                    ? template
+                    : Instantiate(template, heroGridObject.transform, false);
+
+                if (cardIndex > 0)
+                {
+                    cardGo.name = $"Card_{cardIndex:00}_{entry.heroConfig.heroId}";
+                    Transform dupBadge = cardGo.transform.Find("Badge_Equipped");
+                    if (dupBadge != null)
+                    {
+                        if (Application.isPlaying) Destroy(dupBadge.gameObject);
+                        else DestroyImmediate(dupBadge.gameObject);
+                    }
+                    _spawnedHeroCards.Add(cardGo);
+                }
+
+                cardGo.SetActive(true);
+
+                RectTransform rt = cardGo.GetComponent<RectTransform>();
+                if (rt != null)
+                {
+                    int col = cardIndex % 5;
+                    int row = cardIndex / 5;
+                    rt.anchorMin = new Vector2(0f, 1f);
+                    rt.anchorMax = new Vector2(0f, 1f);
+                    rt.pivot = new Vector2(0f, 1f);
+                    rt.anchoredPosition = new Vector2(48f + col * 201f, -1430f - row * 270f);
+                    rt.sizeDelta = new Vector2(180f, 250f);
+                }
+
+                ConfigureHeroCardVisuals(cardGo, entry, heroSave, save);
+
+                Button btn = cardGo.GetComponent<Button>();
+                if (btn != null)
+                {
+                    btn.onClick.RemoveAllListeners();
+                    string capturedId = entry.heroConfig.heroId;
+                    btn.onClick.AddListener(() => SelectHero(capturedId));
+                    _activeHeroCardButtons.Add(btn);
+                    _activeHeroCardIds.Add(capturedId);
+                }
+
+                cardIndex++;
+            }
+
+            if (cardIndex == 0)
+            {
+                template.SetActive(false);
+            }
+
+            UpdateEquippedBadgeOnCards();
+        }
+
+        private void ConfigureHeroCardVisuals(GameObject cardGo, HeroPresentationEntry entry, HeroSaveData heroSave, PlayerSaveData save)
+        {
+            if (cardGo == null || entry == null || entry.heroConfig == null) return;
+
+            int costumeCount = entry.costumes != null ? entry.costumes.Length : 1;
+            int wornIdx = HeroFormationService.GetWornCostumeIndex(save != null ? save.costumes : null, entry.heroConfig.heroId, costumeCount);
+
+            Transform portraitTf = cardGo.transform.Find("Portrait/PortraitImage");
+            Image portraitImg = portraitTf != null ? portraitTf.GetComponent<Image>() : null;
+            if (portraitImg != null)
+            {
+                Sprite portrait = HeroPortraitSnapshotUtility.ResolvePortrait(entry, wornIdx, _runtimeTextures, _runtimeSprites);
+                if (portrait != null)
+                {
+                    portraitImg.sprite = portrait;
+                    portraitImg.preserveAspect = true;
+                }
+            }
+
+            Transform levelTf = cardGo.transform.Find("Txt_Level");
+            TMP_Text levelTxt = levelTf != null ? levelTf.GetComponent<TMP_Text>() : null;
+            if (levelTxt != null)
+            {
+                levelTxt.text = $"Lv {Mathf.Max(1, heroSave.level)}";
+            }
+
+            Transform portraitContainer = cardGo.transform.Find("Portrait");
+            if (portraitContainer != null)
+            {
+                Transform nameTf = portraitContainer.Find("Txt_CardName");
+                TMP_Text nameTxt = nameTf != null ? nameTf.GetComponent<TMP_Text>() : null;
+                if (nameTxt == null)
+                {
+                    GameObject nameGo = new GameObject("Txt_CardName", typeof(RectTransform));
+                    nameGo.transform.SetParent(portraitContainer, false);
+                    RectTransform nameRt = nameGo.GetComponent<RectTransform>();
+                    nameRt.anchorMin = new Vector2(0f, 0f);
+                    nameRt.anchorMax = new Vector2(1f, 0f);
+                    nameRt.pivot = new Vector2(0.5f, 0f);
+                    nameRt.anchoredPosition = new Vector2(0f, 2f);
+                    nameRt.sizeDelta = new Vector2(-8f, 30f);
+
+                    nameTxt = nameGo.AddComponent<TextMeshProUGUI>();
+                    if (levelTxt != null)
+                    {
+                        nameTxt.font = levelTxt.font;
+                        nameTxt.fontSharedMaterial = levelTxt.fontSharedMaterial;
+                    }
+                    nameTxt.fontSize = 20f;
+                    nameTxt.fontStyle = FontStyles.Bold;
+                    nameTxt.color = new Color32(246, 240, 224, 255);
+                    nameTxt.alignment = TextAlignmentOptions.Center;
+                    nameTxt.raycastTarget = false;
+                }
+                nameTxt.text = entry.heroConfig.displayName;
+            }
+        }
+
+        private void UpdateEquippedBadgeOnCards()
+        {
+            if (equippedBadgeImage == null) return;
+
+            Transform targetCard = null;
+            for (int i = 0; i < _activeHeroCardIds.Count; i++)
+            {
+                if (string.Equals(_activeHeroCardIds[i], _selectedHeroId, System.StringComparison.Ordinal))
+                {
+                    targetCard = _activeHeroCardButtons[i].transform;
+                    break;
+                }
+            }
+
+            if (targetCard == null)
+            {
+                equippedBadgeImage.gameObject.SetActive(false);
+                return;
+            }
+
+            equippedBadgeImage.gameObject.SetActive(true);
+            RectTransform rt = equippedBadgeImage.rectTransform;
+            if (rt.parent != targetCard)
+            {
+                rt.SetParent(targetCard, false);
+            }
+            rt.anchorMin = new Vector2(0f, 1f);
+            rt.anchorMax = new Vector2(0f, 1f);
+            rt.pivot = new Vector2(0f, 1f);
+            rt.anchoredPosition = new Vector2(48f, -10f);
+            rt.sizeDelta = new Vector2(122f, 34f);
+
+            Transform rarityFrame = targetCard.Find("RarityFrame");
+            if (rarityFrame != null)
+            {
+                int frameIdx = rarityFrame.GetSiblingIndex();
+                rt.SetSiblingIndex(Mathf.Max(0, frameIdx));
+            }
+        }
+
+        public void SelectHero(string heroId)
+        {
+            HeroPresentationEntry entry = FindCatalogEntry(heroId);
+            if (entry == null || entry.heroConfig == null)
+            {
+                Debug.LogWarning($"[HeroController] SelectHero: unknown heroId '{heroId}'.", this);
+                return;
+            }
+
+            _selectedHeroId = entry.heroConfig.heroId;
+            heroConfig = entry.heroConfig;
+
+            if (GameRoot.Instance != null)
+            {
+                GameRoot.Instance.SelectedHeroId = _selectedHeroId;
+            }
+
+            if (activeTabIndex != 1)
+            {
+                ApplyStageModelForHero(_selectedHeroId);
+            }
+
+            UpdateEquippedBadgeOnCards();
+            RefreshHeroFromConfig();
+        }
+
+        private void ApplyStageModelForHero(string heroId)
+        {
+            if (heroRoot == null) return;
+            HeroPresentationEntry entry = FindCatalogEntry(heroId);
+            if (entry == null || entry.costumes == null || entry.costumes.Length == 0) return;
+
+            if (GameRoot.Instance == null || GameRoot.Instance.HeroFactory == null)
+            {
+                Debug.LogError("[HeroController] GameRoot/HeroFactory is missing; worn costume was not applied.", this);
+                return;
+            }
+
+            GameObject wornModel = GameRoot.Instance.HeroFactory.CreateWorn(
+                heroId,
+                heroRoot,
+                currentHeroModel,
+                entry.animatorController,
+                entry.facialPrefab,
+                entry.costumes);
+            if (wornModel != null)
+            {
+                currentHeroModel = wornModel;
+            }
+        }
+
         private void RefreshHeroFromConfig()
         {
             if (heroConfig == null)
@@ -444,26 +806,8 @@ namespace RPGWaifuPluzze.Unity
             PlayerSaveData save = GameRoot.Instance != null ? GameRoot.Instance.SaveData : null;
             if (save != null && save.heroes != null && save.heroes.ownedHeroes != null)
             {
-                HeroSaveData found = null;
-                for (int i = 0; i < save.heroes.ownedHeroes.Count; i++)
-                {
-                    if (save.heroes.ownedHeroes[i] != null && save.heroes.ownedHeroes[i].heroId == heroConfig.heroId)
-                    {
-                        found = save.heroes.ownedHeroes[i];
-                        break;
-                    }
-                }
-                if (found == null && !string.IsNullOrEmpty(save.heroes.activeHeroId))
-                {
-                    for (int i = 0; i < save.heroes.ownedHeroes.Count; i++)
-                    {
-                        if (save.heroes.ownedHeroes[i] != null && save.heroes.ownedHeroes[i].heroId == save.heroes.activeHeroId)
-                        {
-                            found = save.heroes.ownedHeroes[i];
-                            break;
-                        }
-                    }
-                }
+                HeroSaveData found = HeroFormationService.FindOwnedHero(save.heroes, heroConfig.heroId)
+                    ?? HeroFormationService.FindOwnedHero(save.heroes, save.heroes.activeHeroId);
                 if (found != null)
                 {
                     level = found.level;
@@ -481,7 +825,11 @@ namespace RPGWaifuPluzze.Unity
             SetTextArray(heroNameTexts, heroConfig.displayName, nameof(heroNameTexts));
             SetTextArray(heroClassTexts, heroConfig.heroClass, nameof(heroClassTexts));
             SetTextArray(heroLevelTexts, $"Cấp {level} / {heroConfig.maxLevel}", nameof(heroLevelTexts));
-            SetTextSingle(heroSubText, $"{heroConfig.heroClass} • Cấp {level}", nameof(heroSubText));
+            SetTextArray(heroElementTexts, heroConfig.element, nameof(heroElementTexts));
+            if (heroSubText != null)
+            {
+                heroSubText.text = $"{heroConfig.heroClass} • Cấp {level}";
+            }
             SetTextSingle(levelCurText, $"Cấp {level}", nameof(levelCurText));
             SetTextSingle(statsPowerText, FormatPower(heroConfig.power), nameof(statsPowerText));
 
@@ -516,37 +864,43 @@ namespace RPGWaifuPluzze.Unity
                 Debug.LogWarning("[HeroController] SaveData.player is not available; keeping scene currency text.", this);
             }
 
-            if (heroConfig.skills != null && heroConfig.skills.Count == 4 &&
-                skillNameTexts != null && skillNameTexts.Length == 4 &&
-                skillLevelTexts != null && skillLevelTexts.Length == 4 &&
-                skillIconImages != null && skillIconImages.Length == 4)
+            RefreshSkillsForHero();
+        }
+
+        private void RefreshSkillsForHero()
+        {
+            int skillCount = heroConfig.skills != null ? heroConfig.skills.Count : 0;
+            int slotCount = skillSlotButtons != null ? skillSlotButtons.Length : 0;
+
+            for (int i = 0; i < slotCount; i++)
             {
-                for (int i = 0; i < 4; i++)
+                bool hasSkill = i < skillCount && heroConfig.skills[i] != null;
+                if (skillSlotButtons[i] != null)
                 {
-                    SkillConfig sk = heroConfig.skills[i];
-                    if (sk == null) continue;
-                    if (skillNameTexts[i] != null) skillNameTexts[i].text = sk.displayName.ToUpperInvariant();
-                    if (skillLevelTexts[i] != null) skillLevelTexts[i].text = FormatSkillLevel(sk);
-                    if (skillIconImages[i] != null)
-                    {
-                        if (sk.icon != null)
-                        {
-                            skillIconImages[i].sprite = sk.icon;
-                        }
-                        else
-                        {
-                            Debug.LogWarning($"[HeroController] Skill '{sk.skillId}' has null icon; keeping scene sprite.", this);
-                        }
-                    }
+                    skillSlotButtons[i].gameObject.SetActive(hasSkill);
+                }
+
+                if (!hasSkill) continue;
+
+                SkillConfig sk = heroConfig.skills[i];
+                if (skillNameTexts != null && i < skillNameTexts.Length && skillNameTexts[i] != null)
+                {
+                    skillNameTexts[i].text = sk.displayName.ToUpperInvariant();
+                }
+                if (skillLevelTexts != null && i < skillLevelTexts.Length && skillLevelTexts[i] != null)
+                {
+                    skillLevelTexts[i].text = FormatSkillLevel(sk);
+                }
+                if (skillIconImages != null && i < skillIconImages.Length && skillIconImages[i] != null && sk.icon != null)
+                {
+                    skillIconImages[i].sprite = sk.icon;
                 }
             }
-            else
-            {
-                Debug.LogError("[HeroController] Skills config or skill UI arrays do not have 4 elements.", this);
-                return;
-            }
 
-            SelectSkill(0);
+            if (skillCount > 0)
+            {
+                SelectSkill(0);
+            }
         }
 
         public void SelectSkill(int index)
@@ -568,21 +922,18 @@ namespace RPGWaifuPluzze.Unity
             SetTextSingle(skillEnergyText, FormatSkillEnergy(skill), nameof(skillEnergyText));
 
             // Slot 3 (Lac Hong) holds skillLockedPadlockImage and skillLockDescText directly in Hero.unity.
-            if (heroConfig.skills.Count > 3 && heroConfig.skills[3] != null)
+            bool slot3Locked = heroConfig.skills.Count > 3 && heroConfig.skills[3] != null && heroConfig.skills[3].isPassive;
+            if (skillLockedPadlockImage != null)
             {
-                bool slot3Locked = heroConfig.skills[3].isPassive;
-                if (skillLockedPadlockImage != null)
-                {
-                    skillLockedPadlockImage.gameObject.SetActive(slot3Locked);
-                }
-                if (skillLockDescText != null)
-                {
-                    skillLockDescText.text = slot3Locked ? heroConfig.skills[3].unlockText : "";
-                    skillLockDescText.gameObject.SetActive(slot3Locked);
-                }
+                skillLockedPadlockImage.gameObject.SetActive(slot3Locked);
+            }
+            if (skillLockDescText != null)
+            {
+                skillLockDescText.text = slot3Locked ? heroConfig.skills[3].unlockText : "";
+                skillLockDescText.gameObject.SetActive(slot3Locked);
             }
 
-            // Move SelectedGlow under the selected skill slot and update all 4 border ring sprites.
+            // Move SelectedGlow under the selected skill slot and update active border ring sprites.
             if (skillSelectedGlowImage != null && skillSlotButtons != null && index < skillSlotButtons.Length && skillSlotButtons[index] != null)
             {
                 skillSelectedGlowImage.transform.SetParent(skillSlotButtons[index].transform, false);
@@ -607,6 +958,445 @@ namespace RPGWaifuPluzze.Unity
                     borderImg.sprite = _unselectedSkillRingSprite;
                 }
             }
+        }
+
+        public void RefreshFormationUI()
+        {
+            PlayerSaveData save = GameRoot.Instance != null ? GameRoot.Instance.SaveData : null;
+            HeroesData heroes = save != null ? save.heroes : null;
+
+            string slot1Id = ResolveSlot1HeroId();
+            HeroPresentationEntry slot1Entry = FindCatalogEntry(slot1Id);
+            HeroSaveData slot1Save = HeroFormationService.FindOwnedHero(heroes, slot1Id);
+            int slot1Level = slot1Save != null ? Mathf.Max(1, slot1Save.level) : 4;
+            if (slot1Entry != null && slot1Entry.heroConfig != null)
+            {
+                if (slot1HeroNameText != null) slot1HeroNameText.text = slot1Entry.heroConfig.displayName;
+                if (slot1HeroSubText != null) slot1HeroSubText.text = $"{slot1Entry.heroConfig.heroClass} • Cấp {slot1Level}";
+            }
+
+            string slot2Id = HeroFormationService.GetSlotHeroId(heroes, 1);
+            HeroPresentationEntry slot2Entry = !string.IsNullOrEmpty(slot2Id) ? FindCatalogEntry(slot2Id) : null;
+            bool hasSlot2 = slot2Entry != null && slot2Entry.heroConfig != null;
+
+            CacheSlot2CardReferences();
+
+            if (_slot2EmptyIcon != null) _slot2EmptyIcon.SetActive(!hasSlot2);
+            if (_slot2EmptyTitle != null) _slot2EmptyTitle.SetActive(!hasSlot2);
+            if (_slot2EmptySub != null) _slot2EmptySub.SetActive(!hasSlot2);
+            if (formationStageSlot2Button != null) formationStageSlot2Button.gameObject.SetActive(!hasSlot2);
+
+            if (hasSlot2)
+            {
+                EnsureSlot2FilledDisplay();
+                if (_slot2FilledGroup != null) _slot2FilledGroup.SetActive(true);
+
+                HeroSaveData slot2Save = HeroFormationService.FindOwnedHero(heroes, slot2Id);
+                int slot2Level = slot2Save != null ? Mathf.Max(1, slot2Save.level) : 1;
+                int wornIdx = HeroFormationService.GetWornCostumeIndex(
+                    save != null ? save.costumes : null,
+                    slot2Id,
+                    slot2Entry.costumes != null ? slot2Entry.costumes.Length : 1);
+
+                if (_slot2PortraitImage != null)
+                {
+                    Sprite portrait = HeroPortraitSnapshotUtility.ResolvePortrait(slot2Entry, wornIdx, _runtimeTextures, _runtimeSprites);
+                    if (portrait != null)
+                    {
+                        _slot2PortraitImage.sprite = portrait;
+                        _slot2PortraitImage.preserveAspect = true;
+                    }
+                }
+                if (_slot2HeroNameText != null) _slot2HeroNameText.text = slot2Entry.heroConfig.displayName;
+                if (_slot2HeroSubText != null) _slot2HeroSubText.text = $"{slot2Entry.heroConfig.heroClass} • Cấp {slot2Level}";
+                if (_slot2PowerValText != null) _slot2PowerValText.text = slot2Entry.heroConfig.power.ToString("N0", CultureInfo.InvariantCulture);
+                if (_slot2StatusText != null) _slot2StatusText.text = "Đang trận • Chạm để gỡ";
+
+                SetCardBorderColor(formationCard2Button, GoldColor);
+            }
+            else
+            {
+                if (_slot2FilledGroup != null) _slot2FilledGroup.SetActive(false);
+                if (_slot2StatusText != null) _slot2StatusText.text = "Chưa có anh hùng";
+                SetCardBorderColor(formationCard2Button, new Color32(110, 110, 120, 255));
+            }
+
+            if (formationPowerValueText != null)
+            {
+                int totalPower = HeroFormationService.CalculateFormationPower(heroes, ResolveHeroPower);
+                formationPowerValueText.text = totalPower.ToString("N0", CultureInfo.InvariantCulture);
+            }
+
+            UpdateSlot2StageModel(activeTabIndex == 1 && hasSlot2 ? slot2Id : null);
+        }
+
+        public void OnFormationSlot2Clicked()
+        {
+            PlayerSaveData save = GameRoot.Instance != null ? GameRoot.Instance.SaveData : null;
+            if (save == null) return;
+
+            if (HeroFormationService.HasSupportHero(save.heroes))
+            {
+                RemoveSupportHero();
+            }
+            else
+            {
+                OpenFormationPicker();
+            }
+        }
+
+        public IReadOnlyList<string> GetFormationPickerHeroIds() => _formationPickerHeroIds;
+
+        public void OpenFormationPicker()
+        {
+            if (formationTabContent == null) return;
+
+            PlayerSaveData save = GameRoot.Instance != null ? GameRoot.Instance.SaveData : null;
+            HeroesData heroes = save != null ? save.heroes : null;
+
+            _formationPickerHeroIds.Clear();
+            List<string> available = HeroFormationService.GetAvailableHeroesForSlot(heroes, 1);
+            for (int i = 0; i < available.Count; i++)
+            {
+                if (FindCatalogEntry(available[i]) != null)
+                {
+                    _formationPickerHeroIds.Add(available[i]);
+                }
+            }
+
+            BuildOrRefreshFormationPickerOverlay(save);
+        }
+
+        public void CloseFormationPicker()
+        {
+            if (_formationPickerOverlay != null)
+            {
+                _formationPickerOverlay.SetActive(false);
+            }
+        }
+
+        public bool AssignSupportHero(string heroId)
+        {
+            PlayerSaveData save = GameRoot.Instance != null ? GameRoot.Instance.SaveData : null;
+            if (save == null) return false;
+
+            if (!HeroFormationService.SetSupportHero(save.heroes, heroId))
+            {
+                return false;
+            }
+
+            PersistSaveNow(save);
+            CloseFormationPicker();
+            RefreshFormationUI();
+            return true;
+        }
+
+        public bool RemoveSupportHero()
+        {
+            PlayerSaveData save = GameRoot.Instance != null ? GameRoot.Instance.SaveData : null;
+            if (save == null) return false;
+
+            if (!HeroFormationService.RemoveSupportHero(save.heroes))
+            {
+                return false;
+            }
+
+            PersistSaveNow(save);
+            CloseFormationPicker();
+            RefreshFormationUI();
+            return true;
+        }
+
+        private static void PersistSaveNow(PlayerSaveData save)
+        {
+            if (GameRoot.Instance == null) return;
+            if (GameRoot.Instance.AutoSaveRunner != null)
+            {
+                GameRoot.Instance.AutoSaveRunner.SaveNow();
+            }
+            else if (GameRoot.Instance.SaveService != null)
+            {
+                GameRoot.Instance.SaveService.Save(save);
+            }
+        }
+
+        private void CacheSlot2CardReferences()
+        {
+            if (formationCard2Button == null) return;
+            Transform card2Tf = formationCard2Button.transform;
+            if (_slot2EmptyIcon == null) _slot2EmptyIcon = card2Tf.Find("Icon_Plus")?.gameObject;
+            if (_slot2EmptyTitle == null) _slot2EmptyTitle = card2Tf.Find("Txt_EmptyTitle")?.gameObject;
+            if (_slot2EmptySub == null) _slot2EmptySub = card2Tf.Find("Txt_EmptySub")?.gameObject;
+            if (_slot2StatusText == null) _slot2StatusText = card2Tf.Find("Txt_Status")?.GetComponent<TMP_Text>();
+        }
+
+        private void EnsureSlot2FilledDisplay()
+        {
+            if (_slot2FilledGroup != null || formationCard2Button == null || formationCard1Button == null)
+            {
+                return;
+            }
+
+            Transform card1Tf = formationCard1Button.transform;
+            Transform card2Tf = formationCard2Button.transform;
+
+            _slot2FilledGroup = new GameObject("Slot2FilledGroup", typeof(RectTransform));
+            _slot2FilledGroup.transform.SetParent(card2Tf, false);
+            RectTransform groupRt = _slot2FilledGroup.GetComponent<RectTransform>();
+            groupRt.anchorMin = Vector2.zero;
+            groupRt.anchorMax = Vector2.one;
+            groupRt.offsetMin = Vector2.zero;
+            groupRt.offsetMax = Vector2.zero;
+
+            CloneSlot1Child(card1Tf, "PortraitMask", _slot2FilledGroup.transform);
+            CloneSlot1Child(card1Tf, "Txt_HeroName", _slot2FilledGroup.transform);
+            CloneSlot1Child(card1Tf, "Txt_HeroSub", _slot2FilledGroup.transform);
+            CloneSlot1Child(card1Tf, "Txt_PowerLbl", _slot2FilledGroup.transform);
+            CloneSlot1Child(card1Tf, "Txt_PowerVal", _slot2FilledGroup.transform);
+
+            Transform badgeTf = card2Tf.Find("Badge_Support");
+            if (badgeTf != null)
+            {
+                badgeTf.SetAsLastSibling();
+            }
+
+            _slot2PortraitImage = _slot2FilledGroup.transform.Find("PortraitMask/PortraitImage")?.GetComponent<Image>();
+            _slot2HeroNameText = _slot2FilledGroup.transform.Find("Txt_HeroName")?.GetComponent<TMP_Text>();
+            _slot2HeroSubText = _slot2FilledGroup.transform.Find("Txt_HeroSub")?.GetComponent<TMP_Text>();
+            _slot2PowerValText = _slot2FilledGroup.transform.Find("Txt_PowerVal")?.GetComponent<TMP_Text>();
+        }
+
+        private static void CloneSlot1Child(Transform sourceParent, string childName, Transform destParent)
+        {
+            Transform src = sourceParent.Find(childName);
+            if (src == null) return;
+            GameObject copy = Instantiate(src.gameObject, destParent, false);
+            copy.name = childName;
+        }
+
+        private static void SetCardBorderColor(Button cardBtn, Color color)
+        {
+            if (cardBtn == null) return;
+            BagProceduralGraphic graphic = cardBtn.GetComponent<BagProceduralGraphic>();
+            if (graphic != null)
+            {
+                graphic.ConfigureRoundedPanel(16f, 3f, new Color32(16, 15, 20, 248), new Color32(16, 15, 20, 248), color);
+            }
+        }
+
+        private void UpdateSlot2StageModel(string supportHeroId)
+        {
+            if (string.IsNullOrEmpty(supportHeroId))
+            {
+                if (_formationSlot2StageRoot != null)
+                {
+                    _formationSlot2StageRoot.gameObject.SetActive(false);
+                }
+                return;
+            }
+
+            HeroPresentationEntry entry = FindCatalogEntry(supportHeroId);
+            if (entry == null || entry.costumes == null || entry.costumes.Length == 0 ||
+                GameRoot.Instance == null || GameRoot.Instance.HeroFactory == null)
+            {
+                return;
+            }
+
+            if (_formationSlot2StageRoot == null)
+            {
+                GameObject stageGo = new GameObject("FormationSlot2StageRoot");
+                _formationSlot2StageRoot = stageGo.transform;
+            }
+
+            _formationSlot2StageRoot.gameObject.SetActive(true);
+            _formationSlot2StageRoot.position = new Vector3(0.95f, formationTabHeroPos.y, 0f);
+            _formationSlot2StageRoot.rotation = Quaternion.Euler(0f, 8f, 0f);
+
+            GameObject created = GameRoot.Instance.HeroFactory.CreateWorn(
+                supportHeroId,
+                _formationSlot2StageRoot,
+                _formationSlot2Model,
+                entry.animatorController,
+                entry.facialPrefab,
+                entry.costumes);
+            if (created != null)
+            {
+                _formationSlot2Model = created;
+            }
+        }
+
+        private void DestroyFormationSlot2Stage()
+        {
+            if (_formationSlot2StageRoot != null)
+            {
+                if (Application.isPlaying) Destroy(_formationSlot2StageRoot.gameObject);
+                else DestroyImmediate(_formationSlot2StageRoot.gameObject);
+                _formationSlot2StageRoot = null;
+                _formationSlot2Model = null;
+            }
+        }
+
+        private void BuildOrRefreshFormationPickerOverlay(PlayerSaveData save)
+        {
+            if (_formationPickerOverlay == null)
+            {
+                _formationPickerOverlay = new GameObject("FormationPickerOverlay", typeof(RectTransform), typeof(Image));
+                _formationPickerOverlay.transform.SetParent(formationTabContent.transform, false);
+                RectTransform bgRt = _formationPickerOverlay.GetComponent<RectTransform>();
+                bgRt.anchorMin = Vector2.zero;
+                bgRt.anchorMax = Vector2.one;
+                bgRt.offsetMin = Vector2.zero;
+                bgRt.offsetMax = Vector2.zero;
+
+                Image bgImg = _formationPickerOverlay.GetComponent<Image>();
+                bgImg.color = new Color32(10, 9, 14, 215);
+                Button bgBtn = _formationPickerOverlay.AddComponent<Button>();
+                bgBtn.transition = Selectable.Transition.None;
+                bgBtn.onClick.AddListener(CloseFormationPicker);
+
+                GameObject panelGo = new GameObject("PickerPanel", typeof(RectTransform), typeof(Image), typeof(BagProceduralGraphic));
+                panelGo.transform.SetParent(_formationPickerOverlay.transform, false);
+                RectTransform panelRt = panelGo.GetComponent<RectTransform>();
+                panelRt.anchorMin = new Vector2(0.5f, 0.5f);
+                panelRt.anchorMax = new Vector2(0.5f, 0.5f);
+                panelRt.pivot = new Vector2(0.5f, 0.5f);
+                panelRt.anchoredPosition = Vector2.zero;
+                panelRt.sizeDelta = new Vector2(880f, 640f);
+                panelGo.GetComponent<BagProceduralGraphic>().ConfigureRoundedPanel(
+                    18f, 3f, new Color32(24, 22, 32, 250), new Color32(16, 14, 22, 250), GoldColor);
+
+                TMP_Text titleTxt = CreateOverlayText("Txt_PickerTitle", panelGo.transform, new Vector2(0f, 255f), new Vector2(740f, 52f), 34f, GoldColor, TextAlignmentOptions.Center);
+                titleTxt.text = "CHỌN ANH HÙNG (VỊ TRÍ 2)";
+
+                GameObject closeGo = new GameObject("Btn_ClosePicker", typeof(RectTransform), typeof(Image), typeof(Button), typeof(BagProceduralGraphic));
+                closeGo.transform.SetParent(panelGo.transform, false);
+                RectTransform closeRt = closeGo.GetComponent<RectTransform>();
+                closeRt.anchorMin = new Vector2(1f, 1f);
+                closeRt.anchorMax = new Vector2(1f, 1f);
+                closeRt.pivot = new Vector2(1f, 1f);
+                closeRt.anchoredPosition = new Vector2(-24f, -24f);
+                closeRt.sizeDelta = new Vector2(64f, 64f);
+                closeGo.GetComponent<BagProceduralGraphic>().ConfigureRoundedPanel(
+                    12f, 2f, new Color32(52, 46, 60, 255), new Color32(36, 32, 44, 255), GoldColor);
+                closeGo.GetComponent<Button>().onClick.AddListener(CloseFormationPicker);
+                TMP_Text closeLbl = CreateOverlayText("Label", closeGo.transform, Vector2.zero, new Vector2(64f, 64f), 30f, Color.white, TextAlignmentOptions.Center);
+                closeLbl.text = "X";
+
+                GameObject listGo = new GameObject("PickerList", typeof(RectTransform));
+                listGo.transform.SetParent(panelGo.transform, false);
+                RectTransform listRt = listGo.GetComponent<RectTransform>();
+                listRt.anchorMin = new Vector2(0.5f, 0.5f);
+                listRt.anchorMax = new Vector2(0.5f, 0.5f);
+                listRt.pivot = new Vector2(0.5f, 0.5f);
+                listRt.anchoredPosition = new Vector2(0f, -30f);
+                listRt.sizeDelta = new Vector2(800f, 460f);
+            }
+
+            _formationPickerOverlay.SetActive(true);
+            _formationPickerOverlay.transform.SetAsLastSibling();
+
+            Transform listTf = _formationPickerOverlay.transform.Find("PickerPanel/PickerList");
+            if (listTf == null) return;
+
+            for (int i = listTf.childCount - 1; i >= 0; i--)
+            {
+                GameObject child = listTf.GetChild(i).gameObject;
+                if (Application.isPlaying) Destroy(child);
+                else DestroyImmediate(child);
+            }
+
+            if (_formationPickerHeroIds.Count == 0)
+            {
+                TMP_Text emptyTxt = CreateOverlayText("Txt_PickerEmpty", listTf, Vector2.zero, new Vector2(760f, 60f), 28f, MutedTabColor, TextAlignmentOptions.Center);
+                emptyTxt.text = "Không có anh hùng khả dụng";
+                return;
+            }
+
+            for (int i = 0; i < _formationPickerHeroIds.Count; i++)
+            {
+                string candidateId = _formationPickerHeroIds[i];
+                HeroPresentationEntry entry = FindCatalogEntry(candidateId);
+                if (entry == null || entry.heroConfig == null) continue;
+
+                HeroSaveData heroSave = HeroFormationService.FindOwnedHero(save != null ? save.heroes : null, candidateId);
+                int level = heroSave != null ? Mathf.Max(1, heroSave.level) : 1;
+                int wornIdx = HeroFormationService.GetWornCostumeIndex(
+                    save != null ? save.costumes : null,
+                    candidateId,
+                    entry.costumes != null ? entry.costumes.Length : 1);
+
+                GameObject rowGo = new GameObject($"PickerOption_{candidateId}", typeof(RectTransform), typeof(Image), typeof(Button), typeof(BagProceduralGraphic));
+                rowGo.transform.SetParent(listTf, false);
+                RectTransform rowRt = rowGo.GetComponent<RectTransform>();
+                rowRt.anchorMin = new Vector2(0.5f, 1f);
+                rowRt.anchorMax = new Vector2(0.5f, 1f);
+                rowRt.pivot = new Vector2(0.5f, 1f);
+                rowRt.anchoredPosition = new Vector2(0f, -i * 190f);
+                rowRt.sizeDelta = new Vector2(780f, 170f);
+                rowGo.GetComponent<BagProceduralGraphic>().ConfigureRoundedPanel(
+                    14f, 2.5f, new Color32(30, 27, 40, 255), new Color32(20, 18, 28, 255), GoldColor);
+
+                GameObject portraitGo = new GameObject("Portrait", typeof(RectTransform), typeof(Image));
+                portraitGo.transform.SetParent(rowGo.transform, false);
+                RectTransform pRt = portraitGo.GetComponent<RectTransform>();
+                pRt.anchorMin = new Vector2(0f, 0.5f);
+                pRt.anchorMax = new Vector2(0f, 0.5f);
+                pRt.pivot = new Vector2(0f, 0.5f);
+                pRt.anchoredPosition = new Vector2(20f, 0f);
+                pRt.sizeDelta = new Vector2(130f, 130f);
+                Image pImg = portraitGo.GetComponent<Image>();
+                pImg.sprite = HeroPortraitSnapshotUtility.ResolvePortrait(entry, wornIdx, _runtimeTextures, _runtimeSprites);
+                pImg.preserveAspect = true;
+                pImg.raycastTarget = false;
+
+                TMP_Text nameTxt = CreateOverlayText("Txt_Name", rowGo.transform, new Vector2(170f, 40f), new Vector2(360f, 44f), 32f, Color.white, TextAlignmentOptions.Left);
+                nameTxt.rectTransform.anchorMin = new Vector2(0f, 0.5f);
+                nameTxt.rectTransform.anchorMax = new Vector2(0f, 0.5f);
+                nameTxt.rectTransform.pivot = new Vector2(0f, 0.5f);
+                nameTxt.text = entry.heroConfig.displayName;
+
+                TMP_Text subTxt = CreateOverlayText("Txt_Sub", rowGo.transform, new Vector2(170f, 0f), new Vector2(360f, 36f), 24f, MutedTabColor, TextAlignmentOptions.Left);
+                subTxt.rectTransform.anchorMin = new Vector2(0f, 0.5f);
+                subTxt.rectTransform.anchorMax = new Vector2(0f, 0.5f);
+                subTxt.rectTransform.pivot = new Vector2(0f, 0.5f);
+                subTxt.text = $"{entry.heroConfig.heroClass} • Cấp {level}";
+
+                TMP_Text powerTxt = CreateOverlayText("Txt_Power", rowGo.transform, new Vector2(170f, -40f), new Vector2(360f, 36f), 24f, GoldColor, TextAlignmentOptions.Left);
+                powerTxt.rectTransform.anchorMin = new Vector2(0f, 0.5f);
+                powerTxt.rectTransform.anchorMax = new Vector2(0f, 0.5f);
+                powerTxt.rectTransform.pivot = new Vector2(0f, 0.5f);
+                powerTxt.text = FormatPower(entry.heroConfig.power);
+
+                TMP_Text actionTxt = CreateOverlayText("Txt_Action", rowGo.transform, new Vector2(-28f, 0f), new Vector2(160f, 52f), 26f, GoldColor, TextAlignmentOptions.Right);
+                actionTxt.rectTransform.anchorMin = new Vector2(1f, 0.5f);
+                actionTxt.rectTransform.anchorMax = new Vector2(1f, 0.5f);
+                actionTxt.rectTransform.pivot = new Vector2(1f, 0.5f);
+                actionTxt.text = "CHỌN";
+
+                string capturedId = candidateId;
+                rowGo.GetComponent<Button>().onClick.AddListener(() => AssignSupportHero(capturedId));
+            }
+        }
+
+        private TMP_Text CreateOverlayText(string name, Transform parent, Vector2 anchoredPos, Vector2 size, float fontSize, Color color, TextAlignmentOptions align)
+        {
+            GameObject go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            RectTransform rt = go.GetComponent<RectTransform>();
+            rt.anchoredPosition = anchoredPos;
+            rt.sizeDelta = size;
+            TMP_Text txt = go.AddComponent<TextMeshProUGUI>();
+            if (headerTitleText != null)
+            {
+                txt.font = headerTitleText.font;
+                txt.fontSharedMaterial = headerTitleText.fontSharedMaterial;
+            }
+            txt.fontSize = fontSize;
+            txt.fontStyle = FontStyles.Bold;
+            txt.color = color;
+            txt.alignment = align;
+            txt.raycastTarget = false;
+            return txt;
         }
 
         private Image GetSkillBorderImage(int slotIndex)

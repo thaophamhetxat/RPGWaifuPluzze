@@ -1,3 +1,4 @@
+using RPGWaifuPluzze.Core;
 using UnityEngine;
 
 namespace RPGWaifuPluzze.Unity
@@ -15,6 +16,7 @@ namespace RPGWaifuPluzze.Unity
 
         [Header("Config")]
         public HeroConfig supportHeroConfig;
+        public CostumeConfig defaultCostume;
 
         [Header("Model (Vari05)")]
         public GameObject bodyPrefab;
@@ -39,21 +41,87 @@ namespace RPGWaifuPluzze.Unity
 
         private Animator _animator;
         private Transform _rightHandSocket;
+        private GameObject _currentModel;
 
         public Animator BodyAnimator => _animator;
         public Transform WeaponAInstance { get; private set; }
+        public bool IsSpawned { get; private set; }
 
         private void Start()
         {
+            TrySpawnIfInFormation();
+        }
+
+        public bool TrySpawnIfInFormation()
+        {
+            string expectedHeroId = supportHeroConfig != null && !string.IsNullOrEmpty(supportHeroConfig.heroId)
+                ? supportHeroConfig.heroId
+                : HeroIds.Isaiah;
+
+            PlayerSaveData save = GameRoot.Instance != null ? GameRoot.Instance.SaveData : null;
+            string slot2HeroId = save != null ? HeroFormationService.GetSlotHeroId(save.heroes, 1) : null;
+            if (!string.Equals(slot2HeroId, expectedHeroId, System.StringComparison.Ordinal))
+            {
+                ClearSpawnedModel();
+                IsSpawned = false;
+                gameObject.SetActive(false);
+                return false;
+            }
+
+            if (IsSpawned && _currentModel != null)
+            {
+                gameObject.SetActive(true);
+                return true;
+            }
+
+            gameObject.SetActive(true);
+            ClearSpawnedModel();
+
+            if (GameRoot.Instance != null && GameRoot.Instance.HeroFactory != null && defaultCostume != null)
+            {
+                _currentModel = GameRoot.Instance.HeroFactory.CreateWorn(
+                    expectedHeroId,
+                    transform,
+                    null,
+                    animatorController,
+                    facialPrefab,
+                    new[] { defaultCostume });
+
+                if (_currentModel == null)
+                {
+                    IsSpawned = false;
+                    return false;
+                }
+
+                _rightHandSocket = FindByName(_currentModel.transform, weaponASocketName)
+                    ?? FindByName(_currentModel.transform, weaponAFallbackBoneName);
+                if (weaponAPrefab != null && _rightHandSocket != null)
+                {
+                    WeaponAInstance = FindByName(_rightHandSocket, weaponAPrefab.name);
+                }
+
+                _animator = _currentModel.GetComponent<Animator>();
+                if (_animator != null && _animator.runtimeAnimatorController != null)
+                {
+                    _animator.Play(battleStanceStateName, 0, 0f);
+                    _animator.Update(0f);
+                }
+
+                IsSpawned = true;
+                return true;
+            }
+
             if (bodyPrefab == null || animatorController == null)
             {
                 Debug.LogError("[Match3SupportHero] bodyPrefab/animatorController is not assigned.", this);
-                return;
+                IsSpawned = false;
+                return false;
             }
 
             GameObject body = Instantiate(bodyPrefab, transform);
             body.name = bodyPrefab.name;
             ResetLocal(body.transform);
+            _currentModel = body;
 
             if (hairPrefab != null)
             {
@@ -65,7 +133,6 @@ namespace RPGWaifuPluzze.Unity
 
             if (facialPrefab != null)
             {
-                // Body FBX da kem san Facial_A/Facial_B trung voi Facial_Mesh -> tat ban kem trong body de khong bi 2 lop mat.
                 foreach (SkinnedMeshRenderer smr in body.GetComponentsInChildren<SkinnedMeshRenderer>(true))
                 {
                     if (smr.transform.parent == body.transform && smr.name.Contains("Facial"))
@@ -110,6 +177,29 @@ namespace RPGWaifuPluzze.Unity
             _animator.Rebind();
             // Vao tran dung tu the chien dau (khong phai Idle).
             _animator.Play(battleStanceStateName, 0, 0f);
+            IsSpawned = true;
+            return true;
+        }
+
+        private void ClearSpawnedModel()
+        {
+            WeaponAInstance = null;
+            _rightHandSocket = null;
+            _animator = null;
+            if (_currentModel != null)
+            {
+                _currentModel.transform.SetParent(null, false);
+                if (Application.isPlaying) Destroy(_currentModel);
+                else DestroyImmediate(_currentModel);
+                _currentModel = null;
+            }
+            for (int i = transform.childCount - 1; i >= 0; i--)
+            {
+                Transform child = transform.GetChild(i);
+                child.SetParent(null, false);
+                if (Application.isPlaying) Destroy(child.gameObject);
+                else DestroyImmediate(child.gameObject);
+            }
         }
 
         /// <summary>Isaiah dien hoat anh Skill 1 khi skill tu kich hoat (xong quay lai Astand qua transition trong Isaiah.controller).</summary>

@@ -3,6 +3,12 @@ using System.Collections.Generic;
 
 namespace RPGWaifuPluzze.Core
 {
+    public static class HeroIds
+    {
+        public const string RebelClause = "RebelClause";
+        public const string Isaiah = "Isaiah";
+    }
+
     [Serializable]
     public class HeroSaveData
     {
@@ -16,5 +22,6 @@ namespace RPGWaifuPluzze.Core
     {
         public List<HeroSaveData> ownedHeroes = new List<HeroSaveData>();
         public string activeHeroId;
+        public List<string> formationHeroIds = new List<string>();
     }
 }

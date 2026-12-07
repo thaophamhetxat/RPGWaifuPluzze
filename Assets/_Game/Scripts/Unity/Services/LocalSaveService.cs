@@ -39,7 +39,12 @@ namespace RPGWaifuPluzze.Unity
                 return data;
             }
             DeleteStalePlayerPrefsKey();
-            EnsureInventorySeeded(data);
+            bool seededInventory = EnsureInventorySeeded(data);
+            bool seededHeroes = HeroFormationService.EnsureOwnedHeroesAndFormation(data);
+            if (seededInventory || seededHeroes)
+            {
+                Save(data);
+            }
             return data;
         }
 
@@ -101,7 +106,7 @@ namespace RPGWaifuPluzze.Unity
 
         // C04/C05 saves on device have an empty inventory; without seeding, the bag would be empty after D03.
         // Equipment items are non-consumable so a valid post-D03 inventory is never empty, making Count == 0 safe.
-        private void EnsureInventorySeeded(PlayerSaveData data)
+        private bool EnsureInventorySeeded(PlayerSaveData data)
         {
             if (data.inventory == null)
             {
@@ -111,10 +116,10 @@ namespace RPGWaifuPluzze.Unity
             {
                 data.inventory.items = new List<InventoryItemData>();
             }
-            if (data.inventory.items.Count > 0) return;
+            if (data.inventory.items.Count > 0) return false;
             data.inventory.items = DefaultPlayerData.CreateStartingInventory();
-            Save(data);
             Debug.Log("[LocalSaveService] Seeded starting inventory (26 items) into existing save.");
+            return true;
         }
 
         private void DeleteStalePlayerPrefsKey()

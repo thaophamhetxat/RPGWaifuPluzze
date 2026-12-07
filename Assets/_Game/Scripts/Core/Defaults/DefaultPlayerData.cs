@@ -60,10 +60,15 @@ namespace RPGWaifuPluzze.Core
                 },
                 heroes = new HeroesData
                 {
-                    activeHeroId = "RebelClause",
+                    activeHeroId = HeroIds.RebelClause,
                     ownedHeroes = new List<HeroSaveData>
                     {
-                        new HeroSaveData { heroId = "RebelClause", level = 4, exp = 0 }
+                        new HeroSaveData { heroId = HeroIds.RebelClause, level = 4, exp = 0 },
+                        new HeroSaveData { heroId = HeroIds.Isaiah, level = 1, exp = 0 }
+                    },
+                    formationHeroIds = new List<string>
+                    {
+                        HeroIds.RebelClause
                     }
                 },
                 inventory = new InventoryData

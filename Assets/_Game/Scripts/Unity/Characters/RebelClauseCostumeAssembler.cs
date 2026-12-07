@@ -23,7 +23,7 @@ namespace RPGWaifuPluzze.Unity
             CostumeConfig[] costumes)
         {
             int wornIndex = RebelClauseAssembler.GetWornCostumeIndex();
-            if (wornIndex == 0 && currentHeroModel != null)
+            if (wornIndex == 0 && IsRebelClauseModel(currentHeroModel))
             {
                 GameObject normalized = NormalizeModelForHeroRoot(heroRoot, currentHeroModel);
                 BindHeroRootAnimator(heroRoot, animatorController);
@@ -267,6 +267,11 @@ namespace RPGWaifuPluzze.Unity
             }
 
             return null;
+        }
+
+        private static bool IsRebelClauseModel(GameObject model)
+        {
+            return model != null && model.name.Contains("Clause");
         }
 
         private static void DetachAndDestroy(GameObject obj)

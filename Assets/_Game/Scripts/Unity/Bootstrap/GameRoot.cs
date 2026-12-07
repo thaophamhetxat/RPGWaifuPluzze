@@ -17,6 +17,7 @@ namespace RPGWaifuPluzze.Unity
         public ISaveService SaveService { get; private set; }
         public PlayerSaveData SaveData { get; private set; }
         public AutoSaveRunner AutoSaveRunner { get; private set; }
+        public string SelectedHeroId { get; set; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void AutoInit()
@@ -35,11 +36,17 @@ namespace RPGWaifuPluzze.Unity
                 return;
             }
             Instance = this;
-            DontDestroyOnLoad(gameObject);
-            HeroFactory = new HeroFactory(new RebelClauseCostumeAssembler());
+            if (Application.isPlaying)
+            {
+                DontDestroyOnLoad(gameObject);
+            }
+            HeroFactory = new HeroFactory(new RebelClauseCostumeAssembler(), new IsaiahCostumeAssembler());
             BossFactory = new BossFactory();
             SaveService = new LocalSaveService();
             SaveData = SaveService.Load();
+            SelectedHeroId = SaveData != null && SaveData.heroes != null && !string.IsNullOrEmpty(SaveData.heroes.activeHeroId)
+                ? SaveData.heroes.activeHeroId
+                : HeroIds.RebelClause;
             AutoSaveRunner = gameObject.AddComponent<AutoSaveRunner>();
             AutoSaveRunner.Initialize(SaveService, SaveData);
 #if UNITY_EDITOR || DEVELOPMENT_BUILD

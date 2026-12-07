@@ -18,5 +18,6 @@ MonoBehaviour:
     type: 3}
   hairPrefab: {fileID: 919132149155446097, guid: 10869d9efb73a4a45abbbb9efbd14bdb,
     type: 3}
+  portrait: {fileID: 21300000, guid: 29beb60f75d84ab4082e0dd6654594f1, type: 3}
   title: "Vari05 \u2014 Trang ph\u1EE5c M\u1EB7c \u0111\u1ECBnh"
   description: "Trang ph\u1EE5c m\u1EB7c \u0111\u1ECBnh c\u1EE7a Rebel Clause."

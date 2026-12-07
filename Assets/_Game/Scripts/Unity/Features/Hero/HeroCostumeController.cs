@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using RPGWaifuPluzze.Core;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -56,6 +57,7 @@ namespace RPGWaifuPluzze.Unity
         [SerializeField] private RuntimeAnimatorController heroAnimatorController;
         [SerializeField] private GameObject facialPrefab;
         [SerializeField] private CostumeConfig[] costumes;
+        [SerializeField] private HeroPresentationEntry[] heroCatalog;
 
         [Header("Procedural Graphics")]
         [SerializeField] private Image equippedBadgeImage;
@@ -72,11 +74,18 @@ namespace RPGWaifuPluzze.Unity
         private readonly List<Texture2D> _runtimeTextures = new List<Texture2D>();
         private readonly List<Sprite> _runtimeSprites = new List<Sprite>();
         private Sprite _dotSprite;
+        private string _activeHeroId = HeroIds.RebelClause;
+        private HeroPresentationEntry _activeEntry;
+        private CostumeConfig[] _activeCostumes;
+        private RuntimeAnimatorController _activeAnimatorController;
+        private GameObject _activeFacialPrefab;
 
         private bool _trackingSwipe;
         private Vector2 _swipeStartPos;
         private float _swipeStartTime;
 
+        public string ActiveHeroId => _activeHeroId;
+        public int ActiveCostumeCount => _activeCostumes != null ? _activeCostumes.Length : 0;
         public int SelectedIndex => selectedIndex;
         public int EquippedIndex => equippedIndex;
         public Transform HeroRoot => heroRoot;
@@ -94,6 +103,7 @@ namespace RPGWaifuPluzze.Unity
         {
             ApplyProceduralSprites();
             BindSwipeTrigger();
+            EnsureActiveHeroData();
             ApplySelectionVisuals();
         }
 
@@ -101,38 +111,162 @@ namespace RPGWaifuPluzze.Unity
         {
             if (Application.isPlaying)
             {
-                int wornIndex = RebelClauseAssembler.GetWornCostumeIndex();
-                equippedIndex = wornIndex;
-                selectedIndex = wornIndex;
+                string targetHeroId = GameRoot.Instance != null && !string.IsNullOrEmpty(GameRoot.Instance.SelectedHeroId)
+                    ? GameRoot.Instance.SelectedHeroId
+                    : HeroIds.RebelClause;
+                ConfigureForHero(targetHeroId);
+            }
+        }
 
-                if (wornIndex != 0)
+        public void ConfigureForHero(string heroId)
+        {
+            _activeHeroId = string.IsNullOrEmpty(heroId) ? HeroIds.RebelClause : heroId;
+            EnsureActiveHeroData();
+
+            CostumesData costumesData = GameRoot.Instance != null && GameRoot.Instance.SaveData != null
+                ? GameRoot.Instance.SaveData.costumes
+                : null;
+            int count = _activeCostumes != null ? _activeCostumes.Length : 0;
+            int wornIndex = HeroFormationService.GetWornCostumeIndex(costumesData, _activeHeroId, count);
+            equippedIndex = wornIndex;
+            selectedIndex = wornIndex;
+
+            if (GameRoot.Instance == null || GameRoot.Instance.HeroFactory == null)
+            {
+                Debug.LogError("[HeroCostumeController] GameRoot/HeroFactory is missing; worn costume was not applied.", this);
+            }
+            else if (_activeCostumes != null && _activeCostumes.Length > 0)
+            {
+                GameObject wornModel = GameRoot.Instance.HeroFactory.Create(
+                    _activeHeroId,
+                    wornIndex,
+                    heroRoot,
+                    currentHeroModel,
+                    _activeAnimatorController,
+                    _activeFacialPrefab,
+                    _activeCostumes);
+                if (wornModel != null)
                 {
-                    SwapHeroCostume(wornIndex);
+                    currentHeroModel = wornModel;
                 }
-                else
+            }
+
+            RefreshCostumeCardsForActiveHero();
+            SelectCostume(selectedIndex);
+        }
+
+        private void EnsureActiveHeroData()
+        {
+            HeroPresentationEntry found = null;
+            if (heroCatalog != null)
+            {
+                for (int i = 0; i < heroCatalog.Length; i++)
                 {
-                    if (GameRoot.Instance == null || GameRoot.Instance.HeroFactory == null)
+                    HeroPresentationEntry entry = heroCatalog[i];
+                    if (entry != null && entry.heroConfig != null &&
+                        string.Equals(entry.heroConfig.heroId, _activeHeroId, System.StringComparison.Ordinal))
                     {
-                        Debug.LogError("[HeroCostumeController] GameRoot/HeroFactory is missing; worn costume was not applied.", this);
+                        found = entry;
+                        break;
                     }
-                    else
+                }
+            }
+
+            if (found != null)
+            {
+                _activeEntry = found;
+                _activeCostumes = found.costumes;
+                _activeAnimatorController = found.animatorController;
+                _activeFacialPrefab = found.facialPrefab;
+            }
+            else
+            {
+                _activeEntry = new HeroPresentationEntry
+                {
+                    animatorController = heroAnimatorController,
+                    facialPrefab = facialPrefab,
+                    costumes = costumes
+                };
+                _activeCostumes = costumes;
+                _activeAnimatorController = heroAnimatorController;
+                _activeFacialPrefab = facialPrefab;
+            }
+        }
+
+        private void RefreshCostumeCardsForActiveHero()
+        {
+            int count = _activeCostumes != null ? _activeCostumes.Length : 0;
+            if (costumeCardButtons != null)
+            {
+                for (int i = 0; i < costumeCardButtons.Length; i++)
+                {
+                    Button btn = costumeCardButtons[i];
+                    if (btn == null) continue;
+                    bool visible = i < count;
+                    btn.gameObject.SetActive(visible);
+                    if (!visible) continue;
+
+                    RectTransform rt = btn.GetComponent<RectTransform>();
+                    if (rt != null)
                     {
-                        GameObject wornModel = GameRoot.Instance.HeroFactory.CreateWorn(
-                            HeroFactory.RebelClauseId,
-                            heroRoot,
-                            currentHeroModel,
-                            heroAnimatorController,
-                            facialPrefab,
-                            costumes);
-                        if (wornModel != null)
+                        float posX = count == 1 ? 390f : (i == 0 ? 48f : (i == 1 ? 390f : 732f));
+                        rt.anchoredPosition = new Vector2(posX, -1330f);
+                    }
+
+                    CostumeConfig cfg = _activeCostumes[i];
+                    TMP_Text nameTxt = btn.transform.Find("Txt_Name")?.GetComponent<TMP_Text>();
+                    if (nameTxt != null && cfg != null)
+                    {
+                        nameTxt.text = ExtractShortCostumeName(cfg.title, cfg.name);
+                    }
+
+                    TMP_Text subTxt = btn.transform.Find("Txt_Sub")?.GetComponent<TMP_Text>();
+                    if (subTxt != null)
+                    {
+                        subTxt.text = i == 0 ? "Mặc định" : "Đã mở";
+                    }
+
+                    Image portraitImg = btn.transform.Find("PortraitMask/PortraitImage")?.GetComponent<Image>();
+                    if (portraitImg != null)
+                    {
+                        Sprite portrait = HeroPortraitSnapshotUtility.ResolvePortrait(_activeEntry, i, _runtimeTextures, _runtimeSprites);
+                        if (portrait != null)
                         {
-                            currentHeroModel = wornModel;
+                            portraitImg.sprite = portrait;
+                            portraitImg.preserveAspect = true;
                         }
                     }
                 }
-
-                SelectCostume(selectedIndex);
             }
+
+            if (paginationDotImages != null)
+            {
+                for (int i = 0; i < paginationDotImages.Length; i++)
+                {
+                    Image dot = paginationDotImages[i];
+                    if (dot == null) continue;
+                    bool visible = i < count;
+                    dot.gameObject.SetActive(visible);
+                    if (!visible) continue;
+
+                    RectTransform rt = dot.rectTransform;
+                    if (rt != null)
+                    {
+                        float posX = count == 1 ? 540f : (500f + i * 40f);
+                        rt.anchoredPosition = new Vector2(posX, -2020f);
+                    }
+                }
+            }
+        }
+
+        private static string ExtractShortCostumeName(string title, string fallbackName)
+        {
+            if (string.IsNullOrEmpty(title)) return fallbackName ?? "";
+            int dashIdx = title.IndexOf('—');
+            if (dashIdx > 0) return title.Substring(0, dashIdx).Trim();
+            int hyphenIdx = title.IndexOf(" - ", System.StringComparison.Ordinal);
+            if (hyphenIdx > 0) return title.Substring(0, hyphenIdx).Trim();
+            return title;
         }
 
         private void OnDestroy()
@@ -146,21 +280,21 @@ namespace RPGWaifuPluzze.Unity
 
         public void SelectNextCostume()
         {
-            int count = costumes != null ? costumes.Length : 0;
+            int count = _activeCostumes != null ? _activeCostumes.Length : 0;
             if (count == 0) return;
             SelectCostume((selectedIndex + 1) % count);
         }
 
         public void SelectPrevCostume()
         {
-            int count = costumes != null ? costumes.Length : 0;
+            int count = _activeCostumes != null ? _activeCostumes.Length : 0;
             if (count == 0) return;
             SelectCostume((selectedIndex - 1 + count) % count);
         }
 
         public void SelectCostume(int index)
         {
-            int count = costumes != null ? costumes.Length : 0;
+            int count = _activeCostumes != null ? _activeCostumes.Length : 0;
             if (count == 0) return;
 
             selectedIndex = ((index % count) + count) % count;
@@ -180,7 +314,19 @@ namespace RPGWaifuPluzze.Unity
             }
 
             equippedIndex = selectedIndex;
-            RebelClauseAssembler.SaveWornCostumeIndex(equippedIndex);
+            if (GameRoot.Instance != null && GameRoot.Instance.SaveData != null)
+            {
+                int count = _activeCostumes != null ? _activeCostumes.Length : 1;
+                HeroFormationService.SetWornCostumeIndex(GameRoot.Instance.SaveData.costumes, _activeHeroId, equippedIndex, count);
+                if (GameRoot.Instance.AutoSaveRunner != null)
+                {
+                    GameRoot.Instance.AutoSaveRunner.SaveNow();
+                }
+                else if (GameRoot.Instance.SaveService != null)
+                {
+                    GameRoot.Instance.SaveService.Save(GameRoot.Instance.SaveData);
+                }
+            }
             ApplySelectionVisuals();
         }
 
@@ -204,7 +350,7 @@ namespace RPGWaifuPluzze.Unity
                 Debug.LogError("[HeroCostumeController] GameRoot/HeroFactory is missing; costume was not swapped.", this);
                 return false;
             }
-            GameObject newHeroModel = GameRoot.Instance.HeroFactory.Create(HeroFactory.RebelClauseId, costumeIndex, heroRoot, currentHeroModel, heroAnimatorController, facialPrefab, costumes);
+            GameObject newHeroModel = GameRoot.Instance.HeroFactory.Create(_activeHeroId, costumeIndex, heroRoot, currentHeroModel, _activeAnimatorController, _activeFacialPrefab, _activeCostumes);
             if (newHeroModel == null)
             {
                 return false;
@@ -273,8 +419,8 @@ namespace RPGWaifuPluzze.Unity
 
         private void ApplySelectionVisuals()
         {
-            CostumeConfig selectedConfig = (costumes != null && selectedIndex >= 0 && selectedIndex < costumes.Length)
-                ? costumes[selectedIndex]
+            CostumeConfig selectedConfig = (_activeCostumes != null && selectedIndex >= 0 && selectedIndex < _activeCostumes.Length)
+                ? _activeCostumes[selectedIndex]
                 : null;
 
             if (costumeTitleText != null && selectedConfig != null)

@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using RPGWaifuPluzze.Core;
 using UnityEngine;
 
 namespace RPGWaifuPluzze.Unity
@@ -10,24 +12,32 @@ namespace RPGWaifuPluzze.Unity
     /// </summary>
     public class HeroFactory
     {
-        public const string RebelClauseId = "RebelClause";
+        public const string RebelClauseId = HeroIds.RebelClause;
+        public const string IsaiahId = HeroIds.Isaiah;
 
-        private readonly IHeroAssembler rebelClauseAssembler;
+        private readonly Dictionary<string, IHeroAssembler> assemblers = new Dictionary<string, IHeroAssembler>();
 
-        public HeroFactory(IHeroAssembler rebelClauseAssembler)
+        public HeroFactory(IHeroAssembler rebelClauseAssembler, IHeroAssembler isaiahAssembler = null)
         {
-            this.rebelClauseAssembler = rebelClauseAssembler;
+            if (rebelClauseAssembler != null)
+            {
+                assemblers[RebelClauseId] = rebelClauseAssembler;
+            }
+            if (isaiahAssembler != null)
+            {
+                assemblers[IsaiahId] = isaiahAssembler;
+            }
         }
 
         /// <summary>Swaps the hero on heroRoot to the given costume index. Returns the new model, or null on failure (caller keeps the current model).</summary>
         public GameObject Create(string heroId, int costumeIndex, Transform heroRoot, GameObject currentHeroModel, RuntimeAnimatorController animatorController, GameObject facialPrefab, CostumeConfig[] costumes)
         {
-            if (heroId != RebelClauseId)
+            if (string.IsNullOrEmpty(heroId) || !assemblers.TryGetValue(heroId, out IHeroAssembler assembler))
             {
-                Debug.LogError($"[HeroFactory] Unknown heroId '{heroId}'. Only '{RebelClauseId}' exists.");
+                Debug.LogError($"[HeroFactory] Unknown heroId '{heroId}'.");
                 return null;
             }
-            if (rebelClauseAssembler.SwapCostume(heroRoot, currentHeroModel, costumeIndex, animatorController, facialPrefab, costumes, out GameObject newHeroModel))
+            if (assembler.SwapCostume(heroRoot, currentHeroModel, costumeIndex, animatorController, facialPrefab, costumes, out GameObject newHeroModel))
             {
                 return newHeroModel;
             }
@@ -37,12 +47,12 @@ namespace RPGWaifuPluzze.Unity
         /// <summary>Applies the persisted worn costume (save) to the hero on heroRoot. Returns the active model.</summary>
         public GameObject CreateWorn(string heroId, Transform heroRoot, GameObject currentHeroModel, RuntimeAnimatorController animatorController, GameObject facialPrefab, CostumeConfig[] costumes)
         {
-            if (heroId != RebelClauseId)
+            if (string.IsNullOrEmpty(heroId) || !assemblers.TryGetValue(heroId, out IHeroAssembler assembler))
             {
-                Debug.LogError($"[HeroFactory] Unknown heroId '{heroId}'. Only '{RebelClauseId}' exists.");
+                Debug.LogError($"[HeroFactory] Unknown heroId '{heroId}'.");
                 return currentHeroModel;
             }
-            return rebelClauseAssembler.ApplyWornCostume(heroRoot, currentHeroModel, animatorController, facialPrefab, costumes);
+            return assembler.ApplyWornCostume(heroRoot, currentHeroModel, animatorController, facialPrefab, costumes);
         }
     }
 }
