@@ -18,6 +18,21 @@ namespace RPGWaifuPluzze.Unity
     {
         private static readonly Color GoldColor = new Color32(0xDE, 0xBA, 0x6A, 255);
         private static readonly Color MutedTabColor = new Color32(0xBD, 0xB4, 0xA2, 255);
+        private static readonly Color InsufficientMaterialColor = new Color32(0xF0, 0x78, 0x6E, 255);
+
+        // SỐ LIỆU TẠM (Prompt 75 — Thao chỉnh sau khi Play-test):
+        // Phí 1 cấp = 1.200 Vàng + 1 Linh thạch mỗi loại; TĂNG NHANH tối đa 5 cấp.
+        public const int UpgradeGoldCostPerLevel = 1200;
+        public const int UpgradeStoneCostPerLevel = 1;
+        public const int UpgradeQuickMaxLevels = 5;
+        public const int UpgradeMaxLevelCap = 30;
+        public static readonly string[] UpgradeStoneItemIds =
+        {
+            "linh_thach_ha_pham_256",
+            "linh_thach_trung_pham_256",
+            "linh_thach_thuong_pham_256",
+            "linh_thach_cuc_pham_256"
+        };
 
         [Header("Scene References")]
         [SerializeField] private SceneNavigator sceneNavigator;
@@ -155,6 +170,15 @@ namespace RPGWaifuPluzze.Unity
         [SerializeField] private TMP_Text goldValueText;
         [SerializeField] private TMP_Text gemValueText;
 
+        [Header("Upgrade Tab UI (Prompt 75)")]
+        [SerializeField] private TMP_Text upgradeLevelNextText;
+        [SerializeField] private TMP_Text[] upgradeStatOldTexts;
+        [SerializeField] private TMP_Text[] upgradeStatNewTexts;
+        [SerializeField] private TMP_Text upgradeStatPowerGainText;
+        [SerializeField] private TMP_Text[] upgradeMaterialQtyTexts;
+        [SerializeField] private TMP_Text upgradeGoldCostText;
+        [SerializeField] private TMP_Text upgradeHintText;
+
         private static bool _persistedStatsExpanded;
         private bool _isStatsExpanded;
         private int _selectedSkillIndex;
@@ -221,6 +245,17 @@ namespace RPGWaifuPluzze.Unity
         public TMP_Text[] HeroPowerValueTexts => heroPowerValueTexts;
         public TMP_Text Slot1HeroPowerText => slot1HeroPowerText;
         public TMP_Text FormationPowerValueText => formationPowerValueText;
+        public TMP_Text LevelCurText => levelCurText;
+        public TMP_Text UpgradeLevelNextText => upgradeLevelNextText;
+        public TMP_Text[] UpgradeStatOldTexts => upgradeStatOldTexts;
+        public TMP_Text[] UpgradeStatNewTexts => upgradeStatNewTexts;
+        public TMP_Text UpgradeStatPowerGainText => upgradeStatPowerGainText;
+        public TMP_Text[] UpgradeMaterialQtyTexts => upgradeMaterialQtyTexts;
+        public TMP_Text UpgradeGoldCostText => upgradeGoldCostText;
+        public TMP_Text UpgradeHintText => upgradeHintText;
+        public TMP_Text GoldValueText => goldValueText;
+        public Image UpgradeLevelArrowImage => upgradeLevelArrowImage;
+        public Image[] UpgradeStatArrowImages => upgradeStatArrowImages;
         public Canvas FormationPickerCanvas => _formationPickerCanvas;
         public GameObject FormationPickerOverlay => _formationPickerOverlay;
 
@@ -235,6 +270,7 @@ namespace RPGWaifuPluzze.Unity
             {
                 _isStatsExpanded = _persistedStatsExpanded;
                 BindFormationButtons();
+                BindUpgradeButtons();
                 BindSkillSlotButtons();
 
                 PlayerSaveData save = GameRoot.Instance != null ? GameRoot.Instance.SaveData : null;
@@ -286,6 +322,31 @@ namespace RPGWaifuPluzze.Unity
                 formationStageSlot2Button.onClick.RemoveListener(OnFormationSlot2Clicked);
                 formationStageSlot2Button.onClick.AddListener(OnFormationSlot2Clicked);
             }
+        }
+
+        public void BindUpgradeButtons()
+        {
+            if (upgradeLevel1Button != null)
+            {
+                upgradeLevel1Button.onClick.RemoveListener(OnUpgradeLevel1Clicked);
+                upgradeLevel1Button.onClick.AddListener(OnUpgradeLevel1Clicked);
+            }
+
+            if (upgradeLevel5Button != null)
+            {
+                upgradeLevel5Button.onClick.RemoveListener(OnUpgradeLevel5Clicked);
+                upgradeLevel5Button.onClick.AddListener(OnUpgradeLevel5Clicked);
+            }
+        }
+
+        private void OnUpgradeLevel1Clicked()
+        {
+            TryUpgradeSelectedHero(1);
+        }
+
+        private void OnUpgradeLevel5Clicked()
+        {
+            TryUpgradeSelectedHero(UpgradeQuickMaxLevels);
         }
 
         private void BindSkillSlotButtons()
@@ -385,11 +446,19 @@ namespace RPGWaifuPluzze.Unity
                     {
                         ApplyStageModelForHero(_selectedHeroId);
                     }
+                    if (isUpgradeTab && heroConfig != null)
+                    {
+                        RefreshUpgradeTabUI();
+                    }
                     if (isSkillsTab && heroConfig != null)
                     {
                         RefreshSkillsForHero();
                     }
                 }
+            }
+            else if (isUpgradeTab && heroConfig != null)
+            {
+                RefreshUpgradeTabUI();
             }
         }
 
@@ -912,7 +981,279 @@ namespace RPGWaifuPluzze.Unity
                 Debug.LogWarning("[HeroController] SaveData.player is not available; keeping scene currency text.", this);
             }
 
+            RefreshUpgradeTabUI();
             RefreshSkillsForHero();
+        }
+
+        public static string FormatDotNumber(int value)
+        {
+            return value.ToString("N0", CultureInfo.InvariantCulture).Replace(",", ".");
+        }
+
+        public static int GetInventoryItemCount(PlayerSaveData save, string itemId)
+        {
+            if (save == null || save.inventory == null || save.inventory.items == null || string.IsNullOrEmpty(itemId))
+            {
+                return 0;
+            }
+
+            List<InventoryItemData> items = save.inventory.items;
+            for (int i = 0; i < items.Count; i++)
+            {
+                InventoryItemData entry = items[i];
+                if (entry != null && string.Equals(entry.itemId, itemId, System.StringComparison.Ordinal))
+                {
+                    return Mathf.Max(0, entry.count);
+                }
+            }
+
+            return 0;
+        }
+
+        public static int CalculateAffordableUpgradeLevels(
+            PlayerSaveData save,
+            int currentLevel,
+            int maxLevel,
+            int requestedLevels)
+        {
+            if (save == null || save.player == null || requestedLevels <= 0 || currentLevel >= maxLevel)
+            {
+                return 0;
+            }
+
+            int maxByLevelCap = Mathf.Max(0, maxLevel - currentLevel);
+            int maxByGold = Mathf.Max(0, save.player.gold) / UpgradeGoldCostPerLevel;
+            int affordable = Mathf.Min(requestedLevels, Mathf.Min(maxByLevelCap, maxByGold));
+
+            for (int i = 0; i < UpgradeStoneItemIds.Length; i++)
+            {
+                int stoneCount = GetInventoryItemCount(save, UpgradeStoneItemIds[i]);
+                int maxByStone = stoneCount / UpgradeStoneCostPerLevel;
+                if (maxByStone < affordable)
+                {
+                    affordable = maxByStone;
+                }
+            }
+
+            return Mathf.Max(0, affordable);
+        }
+
+        public static bool CanAffordUpgrade(PlayerSaveData save, int currentLevel, int maxLevel)
+        {
+            return CalculateAffordableUpgradeLevels(save, currentLevel, maxLevel, 1) >= 1;
+        }
+
+        private static int GetHeroMaxLevel(HeroConfig cfg)
+        {
+            if (cfg == null || cfg.maxLevel <= 0)
+            {
+                return UpgradeMaxLevelCap;
+            }
+            return Mathf.Min(cfg.maxLevel, UpgradeMaxLevelCap);
+        }
+
+        private ComputedHeroStats CalculateHeroStatsAtLevel(HeroConfig cfg, int targetLevel, PlayerSaveData save)
+        {
+            if (cfg == null)
+            {
+                return default;
+            }
+
+            List<GearStatBonus> bonuses = null;
+            if (save != null && save.inventory != null && save.inventory.items != null && itemDatabase != null)
+            {
+                List<InventoryItemData> inv = save.inventory.items;
+                for (int i = 0; i < inv.Count; i++)
+                {
+                    InventoryItemData entry = inv[i];
+                    if (!HeroStatCalculator.IsEquippedByHero(entry, cfg.heroId))
+                    {
+                        continue;
+                    }
+
+                    ItemConfig itemCfg = itemDatabase.GetItem(entry.itemId);
+                    if (itemCfg == null || itemCfg.category != BagItemCategory.Equipment)
+                    {
+                        continue;
+                    }
+
+                    if (bonuses == null)
+                    {
+                        bonuses = new List<GearStatBonus>(6);
+                    }
+                    bonuses.Add(itemCfg.ToGearStatBonus());
+                }
+            }
+
+            return HeroStatCalculator.Calculate(HeroRuntimeStatsUtility.ToBaseStats(cfg), targetLevel, bonuses);
+        }
+
+        public bool TryUpgradeSelectedHero(int requestedLevels)
+        {
+            PlayerSaveData save = GameRoot.Instance != null ? GameRoot.Instance.SaveData : null;
+            if (save == null || save.player == null || save.heroes == null || heroConfig == null)
+            {
+                return false;
+            }
+
+            string targetHeroId = !string.IsNullOrEmpty(_selectedHeroId) ? _selectedHeroId : heroConfig.heroId;
+            HeroSaveData owned = HeroFormationService.FindOwnedHero(save.heroes, targetHeroId);
+            if (owned == null)
+            {
+                return false;
+            }
+
+            int currentLevel = Mathf.Max(1, owned.level);
+            int maxLevel = GetHeroMaxLevel(heroConfig);
+            int levelsToGain = CalculateAffordableUpgradeLevels(save, currentLevel, maxLevel, requestedLevels);
+            if (levelsToGain <= 0)
+            {
+                RefreshUpgradeTabUI();
+                return false;
+            }
+
+            save.player.gold = Mathf.Max(0, save.player.gold - levelsToGain * UpgradeGoldCostPerLevel);
+
+            if (save.inventory != null && save.inventory.items != null)
+            {
+                int stonesToDeduct = levelsToGain * UpgradeStoneCostPerLevel;
+                for (int s = 0; s < UpgradeStoneItemIds.Length; s++)
+                {
+                    string stoneId = UpgradeStoneItemIds[s];
+                    for (int i = 0; i < save.inventory.items.Count; i++)
+                    {
+                        InventoryItemData item = save.inventory.items[i];
+                        if (item != null && string.Equals(item.itemId, stoneId, System.StringComparison.Ordinal))
+                        {
+                            item.count = Mathf.Max(0, item.count - stonesToDeduct);
+                            break;
+                        }
+                    }
+                }
+            }
+
+            owned.level = currentLevel + levelsToGain;
+            if (string.Equals(targetHeroId, HeroIds.RebelClause, System.StringComparison.Ordinal))
+            {
+                save.player.level = owned.level;
+            }
+
+            PersistSaveNow(save);
+            RebuildOwnedHeroGrid();
+            RefreshHeroFromConfig();
+            RefreshFormationUI();
+            return true;
+        }
+
+        public void RefreshUpgradeTabUI()
+        {
+            if (heroConfig == null)
+            {
+                return;
+            }
+
+            PlayerSaveData save = GameRoot.Instance != null ? GameRoot.Instance.SaveData : null;
+            int currentLevel = 1;
+            if (save != null && save.heroes != null)
+            {
+                HeroSaveData owned = HeroFormationService.FindOwnedHero(save.heroes, heroConfig.heroId);
+                if (owned != null && owned.level > 0)
+                {
+                    currentLevel = owned.level;
+                }
+            }
+
+            int maxLevel = GetHeroMaxLevel(heroConfig);
+            bool isMax = currentLevel >= maxLevel;
+
+            if (levelCurText != null)
+            {
+                levelCurText.overflowMode = TextOverflowModes.Overflow;
+                levelCurText.text = isMax ? "Cấp tối đa" : $"Cấp {currentLevel}";
+            }
+            if (upgradeLevelArrowImage != null)
+            {
+                upgradeLevelArrowImage.gameObject.SetActive(!isMax);
+            }
+            if (upgradeLevelNextText != null)
+            {
+                upgradeLevelNextText.gameObject.SetActive(!isMax);
+                if (!isMax)
+                {
+                    upgradeLevelNextText.text = $"Cấp {currentLevel + 1}";
+                }
+            }
+
+            ComputedHeroStats curStats = CalculateHeroStatsAtLevel(heroConfig, currentLevel, save);
+            ComputedHeroStats nextStats = isMax ? curStats : CalculateHeroStatsAtLevel(heroConfig, currentLevel + 1, save);
+
+            int[] oldValues = { curStats.hp, curStats.attack, curStats.defense };
+            int[] newValues = { nextStats.hp, nextStats.attack, nextStats.defense };
+
+            for (int i = 0; i < 3; i++)
+            {
+                if (upgradeStatOldTexts != null && i < upgradeStatOldTexts.Length && upgradeStatOldTexts[i] != null)
+                {
+                    upgradeStatOldTexts[i].text = oldValues[i].ToString(CultureInfo.InvariantCulture);
+                }
+                if (upgradeStatArrowImages != null && i < upgradeStatArrowImages.Length && upgradeStatArrowImages[i] != null)
+                {
+                    upgradeStatArrowImages[i].gameObject.SetActive(!isMax);
+                }
+                if (upgradeStatNewTexts != null && i < upgradeStatNewTexts.Length && upgradeStatNewTexts[i] != null)
+                {
+                    upgradeStatNewTexts[i].gameObject.SetActive(!isMax);
+                    if (!isMax)
+                    {
+                        upgradeStatNewTexts[i].text = newValues[i].ToString(CultureInfo.InvariantCulture);
+                    }
+                }
+            }
+
+            if (upgradeStatPowerGainText != null)
+            {
+                int powerGain = Mathf.Max(0, nextStats.power - curStats.power);
+                upgradeStatPowerGainText.text = isMax ? "Tối đa" : $"+{FormatDotNumber(powerGain)}";
+            }
+
+            if (upgradeMaterialQtyTexts != null)
+            {
+                for (int i = 0; i < UpgradeStoneItemIds.Length && i < upgradeMaterialQtyTexts.Length; i++)
+                {
+                    TMP_Text qtyText = upgradeMaterialQtyTexts[i];
+                    if (qtyText == null) continue;
+                    int qty = GetInventoryItemCount(save, UpgradeStoneItemIds[i]);
+                    qtyText.text = $"×{qty}";
+                    qtyText.color = qty >= UpgradeStoneCostPerLevel ? Color.white : InsufficientMaterialColor;
+                }
+            }
+
+            int gold = save != null && save.player != null ? Mathf.Max(0, save.player.gold) : 0;
+            if (upgradeGoldCostText != null)
+            {
+                string costStr = FormatDotNumber(UpgradeGoldCostPerLevel);
+                string goldStr = FormatDotNumber(gold);
+                upgradeGoldCostText.text = gold >= UpgradeGoldCostPerLevel
+                    ? $"Vàng: {costStr} / {goldStr}"
+                    : $"Vàng: {costStr} / <color=#F0786E>{goldStr}</color>";
+            }
+
+            bool canUpgrade = !isMax && CanAffordUpgrade(save, currentLevel, maxLevel);
+            SetUpgradeButtonState(upgradeLevel1Button, canUpgrade);
+            SetUpgradeButtonState(upgradeLevel5Button, canUpgrade);
+        }
+
+        private static void SetUpgradeButtonState(Button btn, bool enabled)
+        {
+            if (btn == null) return;
+            btn.interactable = enabled;
+            TMP_Text label = btn.GetComponentInChildren<TMP_Text>(true);
+            if (label != null)
+            {
+                Color c = label.color;
+                c.a = enabled ? 1f : 0.45f;
+                label.color = c;
+            }
         }
 
         private void RefreshSkillsForHero()
