@@ -23,6 +23,8 @@ namespace RPGWaifuPluzze.Unity
         };
         private static readonly int BaseColorPropertyId = Shader.PropertyToID("_BaseColor");
         private static readonly int ColorPropertyId = Shader.PropertyToID("_Color");
+        // Luật chốt (2026-12-04): Mana bắt đầu trận = 0, tối đa = 250 (5 đốt × 50), khớp Match3ArenaController.battleManaMax.
+        public const int DefaultBattleManaMax = 250;
 
         [Header("Configs")]
         public StageConfig stageConfig;
@@ -71,6 +73,7 @@ namespace RPGWaifuPluzze.Unity
         public TMP_Text mpValueText;
         public Image heroHpFillImage;
         public Image heroMpFillImage;
+        public int battleManaMax = DefaultBattleManaMax;
 
         [Header("Reward UI")]
         public TMP_Text coinRewardText;
@@ -534,18 +537,27 @@ namespace RPGWaifuPluzze.Unity
                     hpValueText.text = FormatStatBar(heroConfig.hp, heroConfig.hp);
                 }
 
-                if (mpValueText != null)
-                {
-                    mpValueText.text = FormatStatBar(heroConfig.mana, heroConfig.mana);
-                }
-
                 SetWidthBarFill(heroHpFillImage, "Img_HPBarFrame", 1f);
-                SetWidthBarFill(heroMpFillImage, "Img_MPBarFrame", 1f);
+                RefreshHeroMpBar(heroConfig.mana);
             }
             else
             {
                 Debug.LogError("[BattleController] heroConfig is not assigned.", this);
             }
+        }
+
+        public void RefreshHeroMpBar(int currentMana)
+        {
+            int maxMana = battleManaMax > 0 ? battleManaMax : DefaultBattleManaMax;
+            int clampedMana = Mathf.Clamp(currentMana, 0, maxMana);
+            float mpNormalized = maxMana > 0 ? (float)clampedMana / maxMana : 0f;
+
+            if (mpValueText != null)
+            {
+                mpValueText.text = FormatStatBar(clampedMana, maxMana);
+            }
+
+            SetWidthBarFill(heroMpFillImage, "Img_MPBarFrame", mpNormalized);
         }
 
         public static string FormatPower(int power)
