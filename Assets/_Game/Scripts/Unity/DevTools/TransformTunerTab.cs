@@ -55,14 +55,16 @@ namespace RPGWaifuPluzze.Unity
             Match3ArenaController arena = Object.FindAnyObjectByType<Match3ArenaController>();
             BattleController battle = Object.FindAnyObjectByType<BattleController>();
             Match3SupportHeroController support = Object.FindAnyObjectByType<Match3SupportHeroController>();
+            HeroController heroController = Object.FindAnyObjectByType<HeroController>();
 
             Transform hero = board != null && board.heroRoot != null ? board.heroRoot
                 : arena != null && arena.heroRoot != null ? arena.heroRoot
                 : battle != null && battle.heroRoot != null ? battle.heroRoot
+                : heroController != null && heroController.HeroRoot != null ? heroController.HeroRoot
                 : null;
             if (hero == null)
             {
-                GameObject heroGo = GameObject.Find("HeroRoot");
+                GameObject heroGo = GameObject.Find("HeroRoot") ?? GameObject.Find("HeroStageRoot");
                 if (heroGo != null)
                 {
                     hero = heroGo.transform;
@@ -84,6 +86,20 @@ namespace RPGWaifuPluzze.Unity
                 if (isaiahGo != null)
                 {
                     isaiah = isaiahGo.transform;
+                }
+                else if (heroController != null &&
+                         heroController.FormationSlot2StageRoot != null &&
+                         heroController.FormationSlot2StageRoot.gameObject.activeInHierarchy)
+                {
+                    isaiah = heroController.FormationSlot2StageRoot;
+                }
+                else
+                {
+                    GameObject slot2Go = GameObject.Find("FormationSlot2StageRoot");
+                    if (slot2Go != null)
+                    {
+                        isaiah = slot2Go.transform;
+                    }
                 }
             }
 
@@ -326,8 +342,8 @@ namespace RPGWaifuPluzze.Unity
         private const string PendingBakeScenePathKey = "RPGWaifuPluzze.DevTools.PendingBakeScenePath";
         private const string PendingBakeJsonPathKey = "RPGWaifuPluzze.DevTools.PendingBakeJsonPath";
 
-        private static readonly string[] HeroCandidateNames = { "HeroRoot" };
-        private static readonly string[] IsaiahCandidateNames = { "SupportHeroRoot" };
+        private static readonly string[] HeroCandidateNames = { "HeroRoot", "HeroStageRoot" };
+        private static readonly string[] IsaiahCandidateNames = { "SupportHeroRoot", "FormationSlot2StageRoot" };
         private static readonly string[] Match3BossCandidateNames = { "BossRoot", "BossPlaceholder" };
         private static readonly string[] DefaultBossCandidateNames = { "BossPlaceholder", "BossRoot" };
 

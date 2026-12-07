@@ -4945,7 +4945,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: 12,500
+  m_text: 0
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 688d0f493db95a841b1fba581e8ac7a0, type: 2}
   m_sharedMaterial: {fileID: -6994892357935200241, guid: 688d0f493db95a841b1fba581e8ac7a0,
@@ -7233,7 +7233,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: 12,500
+  m_text: 0
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 688d0f493db95a841b1fba581e8ac7a0, type: 2}
   m_sharedMaterial: {fileID: -6994892357935200241, guid: 688d0f493db95a841b1fba581e8ac7a0,
@@ -10104,9 +10104,13 @@ MonoBehaviour:
   heroSubText: {fileID: 0}
   slot1HeroNameText: {fileID: 1528421219}
   slot1HeroSubText: {fileID: 595346428}
+  slot1HeroPowerText: {fileID: 1541651399}
   formationPowerValueText: {fileID: 551108907}
   levelCurText: {fileID: 936963140}
   statsPowerText: {fileID: 1304489670}
+  heroPowerValueTexts:
+  - {fileID: 318766532}
+  - {fileID: 1632014645}
   statHpText: {fileID: 2039241997}
   statManaText: {fileID: 555723299}
   statAtkText: {fileID: 515281373}
@@ -18373,7 +18377,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "L\u1EF1c chi\u1EBFn: 12,500"
+  m_text: "L\u1EF1c chi\u1EBFn: 0"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: d497b230af180d344be0a0ab288eea9f, type: 2}
   m_sharedMaterial: {fileID: 6912387717055869349, guid: d497b230af180d344be0a0ab288eea9f,
@@ -21649,7 +21653,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: 12,500
+  m_text: 0
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 688d0f493db95a841b1fba581e8ac7a0, type: 2}
   m_sharedMaterial: {fileID: -6994892357935200241, guid: 688d0f493db95a841b1fba581e8ac7a0,
@@ -23542,7 +23546,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: 12,500
+  m_text: 0
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: d497b230af180d344be0a0ab288eea9f, type: 2}
   m_sharedMaterial: {fileID: 6912387717055869349, guid: d497b230af180d344be0a0ab288eea9f,

@@ -30,6 +30,7 @@ namespace RPGWaifuPluzze.Unity
         public StageConfig stageConfig;
         public HeroConfig heroConfig;
         public HeroConfig supportHeroConfig;
+        public ItemDatabase itemDatabase;
 
         [Header("Battle Stage (3D)")]
         public Transform heroRoot;
@@ -529,7 +530,7 @@ namespace RPGWaifuPluzze.Unity
 
                 if (powerValueText != null)
                 {
-                    powerValueText.text = FormatPower(heroConfig.power);
+                    powerValueText.text = FormatPower(ResolveHeroPower());
                 }
 
                 if (hpValueText != null)
@@ -558,6 +559,22 @@ namespace RPGWaifuPluzze.Unity
             }
 
             SetWidthBarFill(heroMpFillImage, "Img_MPBarFrame", mpNormalized);
+        }
+
+        public int ResolveHeroPower()
+        {
+            if (heroConfig == null)
+            {
+                return 0;
+            }
+
+            PlayerSaveData save = GameRoot.Instance != null ? GameRoot.Instance.SaveData : null;
+            if (itemDatabase != null && save != null)
+            {
+                return HeroRuntimeStatsUtility.CalculateHeroStats(heroConfig, save, itemDatabase).power;
+            }
+
+            return heroConfig.power;
         }
 
         public static string FormatPower(int power)

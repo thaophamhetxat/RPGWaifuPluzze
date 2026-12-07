@@ -133,9 +133,11 @@ namespace RPGWaifuPluzze.Unity
         [SerializeField] private TMP_Text heroSubText;
         [SerializeField] private TMP_Text slot1HeroNameText;
         [SerializeField] private TMP_Text slot1HeroSubText;
+        [SerializeField] private TMP_Text slot1HeroPowerText;
         [SerializeField] private TMP_Text formationPowerValueText;
         [SerializeField] private TMP_Text levelCurText;
         [SerializeField] private TMP_Text statsPowerText;
+        [SerializeField] private TMP_Text[] heroPowerValueTexts;
         [SerializeField] private TMP_Text statHpText;
         [SerializeField] private TMP_Text statManaText;
         [SerializeField] private TMP_Text statAtkText;
@@ -214,6 +216,11 @@ namespace RPGWaifuPluzze.Unity
         public GameObject CurrentHeroModel => currentHeroModel;
         public IReadOnlyList<string> ActiveHeroCardIds => _activeHeroCardIds;
         public GameObject FormationSlot2Model => _formationSlot2Model;
+        public Transform FormationSlot2StageRoot => _formationSlot2StageRoot;
+        public TMP_Text StatsPowerText => statsPowerText;
+        public TMP_Text[] HeroPowerValueTexts => heroPowerValueTexts;
+        public TMP_Text Slot1HeroPowerText => slot1HeroPowerText;
+        public TMP_Text FormationPowerValueText => formationPowerValueText;
         public Canvas FormationPickerCanvas => _formationPickerCanvas;
         public GameObject FormationPickerOverlay => _formationPickerOverlay;
 
@@ -249,6 +256,13 @@ namespace RPGWaifuPluzze.Unity
                 SelectTab(activeTabIndex);
                 SelectHero(_selectedHeroId);
                 RefreshFormationUI();
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                CharacterPositionConfigStore.ApplyForScene(
+                    SceneManager.GetActiveScene().name,
+                    heroRoot,
+                    _formationSlot2StageRoot != null && _formationSlot2StageRoot.gameObject.activeSelf ? _formationSlot2StageRoot : null,
+                    null);
+#endif
             }
         }
 
@@ -541,7 +555,7 @@ namespace RPGWaifuPluzze.Unity
             return null;
         }
 
-        private int ResolveHeroPower(string heroId)
+        public int ResolveHeroPower(string heroId)
         {
             HeroPresentationEntry entry = FindCatalogEntry(heroId);
             if (entry == null || entry.heroConfig == null)
@@ -853,7 +867,19 @@ namespace RPGWaifuPluzze.Unity
                 heroSubText.text = $"{heroConfig.heroClass} • Cấp {level}";
             }
             SetTextSingle(levelCurText, $"Cấp {level}", nameof(levelCurText));
-            SetTextSingle(statsPowerText, FormatPower(heroConfig.power), nameof(statsPowerText));
+            int resolvedPower = ResolveHeroPower(heroConfig.heroId);
+            SetTextSingle(statsPowerText, FormatPower(resolvedPower), nameof(statsPowerText));
+            if (heroPowerValueTexts != null)
+            {
+                string formattedPowerNumber = resolvedPower.ToString("N0", CultureInfo.InvariantCulture);
+                for (int i = 0; i < heroPowerValueTexts.Length; i++)
+                {
+                    if (heroPowerValueTexts[i] != null)
+                    {
+                        heroPowerValueTexts[i].text = formattedPowerNumber;
+                    }
+                }
+            }
 
             SetTextSingle(statHpText, $"HP {heroConfig.hp}", nameof(statHpText));
             SetTextSingle(statManaText, $"Mana {heroConfig.mana}", nameof(statManaText));
@@ -1012,6 +1038,10 @@ namespace RPGWaifuPluzze.Unity
             {
                 if (slot1HeroNameText != null) slot1HeroNameText.text = slot1Entry.heroConfig.displayName;
                 if (slot1HeroSubText != null) slot1HeroSubText.text = $"{slot1Entry.heroConfig.heroClass} • Cấp {slot1Level}";
+            }
+            if (slot1HeroPowerText != null)
+            {
+                slot1HeroPowerText.text = ResolveHeroPower(slot1Id).ToString("N0", CultureInfo.InvariantCulture);
             }
 
             string slot2Id = HeroFormationService.GetSlotHeroId(heroes, 1);
@@ -1254,6 +1284,13 @@ namespace RPGWaifuPluzze.Unity
             _formationSlot2StageRoot.gameObject.SetActive(true);
             _formationSlot2StageRoot.position = new Vector3(0.95f, formationTabHeroPos.y, 0f);
             _formationSlot2StageRoot.rotation = Quaternion.Euler(0f, 8f, 0f);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            CharacterPositionConfigStore.ApplyForScene(
+                SceneManager.GetActiveScene().name,
+                null,
+                _formationSlot2StageRoot,
+                null);
+#endif
 
             GameObject created = GameRoot.Instance.HeroFactory.CreateWorn(
                 supportHeroId,
