@@ -1,5 +1,4 @@
 using System.Collections;
-using System.Globalization;
 using RPGWaifuPluzze.Core;
 using TMPro;
 using UnityEngine;
@@ -23,8 +22,6 @@ namespace RPGWaifuPluzze.Unity
         };
         private static readonly int BaseColorPropertyId = Shader.PropertyToID("_BaseColor");
         private static readonly int ColorPropertyId = Shader.PropertyToID("_Color");
-        // Luật chốt (2026-12-04): Mana bắt đầu trận = 0, tối đa = 250 (5 đốt × 50), khớp Match3ArenaController.battleManaMax.
-        public const int DefaultBattleManaMax = 250;
 
         [Header("Configs")]
         public StageConfig stageConfig;
@@ -65,20 +62,6 @@ namespace RPGWaifuPluzze.Unity
         public TMP_Text bossTitleText;
         public Image bossHpFillImage;
         public Image progressFillImage;
-
-        [Header("Hero Card UI")]
-        public TMP_Text heroNameText;
-        public TMP_Text heroClassLevelText;
-        public TMP_Text powerValueText;
-        public TMP_Text hpValueText;
-        public TMP_Text mpValueText;
-        public Image heroHpFillImage;
-        public Image heroMpFillImage;
-        public int battleManaMax = DefaultBattleManaMax;
-
-        [Header("Reward UI")]
-        public TMP_Text coinRewardText;
-        public TMP_Text gemRewardText;
 
         [Header("Normal Attack Effect (Prompt 51)")]
         public Sprite normalAttackSlashMainSprite;
@@ -494,151 +477,25 @@ namespace RPGWaifuPluzze.Unity
                 {
                     bossTitleText.text = FormatBossTitle(stageConfig.boss.displayName);
                 }
-
-                if (coinRewardText != null)
-                {
-                    coinRewardText.text = FormatReward(stageConfig.goldReward);
-                }
-
-                if (gemRewardText != null)
-                {
-                    gemRewardText.text = FormatReward(stageConfig.gemReward);
-                }
             }
             else
             {
                 Debug.LogError("[BattleController] stageConfig is not assigned.", this);
             }
 
-            // Boss HP is full on stage entry; progress bar starts empty (0 mini-bosses cleared).
+            // Máu boss đầy khi vào ải; thanh tiến độ mini-boss bắt đầu ở mức 0.
             SetAnchorBarFill(bossHpFillImage, 1f);
             SetAnchorBarFill(progressFillImage, 0f);
 
-            if (heroConfig != null)
-            {
-                int heroLevel = ResolveHeroLevelFromSave(heroConfig.heroId);
-
-                if (heroNameText != null)
-                {
-                    heroNameText.text = heroConfig.displayName;
-                }
-
-                if (heroClassLevelText != null)
-                {
-                    heroClassLevelText.text = FormatHeroClassLevel(heroConfig.heroClass, heroLevel);
-                }
-
-                if (powerValueText != null)
-                {
-                    powerValueText.text = FormatPower(ResolveHeroPower());
-                }
-
-                if (hpValueText != null)
-                {
-                    hpValueText.text = FormatStatBar(heroConfig.hp, heroConfig.hp);
-                }
-
-                SetWidthBarFill(heroHpFillImage, "Img_HPBarFrame", 1f);
-                RefreshHeroMpBar(heroConfig.mana);
-            }
-            else
+            if (heroConfig == null)
             {
                 Debug.LogError("[BattleController] heroConfig is not assigned.", this);
             }
         }
 
-        public void RefreshHeroMpBar(int currentMana)
-        {
-            int maxMana = battleManaMax > 0 ? battleManaMax : DefaultBattleManaMax;
-            int clampedMana = Mathf.Clamp(currentMana, 0, maxMana);
-            float mpNormalized = maxMana > 0 ? (float)clampedMana / maxMana : 0f;
-
-            if (mpValueText != null)
-            {
-                mpValueText.text = FormatStatBar(clampedMana, maxMana);
-            }
-
-            SetWidthBarFill(heroMpFillImage, "Img_MPBarFrame", mpNormalized);
-        }
-
-        public int ResolveHeroPower()
-        {
-            if (heroConfig == null)
-            {
-                return 0;
-            }
-
-            PlayerSaveData save = GameRoot.Instance != null ? GameRoot.Instance.SaveData : null;
-            if (itemDatabase != null && save != null)
-            {
-                return HeroRuntimeStatsUtility.CalculateHeroStats(heroConfig, save, itemDatabase).power;
-            }
-
-            return heroConfig.power;
-        }
-
-        public static string FormatPower(int power)
-        {
-            return power.ToString("N0", CultureInfo.InvariantCulture);
-        }
-
         public static string FormatBossTitle(string bossDisplayName)
         {
             return "<color=#E84545>BOSS:</color> <color=#F5F3EE>" + bossDisplayName + "</color>";
-        }
-
-        public static string FormatHeroClassLevel(string heroClass, int level)
-        {
-            return heroClass + " • Cấp " + level;
-        }
-
-        public static string FormatStatBar(int current, int max)
-        {
-            return current + " / " + max;
-        }
-
-        public static string FormatReward(int amount)
-        {
-            return "+" + amount;
-        }
-
-        private static int ResolveHeroLevelFromSave(string heroId)
-        {
-            int level = 1;
-            PlayerSaveData save = GameRoot.Instance != null ? GameRoot.Instance.SaveData : null;
-            if (save == null || save.heroes == null || save.heroes.ownedHeroes == null)
-            {
-                return level;
-            }
-
-            HeroSaveData found = null;
-            for (int i = 0; i < save.heroes.ownedHeroes.Count; i++)
-            {
-                if (save.heroes.ownedHeroes[i] != null && save.heroes.ownedHeroes[i].heroId == heroId)
-                {
-                    found = save.heroes.ownedHeroes[i];
-                    break;
-                }
-            }
-
-            if (found == null && !string.IsNullOrEmpty(save.heroes.activeHeroId))
-            {
-                for (int i = 0; i < save.heroes.ownedHeroes.Count; i++)
-                {
-                    if (save.heroes.ownedHeroes[i] != null && save.heroes.ownedHeroes[i].heroId == save.heroes.activeHeroId)
-                    {
-                        found = save.heroes.ownedHeroes[i];
-                        break;
-                    }
-                }
-            }
-
-            if (found != null)
-            {
-                level = found.level;
-            }
-
-            return level;
         }
 
         private static void SetAnchorBarFill(Image fillImage, float normalized)
@@ -647,19 +504,6 @@ namespace RPGWaifuPluzze.Unity
             float clamped = Mathf.Clamp01(normalized);
             RectTransform rt = fillImage.rectTransform;
             rt.anchorMax = new Vector2(clamped, rt.anchorMax.y);
-            fillImage.enabled = clamped > 0f;
-        }
-
-        private static void SetWidthBarFill(Image fillImage, string frameSiblingName, float normalized)
-        {
-            if (fillImage == null) return;
-            float clamped = Mathf.Clamp01(normalized);
-            RectTransform rt = fillImage.rectTransform;
-            Transform frameTf = rt.parent != null ? rt.parent.Find(frameSiblingName) : null;
-            float fullWidth = frameTf is RectTransform frameRt && frameRt.sizeDelta.x > 0f
-                ? frameRt.sizeDelta.x
-                : rt.sizeDelta.x;
-            rt.sizeDelta = new Vector2(fullWidth * clamped, rt.sizeDelta.y);
             fillImage.enabled = clamped > 0f;
         }
     }
