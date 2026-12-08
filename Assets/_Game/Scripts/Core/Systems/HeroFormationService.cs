@@ -52,6 +52,12 @@ namespace RPGWaifuPluzze.Core
                 modified = true;
             }
 
+            if (string.IsNullOrEmpty(heroes.hallHeroId) || !IsHeroOwned(heroes, heroes.hallHeroId))
+            {
+                heroes.hallHeroId = heroes.activeHeroId;
+                modified = true;
+            }
+
             if (heroes.formationHeroIds == null)
             {
                 heroes.formationHeroIds = new List<string>();
@@ -231,6 +237,32 @@ namespace RPGWaifuPluzze.Core
             }
 
             heroes.formationHeroIds.RemoveRange(1, heroes.formationHeroIds.Count - 1);
+            return true;
+        }
+
+        public static string ResolveHallHeroId(HeroesData heroes)
+        {
+            if (heroes != null)
+            {
+                if (!string.IsNullOrEmpty(heroes.hallHeroId) && IsHeroOwned(heroes, heroes.hallHeroId))
+                {
+                    return heroes.hallHeroId;
+                }
+                if (!string.IsNullOrEmpty(heroes.activeHeroId) && IsHeroOwned(heroes, heroes.activeHeroId))
+                {
+                    return heroes.activeHeroId;
+                }
+            }
+            return HeroIds.RebelClause;
+        }
+
+        public static bool SetHallHero(HeroesData heroes, string heroId)
+        {
+            if (heroes == null || string.IsNullOrEmpty(heroId) || !IsHeroOwned(heroes, heroId))
+            {
+                return false;
+            }
+            heroes.hallHeroId = heroId;
             return true;
         }
 

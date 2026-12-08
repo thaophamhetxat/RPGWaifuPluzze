@@ -22,6 +22,7 @@ namespace RPGWaifuPluzze.Core
     {
         public List<HeroSaveData> ownedHeroes = new List<HeroSaveData>();
         public string activeHeroId;
+        public string hallHeroId;
         public List<string> formationHeroIds = new List<string>();
     }
 }

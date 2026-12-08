@@ -179,6 +179,11 @@ namespace RPGWaifuPluzze.Unity
         [SerializeField] private TMP_Text upgradeGoldCostText;
         [SerializeField] private TMP_Text upgradeHintText;
 
+        [Header("Hall Hero Button (Prompt 76)")]
+        [SerializeField] private Button hallHeroButton;
+        [SerializeField] private BagProceduralGraphic hallHeroButtonGraphic;
+        [SerializeField] private Image hallHeroIconImage;
+
         private static bool _persistedStatsExpanded;
         private bool _isStatsExpanded;
         private int _selectedSkillIndex;
@@ -258,6 +263,10 @@ namespace RPGWaifuPluzze.Unity
         public Image[] UpgradeStatArrowImages => upgradeStatArrowImages;
         public Canvas FormationPickerCanvas => _formationPickerCanvas;
         public GameObject FormationPickerOverlay => _formationPickerOverlay;
+        public Button HallHeroButton => hallHeroButton;
+        public BagProceduralGraphic HallHeroButtonGraphic => hallHeroButtonGraphic;
+        public Image HallHeroIconImage => hallHeroIconImage;
+        public bool IsSelectedHeroHallHero => IsSelectedHeroCurrentHallHero();
 
         private void OnEnable()
         {
@@ -272,6 +281,7 @@ namespace RPGWaifuPluzze.Unity
                 BindFormationButtons();
                 BindUpgradeButtons();
                 BindSkillSlotButtons();
+                BindHallHeroButton();
 
                 PlayerSaveData save = GameRoot.Instance != null ? GameRoot.Instance.SaveData : null;
                 if (save != null)
@@ -337,6 +347,79 @@ namespace RPGWaifuPluzze.Unity
                 upgradeLevel5Button.onClick.RemoveListener(OnUpgradeLevel5Clicked);
                 upgradeLevel5Button.onClick.AddListener(OnUpgradeLevel5Clicked);
             }
+        }
+
+        public void BindHallHeroButton()
+        {
+            if (hallHeroButton != null)
+            {
+                hallHeroButton.onClick.RemoveListener(OnHallHeroButtonClicked);
+                hallHeroButton.onClick.AddListener(OnHallHeroButtonClicked);
+            }
+        }
+
+        public void OnHallHeroButtonClicked()
+        {
+            PlayerSaveData save = GameRoot.Instance != null ? GameRoot.Instance.SaveData : null;
+            if (save == null)
+            {
+                Debug.LogError("[HeroController] SaveData is missing; hallHeroId was not saved.", this);
+                return;
+            }
+
+            HeroFormationService.EnsureOwnedHeroesAndFormation(save);
+            string targetHeroId = !string.IsNullOrEmpty(_selectedHeroId)
+                ? _selectedHeroId
+                : (heroConfig != null ? heroConfig.heroId : HeroIds.RebelClause);
+
+            if (HeroFormationService.SetHallHero(save.heroes, targetHeroId))
+            {
+                PersistSaveNow(save);
+                RefreshHallHeroButtonVisual();
+            }
+        }
+
+        public void RefreshHallHeroButtonVisual()
+        {
+            bool isHall = IsSelectedHeroCurrentHallHero();
+            if (hallHeroButtonGraphic != null)
+            {
+                if (isHall)
+                {
+                    hallHeroButtonGraphic.ConfigureRoundedPanel(
+                        14f,
+                        3.5f,
+                        new Color32(0xE6, 0xC2, 0x6E, 255),
+                        new Color32(0xB8, 0x8C, 0x32, 255),
+                        new Color32(0xFF, 0xF0, 0xB8, 255));
+                }
+                else
+                {
+                    hallHeroButtonGraphic.ConfigureRoundedPanel(
+                        14f,
+                        3f,
+                        new Color32(0x16, 0x15, 0x1A, 255),
+                        new Color32(0x16, 0x15, 0x1A, 255),
+                        GoldColor);
+                }
+            }
+
+            if (hallHeroIconImage != null)
+            {
+                hallHeroIconImage.color = isHall
+                    ? (Color)new Color32(0x28, 0x1E, 0x0A, 255)
+                    : Color.white;
+            }
+        }
+
+        private bool IsSelectedHeroCurrentHallHero()
+        {
+            PlayerSaveData save = GameRoot.Instance != null ? GameRoot.Instance.SaveData : null;
+            string hallId = HeroFormationService.ResolveHallHeroId(save != null ? save.heroes : null);
+            string currentId = !string.IsNullOrEmpty(_selectedHeroId)
+                ? _selectedHeroId
+                : (heroConfig != null ? heroConfig.heroId : HeroIds.RebelClause);
+            return string.Equals(currentId, hallId, System.StringComparison.Ordinal);
         }
 
         private void OnUpgradeLevel1Clicked()
@@ -872,6 +955,7 @@ namespace RPGWaifuPluzze.Unity
 
             UpdateEquippedBadgeOnCards();
             RefreshHeroFromConfig();
+            RefreshHallHeroButtonVisual();
         }
 
         private void ApplyStageModelForHero(string heroId)

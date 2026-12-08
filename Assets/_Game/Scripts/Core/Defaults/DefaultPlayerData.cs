@@ -61,6 +61,7 @@ namespace RPGWaifuPluzze.Core
                 heroes = new HeroesData
                 {
                     activeHeroId = HeroIds.RebelClause,
+                    hallHeroId = HeroIds.RebelClause,
                     ownedHeroes = new List<HeroSaveData>
                     {
                         new HeroSaveData { heroId = HeroIds.RebelClause, level = 4, exp = 0 },

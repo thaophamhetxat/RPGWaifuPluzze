@@ -127,7 +127,6 @@ namespace RPGWaifuPluzze.Unity
         [SerializeField] private Image stageDaisImage;
         [SerializeField] private Sprite stageNormalSprite;
         [SerializeField] private Sprite stageZoomSprite;
-        [SerializeField] private GameObject rotate360Indicator;
         [SerializeField] private GameObject zoomLowerBackdrop;
         [SerializeField] private Vector3 normalCameraPosition = new Vector3(0f, 0.35f, 8.03f);
         [SerializeField] private Vector3 normalCameraEulerAngles = new Vector3(12f, 180f, 0f);
@@ -427,11 +426,6 @@ namespace RPGWaifuPluzze.Unity
             else
             {
                 ShowStageHeroModel(_selectedHeroId);
-            }
-
-            if (rotate360Indicator != null)
-            {
-                rotate360Indicator.SetActive(!_isHeroZoomed && !string.IsNullOrEmpty(_selectedHeroId));
             }
 
             RebuildItemsFromSave();
@@ -827,11 +821,6 @@ namespace RPGWaifuPluzze.Unity
                 bagCamera.transform.position = zoomed ? zoomCameraPosition : normalCameraPosition;
                 bagCamera.transform.eulerAngles = zoomed ? zoomCameraEulerAngles : normalCameraEulerAngles;
                 bagCamera.fieldOfView = cameraFieldOfView;
-            }
-
-            if (rotate360Indicator != null)
-            {
-                rotate360Indicator.SetActive(!zoomed && !string.IsNullOrEmpty(_selectedHeroId));
             }
 
             if (heroSwitchDotsRoot != null)
