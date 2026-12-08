@@ -2,13 +2,14 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.VFX;
 
 namespace RPGWaifuPluzze.Unity
 {
     /// <summary>
-    /// Shared runtime ParticleSystem slash effect for Hero Normal Attack (Attack1).
-    /// Supports Rebel Clause's 3-hit sweeping combo (Hit 1/2/3 measured from KR reference video, ~0.20s per hit)
-    /// while preserving the legacy 3-layer burst behavior for critical hits and Isaiah.
+    /// Hiệu ứng vệt chém runtime cho đòn đánh thường (Attack1).
+    /// Dùng prefab VFX Graph của Adjustable Slash VFX Pack (nhát 1/2/3 và crit),
+    /// đồng thời giữ nguyên nhánh ParticleSystem cũ cho Isaiah (effectTag == "Isaiah").
     /// </summary>
     public class NormalAttackSlashEffect : MonoBehaviour
     {
@@ -17,22 +18,56 @@ namespace RPGWaifuPluzze.Unity
         public const float CritFallbackDurationSeconds = 0.80f;
         public const float CritFallbackWorldScale = 2.2f;
         private const float MinDurationSeconds = 0.05f;
-        private const float SweepActiveFraction = 0.68f;
 
-        // Measured KR video tints on Attack1_1 white-on-black mask textures (Hit 1/2/3).
+        // Hệ số dời tâm spawn vào thân Thú Băng Tinh 2D (đo thực tế từ bounds.center và bbox sprite ở 1080x2400):
+        // Match3Battle: bounds.center = (-2.12, 1.01, -5.00), halfWidth = 0.9984, đuôi ở px 31..160, thân ở px 180..400 (tâm thân px ~ 295).
+        // Độ lệch dx từ bounds.center vào tâm thân = +0.152u theo hướng hero (+X). Với worldScale = 2.1: 0.152 / 2.1 ≈ 0.072f (thay cho 0.28f đuôi sói cũ).
+        private const float BossTorsoOffsetFactor = 0.072f;
+
+        // Quy đổi worldScale sang localScale của prefab VFX Graph (SlashMesh có bán kính hiển thị nhỏ ở scale=1 nên nhân hệ số chuẩn hoá).
+        private const float VfxScalePerWorldUnit = 2.2f;
+        private const float CritVfxScaleMultiplier = 1.45f;
+
+        // Độ lệch tâm của vòng cung SlashMesh theo trục up cục bộ (khi dựng X=-90 độ, lưỡi chém nằm cách gốc ~0.125*scale về phía +Y).
+        // Dời ngược theo hướng này + hạ thêm một chút về tâm ngực boss giúp vệt chém cắt ngang đúng thân Thú Băng Tinh thay vì bay trên đầu.
+        private const float SlashArcRadiusLocalOffset = 0.125f;
+        private const float BossTorsoVerticalDropWorld = 0.14f;
+
+        // Độ dài vệt chém (SlashLength trong Blackboard VFX, khoảng [0..1]) theo từng nhát và crit.
+        private const float Hit1SlashLength = 0.34f;
+        private const float Hit2SlashLength = 0.55f;
+        private const float Hit3SlashLength = 0.56f;
+        private const float CritSlashLength = 0.65f;
+
+        // Góc xoay quanh trục forward camera (độ) cho từng nhát: nhát 1 ngang, nhát 2 chéo lên, nhát 3 chéo xuống.
+        private const float Hit1RollDeg = 0f;
+        private const float Hit2RollDeg = 28f;
+        private const float Hit3RollDeg = -65f;
+        private const float CritRollDeg = -45f;
+
+        // Tên prefab trong Assets/Adjustable Slash VFX Pack/Prefabs/Resources/ cho từng nhát.
+        private const string Hit1PrefabName = "Slash_10";
+        private const string Hit2PrefabName = "Slash_22";
+        private const string Hit3PrefabName = "Slash_8";
+        private const string CritPrefabName = "Slash_8";
+
+        // Màu từng nhát đã đo từ video King's Raid (Prompt 67) — giữ nguyên chính xác.
         public static readonly Color Hit1SlashTint = new Color(0.95f, 0.98f, 1.00f, 1.00f);
         public static readonly Color Hit2SlashTint = new Color(0.38f, 0.34f, 0.76f, 1.00f);
         public static readonly Color Hit3SlashTint = new Color(0.40f, 0.38f, 0.62f, 1.00f);
         public static readonly Color SlashEdgeHighlightColor = Color.white;
 
-        // Bright red palette for critical hits (untouched legacy behavior).
+        // Màu đỏ cho đòn chí mạng (Crit).
         public static readonly Color CritSlashColor = new Color(1.00f, 0.25f, 0.20f, 1.00f);
 
-        // Holy white / pale gold palette for Isaiah (untouched legacy behavior).
+        // Bảng màu thánh quang của Isaiah (giữ nguyên nhánh ParticleSystem cũ, IsaiahAttackProjectile cũng mượn 3 hằng này).
         public static readonly Color IsaiahMainColor = new Color(1.00f, 0.99f, 0.90f, 1.00f);
         public static readonly Color IsaiahTrailColor = new Color(1.00f, 0.93f, 0.68f, 0.95f);
         public static readonly Color IsaiahWindColor = new Color(1.00f, 0.95f, 0.78f, 0.85f);
 
+        /// <summary>
+        /// Cấu hình đo cho từng nhát đánh trong combo 3 nhát (1..3).
+        /// </summary>
         public readonly struct SlashHitConfig
         {
             public readonly int HitIndex;
@@ -125,6 +160,16 @@ namespace RPGWaifuPluzze.Unity
             edgeWidthFactor: 0.13f,
             sparkleOffsetNormalized: new Vector3(0.05f, -0.14f, 0f));
 
+        // Property ID của exposed properties đọc từ Blackboard của Slash_Basic_Additive_V1.vfx.
+        private static readonly int FirstColorPropId = Shader.PropertyToID("FirstColor");
+        private static readonly int SecondColorPropId = Shader.PropertyToID("SecondColor");
+        private static readonly int ThirdColorPropId = Shader.PropertyToID("ThirdColor");
+        private static readonly int FresnelColorPropId = Shader.PropertyToID("Fresnel Color");
+        private static readonly int SlashLengthPropId = Shader.PropertyToID("SlashLength");
+        private static readonly int SlashSpeedPropId = Shader.PropertyToID("SlashSpeed");
+        private static readonly int ParticleBrightnessPropId = Shader.PropertyToID("ParticleBrightnessMultiplier");
+
+        // Property ID dùng cho nhánh ParticleSystem cũ của Isaiah.
         private static readonly int BaseMapId = Shader.PropertyToID("_BaseMap");
         private static readonly int MainTexId = Shader.PropertyToID("_MainTex");
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
@@ -139,37 +184,61 @@ namespace RPGWaifuPluzze.Unity
         private static readonly int ZWriteId = Shader.PropertyToID("_ZWrite");
         private static readonly int CullId = Shader.PropertyToID("_Cull");
 
+        private static readonly Dictionary<string, GameObject> PrefabCache = new Dictionary<string, GameObject>(4);
+
         private static int _activeCount;
+
+        /// <summary>
+        /// Số lượng hiệu ứng vệt chém đang hoạt động (dùng để kiểm tra không rò rỉ sau combo).
+        /// </summary>
         public static int ActiveEffectCount => _activeCount;
 
         private readonly List<ParticleSystem> _systems = new List<ParticleSystem>(3);
         private readonly List<Material> _runtimeMaterials = new List<Material>(3);
-        private Transform _sweepRig;
+        private VisualEffect _visualEffect;
+        private Transform _vfxChildTransform;
         private float _duration = DefaultDurationSeconds;
         private float _worldScale = DefaultWorldScale;
         private float _elapsed;
         private float _facingSign = 1f;
         private bool _isFinished;
         private bool _countedActive;
+        private bool _usesVfxGraph;
+        private string _selectedPrefabName = string.Empty;
 
         public float Duration => _duration;
         public float Elapsed => _elapsed;
         public bool IsFinished => _isFinished;
-        public int LayerCount => _systems.Count;
+        public int LayerCount => _usesVfxGraph ? (_visualEffect != null ? 1 : 0) : _systems.Count;
         public int ParticleSystemCount => _systems.Count;
         public float FacingSign => _facingSign;
         public string EffectTag { get; private set; } = "Hero";
         public bool IsCrit { get; private set; }
         public int HitIndex { get; private set; } = 1;
         public bool UsesSweepArc { get; private set; }
-        public Transform SweepRigTransform => _sweepRig;
+        public Transform SweepRigTransform => _vfxChildTransform;
         public SlashHitConfig ActiveHitConfig { get; private set; }
         public Color ResolvedMainColor { get; private set; }
         public Color ResolvedTrailColor { get; private set; }
         public Color ResolvedWindColor { get; private set; }
 
         /// <summary>
-        /// Returns the measured per-hit configuration for Rebel Clause's 3-hit normal attack combo (1..3).
+        /// Component VisualEffect đang chạy nếu dùng nhánh VFX Graph (null nếu là nhánh Isaiah ParticleSystem).
+        /// </summary>
+        public VisualEffect ActiveVisualEffect => _visualEffect;
+
+        /// <summary>
+        /// True nếu hiệu ứng đang dùng VFX Graph của Adjustable Slash VFX Pack.
+        /// </summary>
+        public bool UsesVfxGraph => _usesVfxGraph;
+
+        /// <summary>
+        /// Tên prefab VFX Graph đã chọn cho nhát chém hiện tại.
+        /// </summary>
+        public string SelectedPrefabName => _selectedPrefabName;
+
+        /// <summary>
+        /// Trả về cấu hình đo cho từng nhát trong combo 3 nhát đánh thường (1..3).
         /// </summary>
         public static SlashHitConfig GetHitConfig(int hitIndex)
         {
@@ -185,7 +254,7 @@ namespace RPGWaifuPluzze.Unity
         }
 
         /// <summary>
-        /// Evaluates the local-space Bézier sweep position along the active hit trajectory for normalizedSweepT in [0, 1].
+        /// Nội suy vị trí Bézier cục bộ theo tiến độ quét chuẩn hoá [0, 1] của cấu hình nhát hiện tại.
         /// </summary>
         public Vector3 EvaluateSweepLocalPosition(float normalizedSweepT)
         {
@@ -198,7 +267,7 @@ namespace RPGWaifuPluzze.Unity
         }
 
         /// <summary>
-        /// Projects a UI RectTransform center into world space on a plane slightly in front of targetPlaneZ.
+        /// Chiếu tâm RectTransform UI sang toạ độ world trên mặt phẳng phía trước targetPlaneZ.
         /// </summary>
         public static Vector3 ResolveRectTransformWorldPosition(
             RectTransform targetRect,
@@ -229,7 +298,7 @@ namespace RPGWaifuPluzze.Unity
         }
 
         /// <summary>
-        /// Spawns a runtime NormalAttackSlashEffect projected onto a UI RectTransform target.
+        /// Spawn hiệu ứng vệt chém chiếu theo tâm một RectTransform UI.
         /// </summary>
         public static NormalAttackSlashEffect SpawnAtRectTransform(
             RectTransform targetRect,
@@ -265,8 +334,9 @@ namespace RPGWaifuPluzze.Unity
         }
 
         /// <summary>
-        /// Spawns a runtime ParticleSystem NormalAttackSlashEffect at worldPosition oriented to face the camera.
-        /// Returns null without creating a GameObject if all sprites are null.
+        /// Spawn hiệu ứng vệt chém tại worldPosition hướng về camera.
+        /// Nhát đánh thường (1/2/3) và crit dùng prefab VFX Graph (khởi tạo INACTIVE, gán đủ property rồi mới Active).
+        /// Riêng nhánh Isaiah giữ nguyên ParticleSystem cũ.
         /// </summary>
         public static NormalAttackSlashEffect Spawn(
             Vector3 worldPosition,
@@ -285,9 +355,14 @@ namespace RPGWaifuPluzze.Unity
             bool isCrit = false,
             int hitIndex = 1)
         {
-            if (mainSlashSprite == null && bladeTrailSprite == null && windTrailSprite == null)
+            string resolvedTag = string.IsNullOrEmpty(effectTag) ? "Hero" : effectTag;
+            int normalizedHitIndex = Mathf.Clamp(hitIndex, 1, 3);
+            bool isIsaiah = string.Equals(resolvedTag, "Isaiah", StringComparison.OrdinalIgnoreCase);
+
+            // Nhánh Isaiah vẫn dùng sprite ParticleSystem cũ nên kiểm tra sprite đầu vào.
+            if (isIsaiah && mainSlashSprite == null && bladeTrailSprite == null && windTrailSprite == null)
             {
-                Debug.LogWarning("[NormalAttackSlashEffect] All Attack1 sprites are null; skipping effect spawn.");
+                Debug.LogWarning("[NormalAttackSlashEffect] All Isaiah sprites are null; skipping effect spawn.");
                 return null;
             }
 
@@ -303,10 +378,6 @@ namespace RPGWaifuPluzze.Unity
                 facingSign = attackDirection.x < -0.001f ? -1f : 1f;
             }
 
-            string resolvedTag = string.IsNullOrEmpty(effectTag) ? "Hero" : effectTag;
-            int normalizedHitIndex = Mathf.Clamp(hitIndex, 1, 3);
-            bool isIsaiah = string.Equals(resolvedTag, "Isaiah", StringComparison.OrdinalIgnoreCase);
-
             if (isCrit)
             {
                 if (Mathf.Approximately(durationSeconds, DefaultDurationSeconds))
@@ -321,17 +392,14 @@ namespace RPGWaifuPluzze.Unity
             }
 
             Vector3 spawnPosition = worldPosition;
-            if (!isCrit && !isIsaiah)
+            if (!isIsaiah)
             {
-                // Shift toward hero-facing torso so bossRenderer.bounds.center (skewed toward wolf tail) lands on torso inside 1080x2400 view.
+                // Dời tâm spawn từ bounds.center về giữa thân Thú Băng Tinh 2D (tránh lệch sang đuôi và hạ xuống đúng tâm ngực).
                 Vector3 screenRight = cam != null ? cam.transform.right : Vector3.right;
-                spawnPosition -= screenRight * (0.28f * worldScale * facingSign);
+                Vector3 screenUp = cam != null ? cam.transform.up : Vector3.up;
+                spawnPosition -= screenRight * (BossTorsoOffsetFactor * worldScale * facingSign);
+                spawnPosition -= screenUp * BossTorsoVerticalDropWorld;
             }
-
-            GameObject root = new GameObject("NormalAttackSlashEffect_Runtime");
-            root.transform.position = spawnPosition;
-            root.transform.rotation = cam != null ? cam.transform.rotation : Quaternion.identity;
-            root.transform.localScale = Vector3.one;
 
             Color defaultMain;
             Color defaultTrail;
@@ -357,6 +425,17 @@ namespace RPGWaifuPluzze.Unity
                 defaultWind = SlashEdgeHighlightColor;
             }
 
+            GameObject root = new GameObject("NormalAttackSlashEffect_Runtime");
+            // Quy tắc VFX Graph: phải để INACTIVE trước khi gắn prefab con và gán toàn bộ exposed property.
+            if (!isIsaiah)
+            {
+                root.SetActive(false);
+            }
+
+            root.transform.position = spawnPosition;
+            root.transform.rotation = cam != null ? cam.transform.rotation : Quaternion.identity;
+            root.transform.localScale = Vector3.one;
+
             NormalAttackSlashEffect effect = root.AddComponent<NormalAttackSlashEffect>();
             effect.Initialize(
                 mainSlashSprite,
@@ -372,6 +451,19 @@ namespace RPGWaifuPluzze.Unity
                 resolvedTag,
                 isCrit,
                 normalizedHitIndex);
+
+            // Nếu là VFX Graph mà không load được prefab hợp lệ thì huỷ root ngay, không để rò rỉ.
+            if (!isIsaiah && effect._visualEffect == null)
+            {
+                effect.DestroyRuntimeRoot();
+                return null;
+            }
+
+            // Chỉ bật Active sau khi đã gán xong toàn bộ màu, độ dài, tốc độ, hướng và sorting order.
+            if (!isIsaiah)
+            {
+                root.SetActive(true);
+            }
 
             return effect;
         }
@@ -399,6 +491,7 @@ namespace RPGWaifuPluzze.Unity
             EffectTag = effectTag;
             IsCrit = isCrit;
             HitIndex = Mathf.Clamp(hitIndex, 1, 3);
+            ActiveHitConfig = GetHitConfig(HitIndex);
             ResolvedMainColor = mainColor;
             ResolvedTrailColor = trailColor;
             ResolvedWindColor = windColor;
@@ -409,9 +502,10 @@ namespace RPGWaifuPluzze.Unity
                 _countedActive = true;
             }
 
-            bool useLegacyEffect = isCrit || string.Equals(effectTag, "Isaiah", StringComparison.OrdinalIgnoreCase);
-            if (useLegacyEffect)
+            bool isIsaiah = string.Equals(effectTag, "Isaiah", StringComparison.OrdinalIgnoreCase);
+            if (isIsaiah)
             {
+                _usesVfxGraph = false;
                 UsesSweepArc = false;
 
                 if (windTrailSprite != null)
@@ -430,46 +524,207 @@ namespace RPGWaifuPluzze.Unity
                 {
                     CreateMainSlashSystem(mainSource.texture, mainColor, 102 + sortingOrderOffset);
                 }
+
+                StartParticleSystems();
             }
             else
             {
-                UsesSweepArc = true;
-                ActiveHitConfig = GetHitConfig(HitIndex);
-
-                GameObject rigGo = new GameObject("SlashSweepRig");
-                rigGo.transform.SetParent(transform, false);
-                _sweepRig = rigGo.transform;
-                UpdateSweepRig(0f);
-
-                Sprite bodySource = bladeTrailSprite != null
-                    ? bladeTrailSprite
-                    : (mainSlashSprite != null ? mainSlashSprite : windTrailSprite);
-                if (bodySource != null)
-                {
-                    CreateSlashBodyArcSystem(bodySource.texture, mainColor, ActiveHitConfig, 101 + sortingOrderOffset);
-                }
-
-                Sprite edgeSource = mainSlashSprite != null
-                    ? mainSlashSprite
-                    : (bladeTrailSprite != null ? bladeTrailSprite : windTrailSprite);
-                if (edgeSource != null)
-                {
-                    CreateSlashEdgeArcSystem(edgeSource.texture, trailColor, ActiveHitConfig, 102 + sortingOrderOffset);
-                }
-
-                Sprite sparkleSource = windTrailSprite != null
-                    ? windTrailSprite
-                    : (mainSlashSprite != null ? mainSlashSprite : bladeTrailSprite);
-                if (sparkleSource != null)
-                {
-                    CreateImpactSparkleSystem(sparkleSource.texture, windColor, ActiveHitConfig, 103 + sortingOrderOffset);
-                }
+                _usesVfxGraph = true;
+                UsesSweepArc = false;
+                InitializeVfxGraphSlash(mainColor, trailColor, sortingOrderOffset, isCrit, HitIndex);
             }
-
-            StartSystems();
         }
 
-        private void StartSystems()
+        private void InitializeVfxGraphSlash(
+            Color mainColor,
+            Color trailColor,
+            int sortingOrderOffset,
+            bool isCrit,
+            int hitIndex)
+        {
+            // Map nhát chém -> prefab VFX Graph:
+            // - Nhát 1 (trắng, ngắn, mỏng, ngang): Slash_10
+            // - Nhát 2 (tím-xanh, cung lớn chéo lên): Slash_22
+            // - Nhát 3 (tím, cung lớn chéo xuống): Slash_8
+            // - Crit (đỏ, lớn hơn, 0.80s): Slash_8
+            string prefabName = ResolveVfxPrefabName(isCrit, hitIndex);
+            _selectedPrefabName = prefabName;
+
+            GameObject prefab = LoadSlashPrefab(prefabName);
+            if (prefab == null)
+            {
+                Debug.LogError($"[NormalAttackSlashEffect] Khong tim thay prefab VFX '{prefabName}' trong Resources.");
+                return;
+            }
+
+            // Parent đang INACTIVE nên instance con tạo ra cũng ở trạng thái INACTIVE trước khi set property.
+            GameObject vfxGo = Instantiate(prefab, transform, false);
+            vfxGo.name = $"SlashVfx_{prefabName}";
+            _vfxChildTransform = vfxGo.transform;
+
+            // Quy tắc xoay: SlashMesh mặc định nằm trên mặt phẳng XZ -> xoay X = -90 độ để dựng lên mặt phẳng XY hướng camera,
+            // rồi xoay Z theo góc nhát đánh (nhát 1 ngang, nhát 2 chéo lên, nhát 3 chéo xuống).
+            float rollDeg = ResolveHitRollDegrees(isCrit, hitIndex) * _facingSign;
+            Quaternion rollRot = Quaternion.AngleAxis(rollDeg, Vector3.forward);
+            _vfxChildTransform.localRotation = rollRot * Quaternion.Euler(-90f, 0f, 0f);
+
+            // Quy tắc scale: quy đổi từ worldScale bằng một hệ số thống nhất; Crit nhân thêm hệ số để lớn hơn nhát thường.
+            float scaleFactor = _worldScale * VfxScalePerWorldUnit * (isCrit ? CritVfxScaleMultiplier : 1f);
+            _vfxChildTransform.localScale = new Vector3(
+                scaleFactor * _facingSign,
+                scaleFactor,
+                scaleFactor);
+
+            // Dời ngược tâm vòng cung SlashMesh theo hướng pháp tuyến đã xoay để lưỡi chém cắt trực tiếp qua tâm thân boss.
+            _vfxChildTransform.localPosition = rollRot * new Vector3(0f, -SlashArcRadiusLocalOffset * scaleFactor, 0f);
+
+            _visualEffect = vfxGo.GetComponent<VisualEffect>();
+            if (_visualEffect == null)
+            {
+                Debug.LogError($"[NormalAttackSlashEffect] Prefab '{prefabName}' thieu component VisualEffect.");
+                DestroyImmediateOrRuntime(vfxGo);
+                _vfxChildTransform = null;
+                return;
+            }
+
+            // Gán tốc độ để vòng đời khớp _duration (SlashSpeed ~ 1 / duration => 0.20s -> 5.0, Crit 0.80s -> 1.25).
+            float slashSpeed = Mathf.Max(0.25f, 1f / _duration);
+            float slashLength = ResolveSlashLength(isCrit, hitIndex);
+
+            // Giữ đúng sắc độ màu đã đo từ King's Raid / Crit:
+            // VisualEffect.SetVector4 nhận giá trị trong không gian Linear (trùng với cách Unity lưu HDR Color trong prefab).
+            // Chuyển tint sRGB -> tint.linear trước khi nhân cường độ để kênh G/B không bị đẩy lên > 1.0 gây cháy trắng!
+            Color hdrFirst;
+            Color hdrSecond;
+            Color hdrThird;
+            Color hdrFresnel;
+            if (isCrit)
+            {
+                // Crit đỏ rực: dùng CritSlashColor.linear (R=1.0, G=0.051, B=0.033) để giữ sắc đỏ thẫm rực trên nền xám.
+                hdrFirst = BuildHdrColor(mainColor, 1.45f);
+                hdrSecond = BuildHdrColor(mainColor, 2.00f);
+                hdrThird = BuildHdrColor(mainColor, 2.50f);
+                hdrFresnel = BuildHdrColor(mainColor, 1.80f);
+            }
+            else if (hitIndex == 1)
+            {
+                // Nhát 1 trắng: rõ nét trên nền rừng xám.
+                hdrFirst = BuildHdrColor(mainColor, 1.40f);
+                hdrSecond = BuildHdrColor(trailColor, 1.85f);
+                hdrThird = BuildHdrColor(Color.white, 2.00f);
+                hdrFresnel = BuildHdrColor(mainColor, 1.50f);
+            }
+            else
+            {
+                // Nhát 2 (tím-xanh) & Nhát 3 (tím): giữ sắc độ tím-xanh / tím chuẩn theo tint.linear.
+                hdrFirst = BuildHdrColor(mainColor, 0.90f);
+                hdrSecond = BuildHdrColor(mainColor, 1.30f);
+                hdrThird = BuildHdrColor(mainColor, 1.65f);
+                hdrFresnel = BuildHdrColor(mainColor, 1.15f);
+            }
+
+            _visualEffect.SetFloat(SlashSpeedPropId, slashSpeed);
+            _visualEffect.SetFloat(SlashLengthPropId, slashLength);
+            _visualEffect.SetFloat(ParticleBrightnessPropId, 1.15f);
+            _visualEffect.SetVector4(FirstColorPropId, new Vector4(hdrFirst.r, hdrFirst.g, hdrFirst.b, 1f));
+            _visualEffect.SetVector4(SecondColorPropId, new Vector4(hdrSecond.r, hdrSecond.g, hdrSecond.b, 1f));
+            _visualEffect.SetVector4(ThirdColorPropId, new Vector4(hdrThird.r, hdrThird.g, hdrThird.b, 1f));
+            _visualEffect.SetVector4(FresnelColorPropId, new Vector4(hdrFresnel.r, hdrFresnel.g, hdrFresnel.b, 1f));
+
+            Renderer vfxRenderer = vfxGo.GetComponent<Renderer>();
+            if (vfxRenderer != null)
+            {
+                // Giữ đúng thứ tự đè trên sprite boss như ParticleSystem cũ (102 + sortingOrderOffset).
+                vfxRenderer.sortingOrder = 102 + sortingOrderOffset;
+            }
+        }
+
+        private static string ResolveVfxPrefabName(bool isCrit, int hitIndex)
+        {
+            if (isCrit)
+            {
+                return CritPrefabName;
+            }
+
+            switch (Mathf.Clamp(hitIndex, 1, 3))
+            {
+                case 2:
+                    return Hit2PrefabName;
+                case 3:
+                    return Hit3PrefabName;
+                default:
+                    return Hit1PrefabName;
+            }
+        }
+
+        private static float ResolveSlashLength(bool isCrit, int hitIndex)
+        {
+            if (isCrit)
+            {
+                return CritSlashLength;
+            }
+
+            switch (Mathf.Clamp(hitIndex, 1, 3))
+            {
+                case 2:
+                    return Hit2SlashLength;
+                case 3:
+                    return Hit3SlashLength;
+                default:
+                    return Hit1SlashLength;
+            }
+        }
+
+        private static float ResolveHitRollDegrees(bool isCrit, int hitIndex)
+        {
+            if (isCrit)
+            {
+                return CritRollDeg;
+            }
+
+            switch (Mathf.Clamp(hitIndex, 1, 3))
+            {
+                case 2:
+                    return Hit2RollDeg;
+                case 3:
+                    return Hit3RollDeg;
+                default:
+                    return Hit1RollDeg;
+            }
+        }
+
+        private static Color BuildHdrColor(Color tint, float intensityMultiplier)
+        {
+            Color lin = tint.linear;
+            return new Color(
+                Mathf.Max(0f, lin.r) * intensityMultiplier,
+                Mathf.Max(0f, lin.g) * intensityMultiplier,
+                Mathf.Max(0f, lin.b) * intensityMultiplier,
+                1f);
+        }
+
+        private static GameObject LoadSlashPrefab(string prefabName)
+        {
+            if (string.IsNullOrEmpty(prefabName))
+            {
+                return null;
+            }
+
+            if (PrefabCache.TryGetValue(prefabName, out GameObject cached) && cached != null)
+            {
+                return cached;
+            }
+
+            GameObject loaded = Resources.Load<GameObject>(prefabName);
+            if (loaded != null)
+            {
+                PrefabCache[prefabName] = loaded;
+            }
+
+            return loaded;
+        }
+
+        private void StartParticleSystems()
         {
             for (int i = 0; i < _systems.Count; i++)
             {
@@ -496,169 +751,6 @@ namespace RPGWaifuPluzze.Unity
                 normalized.x * _facingSign * _worldScale,
                 normalized.y * _worldScale,
                 normalized.z * _worldScale);
-        }
-
-        private void UpdateSweepRig(float elapsed)
-        {
-            if (_sweepRig == null)
-            {
-                return;
-            }
-
-            float sweepDuration = Mathf.Max(0.03f, _duration * SweepActiveFraction);
-            float t = Mathf.Clamp01(elapsed / sweepDuration);
-            float eased = 1f - (1f - t) * (1f - t);
-
-            _sweepRig.localPosition = EvaluateSweepLocalPosition(eased);
-            float zAngle = Mathf.Lerp(ActiveHitConfig.StartAngleDeg, ActiveHitConfig.EndAngleDeg, eased) * _facingSign;
-            _sweepRig.localRotation = Quaternion.Euler(0f, 0f, zAngle);
-        }
-
-        private void CreateSlashBodyArcSystem(Texture2D tex, Color color, SlashHitConfig cfg, int sortingOrder)
-        {
-            // Center the circle backward inside the sweep rig so the leading crescent blade lands across the boss torso inside the viewport.
-            Vector3 arcCenterOffset = new Vector3(-cfg.ArcRadiusFactor * _worldScale * _facingSign * 0.28f, 0f, 0f);
-            ParticleSystem ps = CreateChildParticleSystem("SlashBodyArc", arcCenterOffset, _sweepRig);
-
-            ParticleSystem.MainModule main = ps.main;
-            main.playOnAwake = false;
-            main.loop = false;
-            main.duration = _duration;
-            main.simulationSpace = ParticleSystemSimulationSpace.Local;
-            main.startLifetime = _duration * 0.96f;
-            main.startSpeed = 0.20f * _worldScale;
-            main.startSize = cfg.BodyWidthFactor * _worldScale;
-            main.startColor = color;
-            main.maxParticles = 44;
-
-            ConfigureSingleBurst(ps, 36);
-
-            float forwardCenterDeg = _facingSign >= 0f ? 0f : 180f;
-            ParticleSystem.ShapeModule shape = ps.shape;
-            shape.enabled = true;
-            shape.shapeType = ParticleSystemShapeType.Circle;
-            shape.radius = cfg.ArcRadiusFactor * _worldScale;
-            shape.radiusThickness = 0.06f;
-            shape.arc = cfg.ArcDegrees;
-            shape.arcMode = ParticleSystemShapeMultiModeValue.BurstSpread;
-            shape.alignToDirection = true;
-            shape.rotation = new Vector3(0f, 0f, forwardCenterDeg - cfg.ArcDegrees * 0.5f);
-
-            ConfigureSizeCurve(ps, new[]
-            {
-                new Keyframe(0.00f, 0.88f),
-                new Keyframe(0.25f, 1.15f),
-                new Keyframe(0.72f, 1.00f),
-                new Keyframe(1.00f, 0.00f)
-            });
-
-            ConfigureSlashFadeGradient(ps, color, 0.02f, 0.66f);
-
-            Material mat = CreateAlphaBlendParticleMaterial(tex);
-            ParticleSystemRenderer renderer = ps.GetComponent<ParticleSystemRenderer>();
-            renderer.renderMode = ParticleSystemRenderMode.Billboard;
-            renderer.alignment = ParticleSystemRenderSpace.Local;
-            renderer.sharedMaterial = mat;
-            renderer.sortingOrder = sortingOrder;
-
-            _systems.Add(ps);
-        }
-
-        private void CreateSlashEdgeArcSystem(Texture2D tex, Color color, SlashHitConfig cfg, int sortingOrder)
-        {
-            Vector3 arcCenterOffset = new Vector3(-cfg.ArcRadiusFactor * _worldScale * _facingSign * 0.28f, 0f, 0f);
-            ParticleSystem ps = CreateChildParticleSystem("SlashEdgeArc", arcCenterOffset, _sweepRig);
-
-            ParticleSystem.MainModule main = ps.main;
-            main.playOnAwake = false;
-            main.loop = false;
-            main.duration = _duration;
-            main.simulationSpace = ParticleSystemSimulationSpace.Local;
-            main.startLifetime = _duration * 0.94f;
-            main.startSpeed = 0.16f * _worldScale;
-            main.startSize = cfg.EdgeWidthFactor * _worldScale;
-            main.startColor = color;
-            main.maxParticles = 40;
-
-            ConfigureSingleBurst(ps, 32);
-
-            float forwardCenterDeg = _facingSign >= 0f ? 0f : 180f;
-            float edgeArc = cfg.ArcDegrees * 0.96f;
-            ParticleSystem.ShapeModule shape = ps.shape;
-            shape.enabled = true;
-            shape.shapeType = ParticleSystemShapeType.Circle;
-            shape.radius = (cfg.ArcRadiusFactor + cfg.BodyWidthFactor * 0.30f) * _worldScale;
-            shape.radiusThickness = 0.03f;
-            shape.arc = edgeArc;
-            shape.arcMode = ParticleSystemShapeMultiModeValue.BurstSpread;
-            shape.alignToDirection = true;
-            shape.rotation = new Vector3(0f, 0f, forwardCenterDeg - edgeArc * 0.5f);
-
-            ConfigureSizeCurve(ps, new[]
-            {
-                new Keyframe(0.00f, 0.90f),
-                new Keyframe(0.22f, 1.10f),
-                new Keyframe(0.68f, 0.92f),
-                new Keyframe(1.00f, 0.00f)
-            });
-
-            ConfigureSlashFadeGradient(ps, color, 0.02f, 0.62f);
-
-            Material mat = CreateAdditiveParticleMaterial(tex);
-            ParticleSystemRenderer renderer = ps.GetComponent<ParticleSystemRenderer>();
-            renderer.renderMode = ParticleSystemRenderMode.Billboard;
-            renderer.alignment = ParticleSystemRenderSpace.Local;
-            renderer.sharedMaterial = mat;
-            renderer.sortingOrder = sortingOrder;
-
-            _systems.Add(ps);
-        }
-
-        private void CreateImpactSparkleSystem(Texture2D tex, Color color, SlashHitConfig cfg, int sortingOrder)
-        {
-            ParticleSystem ps = CreateChildParticleSystem("ImpactSparkle", ScaleHitVector(cfg.SparkleOffsetNormalized));
-
-            Color sparkleCol = color;
-            sparkleCol.a *= 0.92f;
-
-            ParticleSystem.MainModule main = ps.main;
-            main.playOnAwake = false;
-            main.loop = false;
-            main.duration = _duration;
-            main.simulationSpace = ParticleSystemSimulationSpace.Local;
-            main.startLifetime = _duration * 0.78f;
-            main.startSpeed = 1.45f * _worldScale;
-            main.startSize = 0.16f * _worldScale;
-            main.startColor = sparkleCol;
-            main.maxParticles = 14;
-
-            ConfigureSingleBurst(ps, 7);
-
-            ParticleSystem.ShapeModule shape = ps.shape;
-            shape.enabled = true;
-            shape.shapeType = ParticleSystemShapeType.Cone;
-            shape.angle = 36f;
-            shape.radius = 0.06f * _worldScale;
-            shape.rotation = new Vector3(0f, _facingSign >= 0f ? 90f : -90f, 0f);
-
-            ConfigureSizeCurve(ps, new[]
-            {
-                new Keyframe(0.00f, 0.85f),
-                new Keyframe(0.24f, 1.18f),
-                new Keyframe(1.00f, 0.00f)
-            });
-
-            ConfigureSlashFadeGradient(ps, sparkleCol, 0.02f, 0.50f);
-
-            Material mat = CreateAdditiveParticleMaterial(tex);
-            ParticleSystemRenderer renderer = ps.GetComponent<ParticleSystemRenderer>();
-            renderer.renderMode = ParticleSystemRenderMode.Stretch;
-            renderer.lengthScale = 1.9f;
-            renderer.velocityScale = 0.18f;
-            renderer.sharedMaterial = mat;
-            renderer.sortingOrder = sortingOrder;
-
-            _systems.Add(ps);
         }
 
         private void CreateBladeTrailSystem(Texture2D tex, Color color, int sortingOrder)
@@ -885,32 +977,6 @@ namespace RPGWaifuPluzze.Unity
             size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(keys));
         }
 
-        private static void ConfigureSlashFadeGradient(ParticleSystem ps, Color baseColor, float fadeInEnd, float fadeOutStart)
-        {
-            ParticleSystem.ColorOverLifetimeModule col = ps.colorOverLifetime;
-            col.enabled = true;
-            col.color = new ParticleSystem.MinMaxGradient(BuildSlashAlphaGradient(baseColor, fadeInEnd, fadeOutStart));
-        }
-
-        private static Gradient BuildSlashAlphaGradient(Color baseColor, float fadeInEnd, float fadeOutStart)
-        {
-            Gradient grad = new Gradient();
-            grad.SetKeys(
-                new[]
-                {
-                    new GradientColorKey(baseColor, 0f),
-                    new GradientColorKey(baseColor, 1f)
-                },
-                new[]
-                {
-                    new GradientAlphaKey(0.55f * baseColor.a, 0f),
-                    new GradientAlphaKey(baseColor.a, Mathf.Max(0.02f, fadeInEnd)),
-                    new GradientAlphaKey(baseColor.a, fadeOutStart),
-                    new GradientAlphaKey(0f, 1f)
-                });
-            return grad;
-        }
-
         private static void ConfigureFadeGradient(ParticleSystem ps, Color baseColor, float fadeInEnd, float fadeOutStart)
         {
             ParticleSystem.ColorOverLifetimeModule col = ps.colorOverLifetime;
@@ -947,17 +1013,7 @@ namespace RPGWaifuPluzze.Unity
 
         private Material CreateAdditiveParticleMaterial(Texture tex)
         {
-            return CreateParticleMaterial(tex, additive: true);
-        }
-
-        private Material CreateAlphaBlendParticleMaterial(Texture tex)
-        {
-            return CreateParticleMaterial(tex, additive: false);
-        }
-
-        private Material CreateParticleMaterial(Texture tex, bool additive)
-        {
-            Material mat = null;
+            Material mat;
             RenderPipelineAsset rp = GraphicsSettings.currentRenderPipeline;
             if (rp != null && rp.defaultParticleMaterial != null)
             {
@@ -980,21 +1036,13 @@ namespace RPGWaifuPluzze.Unity
             if (mat.HasProperty(BaseColorId)) mat.SetColor(BaseColorId, Color.white);
             if (mat.HasProperty(ColorId)) mat.SetColor(ColorId, Color.white);
 
-            // Body arc uses Premultiplied AlphaBlend (Src=One, Dst=OneMinusSrcAlpha) because grayscale-to-alpha KR textures
-            // already store luminance*alpha in RGB; SrcAlpha would square the falloff into dark halos on grey stone.
             if (mat.HasProperty(SurfaceId)) mat.SetFloat(SurfaceId, 1f);
-            if (mat.HasProperty(BlendId)) mat.SetFloat(BlendId, additive ? 2f : 0f);
+            if (mat.HasProperty(BlendId)) mat.SetFloat(BlendId, 2f);
             if (mat.HasProperty(BlendOpId)) mat.SetFloat(BlendOpId, (float)BlendOp.Add);
-            if (mat.HasProperty(SrcBlendId)) mat.SetFloat(SrcBlendId, (float)(additive ? BlendMode.SrcAlpha : BlendMode.One));
-            if (mat.HasProperty(DstBlendId))
-            {
-                mat.SetFloat(DstBlendId, (float)(additive ? BlendMode.One : BlendMode.OneMinusSrcAlpha));
-            }
+            if (mat.HasProperty(SrcBlendId)) mat.SetFloat(SrcBlendId, (float)BlendMode.SrcAlpha);
+            if (mat.HasProperty(DstBlendId)) mat.SetFloat(DstBlendId, (float)BlendMode.One);
             if (mat.HasProperty(SrcBlendAlphaId)) mat.SetFloat(SrcBlendAlphaId, (float)BlendMode.One);
-            if (mat.HasProperty(DstBlendAlphaId))
-            {
-                mat.SetFloat(DstBlendAlphaId, (float)(additive ? BlendMode.One : BlendMode.OneMinusSrcAlpha));
-            }
+            if (mat.HasProperty(DstBlendAlphaId)) mat.SetFloat(DstBlendAlphaId, (float)BlendMode.One);
             if (mat.HasProperty(ZWriteId)) mat.SetFloat(ZWriteId, 0f);
             if (mat.HasProperty(CullId)) mat.SetFloat(CullId, 0f);
 
@@ -1015,8 +1063,8 @@ namespace RPGWaifuPluzze.Unity
         }
 
         /// <summary>
-        /// Advances the slash particle effect by deltaTime, sweeps the crescent rig, and destroys the runtime GameObject on completion.
-        /// Exposed for deterministic EditMode lifecycle and leak testing.
+        /// Cập nhật thời gian sống của hiệu ứng theo deltaTime, dừng VFX và huỷ GameObject khi hết hạn.
+        /// Public để phục vụ test vòng đời và kiểm tra chống rò rỉ.
         /// </summary>
         public void AdvanceTime(float deltaTime)
         {
@@ -1028,19 +1076,22 @@ namespace RPGWaifuPluzze.Unity
             if (deltaTime > 0f)
             {
                 _elapsed += deltaTime;
-                if (UsesSweepArc)
-                {
-                    UpdateSweepRig(_elapsed);
-                }
 
                 if (!Application.isPlaying)
                 {
-                    for (int i = 0; i < _systems.Count; i++)
+                    if (_usesVfxGraph && _visualEffect != null)
                     {
-                        ParticleSystem ps = _systems[i];
-                        if (ps != null)
+                        _visualEffect.Simulate(deltaTime, 1);
+                    }
+                    else
+                    {
+                        for (int i = 0; i < _systems.Count; i++)
                         {
-                            ps.Simulate(deltaTime, false, false, false);
+                            ParticleSystem ps = _systems[i];
+                            if (ps != null)
+                            {
+                                ps.Simulate(deltaTime, false, false, false);
+                            }
                         }
                     }
                 }
@@ -1049,6 +1100,11 @@ namespace RPGWaifuPluzze.Unity
             if (_elapsed >= _duration)
             {
                 _isFinished = true;
+                if (_visualEffect != null)
+                {
+                    _visualEffect.Stop();
+                }
+
                 DestroyRuntimeRoot();
             }
         }
@@ -1057,13 +1113,23 @@ namespace RPGWaifuPluzze.Unity
         {
             ReleaseActiveCount();
             ReleaseMaterials();
+            DestroyImmediateOrRuntime(gameObject);
+        }
+
+        private static void DestroyImmediateOrRuntime(UnityEngine.Object target)
+        {
+            if (target == null)
+            {
+                return;
+            }
+
             if (Application.isPlaying)
             {
-                Destroy(gameObject);
+                Destroy(target);
             }
             else
             {
-                DestroyImmediate(gameObject);
+                DestroyImmediate(target);
             }
         }
 
@@ -1083,14 +1149,7 @@ namespace RPGWaifuPluzze.Unity
                     continue;
                 }
 
-                if (Application.isPlaying)
-                {
-                    Destroy(mat);
-                }
-                else
-                {
-                    DestroyImmediate(mat);
-                }
+                DestroyImmediateOrRuntime(mat);
             }
             _runtimeMaterials.Clear();
         }
