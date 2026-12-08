@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1ab86985a78d82244b0c676e7910939c, type: 3}
+  m_Name: Item_ky_sy_bong_dem_gang_tay
+  m_EditorClassIdentifier: Game.Unity::RPGWaifuPluzze.Unity.ItemConfig
+  itemId: ky_sy_bong_dem_gang_tay
+  displayName: "G\u0103ng Vu\u1ED1t K\u1EF5 S\u1EF9 B\xF3ng \u0110\xEAm"
+  icon: {fileID: 21300000, guid: 8aed192510212ba43ba08afc289c2b6a, type: 3}
+  rarity: 3
+  category: 1
+  equipSlot: 4
+  statSummary: "C\xF4ng +10%, T\u1EC9 l\u1EC7 ch\xED m\u1EA1ng +2%"
+  description: "Trang b\u1ECB b\u1ED9 K\u1EF5 S\u1EF9 B\xF3ng \u0110\xEAm (ch\u1EC9
+    s\u1ED1 T\u1EA0M)."
+  bonusHp: 0
+  bonusHpPercent: 0
+  bonusAtk: 0
+  bonusAtkPercent: 10
+  bonusDef: 0
+  bonusDefPercent: 0
+  bonusMana: 0
+  bonusCritDamage: 0
+  bonusSpeed: 0
+  bonusCritRate: 2
+  bonusDodge: 0
+  bonusPen: 0

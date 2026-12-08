@@ -2332,6 +2332,14 @@ MonoBehaviour:
     slotButton: {fileID: 1146057153}
     iconImage: {fileID: 679261342}
     rarityFrameImage: {fileID: 208230382}
+  - slot: 7
+    slotButton: {fileID: 1475964494}
+    iconImage: {fileID: 1194882907}
+    rarityFrameImage: {fileID: 344718999}
+  - slot: 8
+    slotButton: {fileID: 1550194469}
+    iconImage: {fileID: 1705521984}
+    rarityFrameImage: {fileID: 1963453517}
   expandStatsButton: {fileID: 129608320}
   expandStatsChevron: {fileID: 2139505911}
   statsPanelRoot: {fileID: 2025433401}

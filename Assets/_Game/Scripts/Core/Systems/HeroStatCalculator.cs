@@ -24,6 +24,10 @@ namespace RPGWaifuPluzze.Core
         public int bonusAtk;
         public float bonusAtkPercent;
         public int bonusDef;
+        // Các chỉ số mở rộng cho 2 bộ trang bị mới (Prompt 80 — mặc định 0, không ảnh hưởng đồ cũ)
+        public float bonusDefPercent;
+        public int bonusMana;
+        public int bonusCritDamage;
         public int bonusSpeed;
         public float bonusCritRate;
         public float bonusDodge;
@@ -78,6 +82,9 @@ namespace RPGWaifuPluzze.Core
             int sumFlatAtk = 0;
             float sumAtkPct = 0f;
             int sumFlatDef = 0;
+            float sumDefPct = 0f;
+            int sumFlatMana = 0;
+            int sumFlatCritDamage = 0;
             int sumFlatSpeed = 0;
             float sumFlatCrit = 0f;
             float sumFlatDodge = 0f;
@@ -93,6 +100,9 @@ namespace RPGWaifuPluzze.Core
                     sumFlatAtk += g.bonusAtk;
                     sumAtkPct += g.bonusAtkPercent;
                     sumFlatDef += g.bonusDef;
+                    sumDefPct += g.bonusDefPercent;
+                    sumFlatMana += g.bonusMana;
+                    sumFlatCritDamage += g.bonusCritDamage;
                     sumFlatSpeed += g.bonusSpeed;
                     sumFlatCrit += g.bonusCritRate;
                     sumFlatDodge += g.bonusDodge;
@@ -102,10 +112,14 @@ namespace RPGWaifuPluzze.Core
 
             int pctHp = (int)Math.Round(baseHp * (sumHpPct / 100.0), MidpointRounding.AwayFromZero);
             int pctAtk = (int)Math.Round(baseAtk * (sumAtkPct / 100.0), MidpointRounding.AwayFromZero);
+            // Tính % Thủ theo đúng quy tắc base-theo-level, RoundToInt, không cộng dồn
+            int pctDef = (int)Math.Round(baseDef * (sumDefPct / 100.0), MidpointRounding.AwayFromZero);
 
             int finalHp = Math.Max(0, baseHp + sumFlatHp + pctHp);
             int finalAtk = Math.Max(0, baseAtk + sumFlatAtk + pctAtk);
-            int finalDef = Math.Max(0, baseDef + sumFlatDef);
+            int finalDef = Math.Max(0, baseDef + sumFlatDef + pctDef);
+            int finalMana = Math.Max(0, baseLv1.mana + sumFlatMana);
+            int finalCritDamage = Math.Max(0, baseLv1.critDamage + sumFlatCritDamage);
             int finalSpeed = Math.Max(0, baseSpeed + sumFlatSpeed);
             float finalCrit = Math.Max(0f, baseCrit + sumFlatCrit);
             float finalDodge = Math.Max(0f, baseDodge + sumFlatDodge);
@@ -116,12 +130,12 @@ namespace RPGWaifuPluzze.Core
             return new ComputedHeroStats
             {
                 hp = finalHp,
-                mana = baseLv1.mana,
+                mana = finalMana,
                 attack = finalAtk,
                 defense = finalDef,
                 speed = finalSpeed,
                 critRate = finalCrit,
-                critDamage = baseLv1.critDamage,
+                critDamage = finalCritDamage,
                 dodge = finalDodge,
                 accuracy = baseLv1.accuracy,
                 pen = finalPen,

@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1ab86985a78d82244b0c676e7910939c, type: 3}
+  m_Name: Item_ky_sy_bong_dem_day_chuyen
+  m_EditorClassIdentifier: Game.Unity::RPGWaifuPluzze.Unity.ItemConfig
+  itemId: ky_sy_bong_dem_day_chuyen
+  displayName: "D\xE2y Chuy\u1EC1n K\u1EF5 S\u1EF9 B\xF3ng \u0110\xEAm"
+  icon: {fileID: 21300000, guid: b7110b15c1a44ac43af3a129fe71bdf4, type: 3}
+  rarity: 3
+  category: 1
+  equipSlot: 8
+  statSummary: "C\xF4ng +5%, HP +10%"
+  description: "Trang b\u1ECB b\u1ED9 K\u1EF5 S\u1EF9 B\xF3ng \u0110\xEAm (ch\u1EC9
+    s\u1ED1 T\u1EA0M)."
+  bonusHp: 0
+  bonusHpPercent: 10
+  bonusAtk: 0
+  bonusAtkPercent: 5
+  bonusDef: 0
+  bonusDefPercent: 0
+  bonusMana: 0
+  bonusCritDamage: 0
+  bonusSpeed: 0
+  bonusCritRate: 0
+  bonusDodge: 0
+  bonusPen: 0

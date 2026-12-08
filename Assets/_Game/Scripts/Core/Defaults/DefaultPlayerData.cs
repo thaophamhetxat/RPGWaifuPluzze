@@ -11,9 +11,86 @@ namespace RPGWaifuPluzze.Core
     /// </summary>
     public static class DefaultPlayerData
     {
+        // Danh sách 26 vật phẩm mới của Prompt 80 kèm số lượng khởi tạo TẠM (Thao chỉnh sau Play-test)
+        public static readonly (string itemId, int count)[] Prompt80StartingItemSeeds =
+        {
+            // 7 quặng nguyên liệu nâng cấp — TẠM 20 viên mỗi loại
+            ("quang_01_xanh_duong_vang", 20),
+            ("quang_02_do_dung_nham", 20),
+            ("quang_03_xanh_la_vang", 20),
+            ("quang_04_lua_bang", 20),
+            ("quang_05_tim_xanh_la", 20),
+            ("quang_06_tim_xanh_ngoc", 20),
+            ("quang_07_tim", 20),
+            // 7 trang bị Nữ Thần Tối Cao — TẠM 1 cái mỗi món
+            ("nu_than_toi_cao_mu", 1),
+            ("nu_than_toi_cao_ao", 1),
+            ("nu_than_toi_cao_gang_tay", 1),
+            ("nu_than_toi_cao_giay", 1),
+            ("nu_than_toi_cao_that_lung", 1),
+            ("nu_than_toi_cao_nhan", 1),
+            ("nu_than_toi_cao_day_chuyen", 1),
+            // 7 trang bị Kỵ Sỹ Bóng Đêm — TẠM 1 cái mỗi món
+            ("ky_sy_bong_dem_mu", 1),
+            ("ky_sy_bong_dem_giap", 1),
+            ("ky_sy_bong_dem_gang_tay", 1),
+            ("ky_sy_bong_dem_giay", 1),
+            ("ky_sy_bong_dem_that_lung", 1),
+            ("ky_sy_bong_dem_nhan", 1),
+            ("ky_sy_bong_dem_day_chuyen", 1),
+            // 3 tiêu hao + 2 tinh thể — TẠM: thuốc 5, sách 1, tinh thể 10
+            ("binh_thuoc_do", 5),
+            ("sach_ma_thuat_tim", 1),
+            ("sach_ma_thuat_vang", 1),
+            ("tinh_the_sao_cam", 10),
+            ("tinh_the_tim", 10)
+        };
+
+        /// <summary>
+        /// Migrate một lần cho save cũ: bổ sung 26 vật phẩm mới của Prompt 80 với số lượng TẠM nếu chưa có trong túi.
+        /// Không reset level, không làm mất đồ hay hero hiện có.
+        /// </summary>
+        public static bool EnsurePrompt80ItemsSeeded(PlayerSaveData save)
+        {
+            if (save == null) return false;
+            if (save.inventory == null) save.inventory = new InventoryData();
+            if (save.inventory.items == null) save.inventory.items = new List<InventoryItemData>();
+
+            bool modified = false;
+            List<InventoryItemData> items = save.inventory.items;
+            for (int i = 0; i < Prompt80StartingItemSeeds.Length; i++)
+            {
+                string targetId = Prompt80StartingItemSeeds[i].itemId;
+                int startCount = Prompt80StartingItemSeeds[i].count;
+                bool exists = false;
+                for (int j = 0; j < items.Count; j++)
+                {
+                    if (items[j] != null && string.Equals(items[j].itemId, targetId, System.StringComparison.Ordinal))
+                    {
+                        exists = true;
+                        break;
+                    }
+                }
+
+                if (!exists)
+                {
+                    items.Add(new InventoryItemData
+                    {
+                        itemId = targetId,
+                        count = startCount,
+                        enhance = 0,
+                        equipped = false
+                    });
+                    modified = true;
+                }
+            }
+
+            return modified;
+        }
+
         public static List<InventoryItemData> CreateStartingInventory()
         {
-            return new List<InventoryItemData>
+            var list = new List<InventoryItemData>
             {
                 new InventoryItemData { itemId = "thai_duong_than_kiem", count = 1, enhance = 9, equipped = false },
                 new InventoryItemData { itemId = "thanh_kiem", count = 1, enhance = 6, equipped = false },
@@ -48,6 +125,20 @@ namespace RPGWaifuPluzze.Core
                 new InventoryItemData { itemId = HeroStarProgression.ItemIdSwordsmanEmblem, count = HeroStarProgression.StartingMaterialCount, enhance = 0, equipped = false },
                 new InventoryItemData { itemId = HeroStarProgression.ItemIdBreakthroughBook, count = HeroStarProgression.StartingMaterialCount, enhance = 0, equipped = false }
             };
+
+            // TẠM (Prompt 80): cấp thêm 26 vật phẩm mới vào túi đồ khởi tạo
+            for (int i = 0; i < Prompt80StartingItemSeeds.Length; i++)
+            {
+                list.Add(new InventoryItemData
+                {
+                    itemId = Prompt80StartingItemSeeds[i].itemId,
+                    count = Prompt80StartingItemSeeds[i].count,
+                    enhance = 0,
+                    equipped = false
+                });
+            }
+
+            return list;
         }
 
         public static PlayerSaveData CreateNew()

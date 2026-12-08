@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1ab86985a78d82244b0c676e7910939c, type: 3}
+  m_Name: Item_quang_04_lua_bang
+  m_EditorClassIdentifier: Game.Unity::RPGWaifuPluzze.Unity.ItemConfig
+  itemId: quang_04_lua_bang
+  displayName: "Qu\u1EB7ng L\u1EEDa B\u0103ng"
+  icon: {fileID: 21300000, guid: 435c66d6f1c898946a87d49297d6f5b1, type: 3}
+  rarity: 0
+  category: 3
+  equipSlot: 0
+  statSummary: "Nguy\xEAn li\u1EC7u n\xE2ng c\u1EA5p"
+  description: "Nguy\xEAn li\u1EC7u n\xE2ng c\u1EA5p (T\u1EA0M)."
+  bonusHp: 0
+  bonusHpPercent: 0
+  bonusAtk: 0
+  bonusAtkPercent: 0
+  bonusDef: 0
+  bonusDefPercent: 0
+  bonusMana: 0
+  bonusCritDamage: 0
+  bonusSpeed: 0
+  bonusCritRate: 0
+  bonusDodge: 0
+  bonusPen: 0

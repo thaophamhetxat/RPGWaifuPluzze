@@ -327,15 +327,16 @@ namespace RPGWaifuPluzze.Unity
                 return BagEquipSlot.Weapon;
             }
 
-            switch (iconFileName.ToLowerInvariant())
-            {
-                case "helmet_256.png": return BagEquipSlot.Helm;
-                case "armor_256.png": return BagEquipSlot.Chest;
-                case "gauntlet_256.png": return BagEquipSlot.Gloves;
-                case "boots_256.png": return BagEquipSlot.Boots;
-                case "ring_256.png": return BagEquipSlot.Ring;
-                default: return BagEquipSlot.Weapon;
-            }
+            // Hỗ trợ nhận diện ô mặc định cho cả đồ cũ lẫn 2 bộ trang bị mới (Thắt lưng / Dây chuyền)
+            string lower = iconFileName.ToLowerInvariant();
+            if (lower.Contains("that_lung") || lower.Contains("belt")) return BagEquipSlot.Belt;
+            if (lower.Contains("day_chuyen") || lower.Contains("amulet")) return BagEquipSlot.Amulet;
+            if (lower.Contains("helmet") || lower.Contains("_mu")) return BagEquipSlot.Helm;
+            if (lower.Contains("armor") || lower.Contains("_ao") || lower.Contains("_giap")) return BagEquipSlot.Chest;
+            if (lower.Contains("gauntlet") || lower.Contains("gang_tay")) return BagEquipSlot.Gloves;
+            if (lower.Contains("boots") || lower.Contains("_giay")) return BagEquipSlot.Boots;
+            if (lower.Contains("ring") || lower.Contains("_nhan")) return BagEquipSlot.Ring;
+            return BagEquipSlot.Weapon;
         }
 
         private void Awake()
@@ -344,6 +345,13 @@ namespace RPGWaifuPluzze.Unity
             {
                 _currentHeroModel = heroRoot.GetChild(0).gameObject;
                 _stageHeroModel = _currentHeroModel;
+            }
+            // Bảo đảm save cũ mở trực tiếp màn Bag vẫn nhận đủ 26 vật phẩm mới của Prompt 80
+            if (GameRoot.Instance != null && GameRoot.Instance.SaveData != null &&
+                DefaultPlayerData.EnsurePrompt80ItemsSeeded(GameRoot.Instance.SaveData))
+            {
+                if (GameRoot.Instance.AutoSaveRunner != null) GameRoot.Instance.AutoSaveRunner.SaveNow();
+                else if (GameRoot.Instance.SaveService != null) GameRoot.Instance.SaveService.Save(GameRoot.Instance.SaveData);
             }
             RebuildItemsFromSave();
             EnsureEquipSlotsAssigned();

@@ -21,6 +21,10 @@ namespace RPGWaifuPluzze.Unity
         public int bonusAtk;
         public float bonusAtkPercent;
         public int bonusDef;
+        // 3 trường bonus tối thiểu cho 2 bộ trang bị mới (Prompt 80 — mặc định 0)
+        public float bonusDefPercent;
+        public int bonusMana;
+        public int bonusCritDamage;
         public int bonusSpeed;
         public float bonusCritRate;
         public float bonusDodge;
@@ -35,6 +39,9 @@ namespace RPGWaifuPluzze.Unity
                 bonusAtk = bonusAtk,
                 bonusAtkPercent = bonusAtkPercent,
                 bonusDef = bonusDef,
+                bonusDefPercent = bonusDefPercent,
+                bonusMana = bonusMana,
+                bonusCritDamage = bonusCritDamage,
                 bonusSpeed = bonusSpeed,
                 bonusCritRate = bonusCritRate,
                 bonusDodge = bonusDodge,

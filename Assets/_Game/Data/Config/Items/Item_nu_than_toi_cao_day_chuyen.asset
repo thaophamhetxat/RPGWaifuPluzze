@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1ab86985a78d82244b0c676e7910939c, type: 3}
+  m_Name: Item_nu_than_toi_cao_day_chuyen
+  m_EditorClassIdentifier: Game.Unity::RPGWaifuPluzze.Unity.ItemConfig
+  itemId: nu_than_toi_cao_day_chuyen
+  displayName: "D\xE2y Chuy\u1EC1n N\u1EEF Th\u1EA7n T\u1ED1i Cao"
+  icon: {fileID: 21300000, guid: 0f37649ed58d2c34db7a1c9532bb82c6, type: 3}
+  rarity: 3
+  category: 1
+  equipSlot: 8
+  statSummary: "Mana t\u1ED1i \u0111a +50, HP +5%"
+  description: "Trang b\u1ECB b\u1ED9 N\u1EEF Th\u1EA7n T\u1ED1i Cao (ch\u1EC9 s\u1ED1
+    T\u1EA0M)."
+  bonusHp: 0
+  bonusHpPercent: 5
+  bonusAtk: 0
+  bonusAtkPercent: 0
+  bonusDef: 0
+  bonusDefPercent: 0
+  bonusMana: 50
+  bonusCritDamage: 0
+  bonusSpeed: 0
+  bonusCritRate: 0
+  bonusDodge: 0
+  bonusPen: 0
