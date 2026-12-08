@@ -36,13 +36,19 @@ namespace RPGWaifuPluzze.Core
 
             if (!IsHeroOwned(heroes, HeroIds.RebelClause))
             {
-                heroes.ownedHeroes.Add(new HeroSaveData { heroId = HeroIds.RebelClause, level = 4, exp = 0 });
+                heroes.ownedHeroes.Add(new HeroSaveData { heroId = HeroIds.RebelClause, level = 4, exp = 0, stars = HeroStarProgression.DefaultStars });
                 modified = true;
             }
 
             if (!IsHeroOwned(heroes, HeroIds.Isaiah))
             {
-                heroes.ownedHeroes.Add(new HeroSaveData { heroId = HeroIds.Isaiah, level = 1, exp = 0 });
+                heroes.ownedHeroes.Add(new HeroSaveData { heroId = HeroIds.Isaiah, level = 1, exp = 0, stars = HeroStarProgression.DefaultStars });
+                modified = true;
+            }
+
+            // Migrate một lần cho save cũ chưa có field stars (không reset level hoặc mất hero)
+            if (HeroStarProgression.MigrateHeroStars(save))
+            {
                 modified = true;
             }
 

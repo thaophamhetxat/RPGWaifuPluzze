@@ -40,7 +40,13 @@ namespace RPGWaifuPluzze.Core
                 new InventoryItemData { itemId = "dao_ban_rong_uon_cong", count = 1, enhance = 0, equipped = false },
                 new InventoryItemData { itemId = "quyen_truong_hac_am", count = 1, enhance = 0, equipped = false },
                 new InventoryItemData { itemId = "potion_mana", count = 5, enhance = 0, equipped = false },
-                new InventoryItemData { itemId = "peach_hp", count = 3, enhance = 0, equipped = false }
+                new InventoryItemData { itemId = "peach_hp", count = 3, enhance = 0, equipped = false },
+                // TẠM: 5 nguyên liệu nâng sao / đột phá khởi tạo mỗi loại 10 để test
+                new InventoryItemData { itemId = HeroStarProgression.ItemIdStarStone, count = HeroStarProgression.StartingMaterialCount, enhance = 0, equipped = false },
+                new InventoryItemData { itemId = HeroStarProgression.ItemIdHighSoulStone, count = HeroStarProgression.StartingMaterialCount, enhance = 0, equipped = false },
+                new InventoryItemData { itemId = HeroStarProgression.ItemIdBreakthroughStone, count = HeroStarProgression.StartingMaterialCount, enhance = 0, equipped = false },
+                new InventoryItemData { itemId = HeroStarProgression.ItemIdSwordsmanEmblem, count = HeroStarProgression.StartingMaterialCount, enhance = 0, equipped = false },
+                new InventoryItemData { itemId = HeroStarProgression.ItemIdBreakthroughBook, count = HeroStarProgression.StartingMaterialCount, enhance = 0, equipped = false }
             };
         }
 
@@ -64,8 +70,8 @@ namespace RPGWaifuPluzze.Core
                     hallHeroId = HeroIds.RebelClause,
                     ownedHeroes = new List<HeroSaveData>
                     {
-                        new HeroSaveData { heroId = HeroIds.RebelClause, level = 4, exp = 0 },
-                        new HeroSaveData { heroId = HeroIds.Isaiah, level = 1, exp = 0 }
+                        new HeroSaveData { heroId = HeroIds.RebelClause, level = 4, exp = 0, stars = HeroStarProgression.DefaultStars },
+                        new HeroSaveData { heroId = HeroIds.Isaiah, level = 1, exp = 0, stars = HeroStarProgression.DefaultStars }
                     },
                     formationHeroIds = new List<string>
                     {

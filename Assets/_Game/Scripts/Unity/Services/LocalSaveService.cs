@@ -42,7 +42,10 @@ namespace RPGWaifuPluzze.Unity
             bool seededInventory = EnsureInventorySeeded(data);
             bool seededHeroes = HeroFormationService.EnsureOwnedHeroesAndFormation(data);
             bool migratedEquip = HeroStatCalculator.MigrateEquippedHeroIds(data);
-            if (seededInventory || seededHeroes || migratedEquip)
+            // Migrate một lần cho save cũ: gán 3 sao mặc định nếu thiếu field stars và bổ sung 5 nguyên liệu mới nếu chưa có
+            bool migratedStars = HeroStarProgression.MigrateHeroStars(data);
+            bool seededStarMaterials = HeroStarProgression.EnsureStarBreakthroughMaterialsSeeded(data);
+            if (seededInventory || seededHeroes || migratedEquip || migratedStars || seededStarMaterials)
             {
                 Save(data);
             }

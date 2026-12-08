@@ -11,6 +11,7 @@ namespace RPGWaifuPluzze.Unity
         public GameObject facialPrefab;
         public CostumeConfig[] costumes;
         public Sprite fallbackPortrait;
-        public int starCount = 4;
+        // Mặc định 3 sao theo quy tắc nâng sao
+        public int starCount = 3;
     }
 }

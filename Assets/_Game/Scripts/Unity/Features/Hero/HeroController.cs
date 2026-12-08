@@ -9,9 +9,8 @@ using UnityEngine.UI;
 namespace RPGWaifuPluzze.Unity
 {
     /// <summary>
-    /// Controls the Hero screen (Hero.unity): manages tabs (Anh hùng / Đội hình / Nâng cấp / Kỹ năng),
-    /// shared header & detail stage, back-button tab behavior, camera/hero framing per tab,
-    /// drag-rotate toggling, and crisp procedural sprites for cards, formation, upgrade, and skills UI.
+    /// Điều khiển màn Anh hùng (Hero.unity): quản lý 5 tab (Anh hùng / Đội hình / Nâng cấp / Kỹ năng / Nâng sao),
+    /// thanh tab cuộn ngang, nâng cấp thường & đột phá theo giới hạn cấp của sao, nâng sao và khung viền theo sao.
     /// </summary>
     [ExecuteAlways]
     public class HeroController : MonoBehaviour
@@ -19,13 +18,22 @@ namespace RPGWaifuPluzze.Unity
         private static readonly Color GoldColor = new Color32(0xDE, 0xBA, 0x6A, 255);
         private static readonly Color MutedTabColor = new Color32(0xBD, 0xB4, 0xA2, 255);
         private static readonly Color InsufficientMaterialColor = new Color32(0xF0, 0x78, 0x6E, 255);
+        private static readonly Color SuccessFeedbackColor = new Color32(0x4C, 0xE0, 0x7A, 255);
+        private static readonly Color StarDimColor = new Color32(72, 68, 82, 210);
+        private static readonly Color StarPreviewColor = new Color32(150, 224, 255, 255);
+        private static readonly Color SlotNormalBorderColor = new Color32(0xDE, 0xBA, 0x6A, 255);
+
+        // Màu khung viền thẻ hero dự phòng nếu sprite khung chưa gán (3* xanh lá, 4* xanh nước, 5* tím, 6* cam)
+        private static readonly Color FrameColor3Star = new Color32(52, 198, 88, 255);
+        private static readonly Color FrameColor4Star = new Color32(56, 138, 245, 255);
+        private static readonly Color FrameColor5Star = new Color32(176, 78, 242, 255);
+        private static readonly Color FrameColor6Star = new Color32(245, 166, 35, 255);
 
         // SỐ LIỆU TẠM (Prompt 75 — Thao chỉnh sau khi Play-test):
-        // Phí 1 cấp = 1.200 Vàng + 1 Linh thạch mỗi loại; TĂNG NHANH tối đa 5 cấp.
+        // Phí 1 cấp nâng cấp thường = 1.200 Vàng + 1 Linh thạch mỗi loại; TĂNG NHANH tối đa 5 cấp.
         public const int UpgradeGoldCostPerLevel = 1200;
         public const int UpgradeStoneCostPerLevel = 1;
         public const int UpgradeQuickMaxLevels = 5;
-        public const int UpgradeMaxLevelCap = 30;
         public static readonly string[] UpgradeStoneItemIds =
         {
             "linh_thach_ha_pham_256",
@@ -45,8 +53,14 @@ namespace RPGWaifuPluzze.Unity
         [SerializeField] private GameObject detailStageContent;
         [SerializeField] private GameObject upgradeTabContent;
         [SerializeField] private GameObject skillsTabContent;
+        [SerializeField] private GameObject starUpgradeTabContent;
         [SerializeField] private TMP_Text headerTitleText;
         [SerializeField] private RectTransform tabBarRect;
+        [SerializeField] private ScrollRect tabBarScrollRect;
+        [SerializeField] private RectTransform tabBarViewportRect;
+        [SerializeField] private RectTransform tabBarContentRect;
+        [SerializeField] private GameObject tabBarRightHintArrow;
+        [SerializeField] private Button tabBarRightHintButton;
         [SerializeField] private Button backButton;
         [SerializeField] private Button outfitButton;
         [SerializeField] private Button expandStatsButton;
@@ -184,6 +198,45 @@ namespace RPGWaifuPluzze.Unity
         [SerializeField] private BagProceduralGraphic hallHeroButtonGraphic;
         [SerializeField] private Image hallHeroIconImage;
 
+        [Header("Khung Viền Thẻ Hero Theo Sao (Prompt 79)")]
+        [SerializeField] private Sprite cardFrame3StarSprite;
+        [SerializeField] private Sprite cardFrame4StarSprite;
+        [SerializeField] private Sprite cardFrame5StarSprite;
+        [SerializeField] private Sprite cardFrame6StarSprite;
+
+        [Header("Tab Nâng Sao UI (Prompt 79)")]
+        [SerializeField] private Image[] starUpgradeStageStars;
+        [SerializeField] private Image[] starUpgradeCurrentRowStars;
+        [SerializeField] private Image[] starUpgradeNextRowStars;
+        [SerializeField] private Image starUpgradeArrowImage;
+        [SerializeField] private TMP_Text starUpgradeCapText;
+        [SerializeField] private TMP_Text[] starUpgradeStatRowTexts;
+        [SerializeField] private Image[] starUpgradeMaterialIcons;
+        [SerializeField] private Image[] starUpgradeMaterialBorders;
+        [SerializeField] private TMP_Text[] starUpgradeMaterialQtyTexts;
+        [SerializeField] private TMP_Text starUpgradeGoldCostText;
+        [SerializeField] private Button starUpgradeActionButton;
+        [SerializeField] private TMP_Text starUpgradeActionButtonLabel;
+        [SerializeField] private BagProceduralGraphic starUpgradeActionButtonGraphic;
+        [SerializeField] private TMP_Text starUpgradeHintText;
+
+        [Header("Tab Nâng Cấp — Chế Độ Đột Phá UI (Prompt 79)")]
+        [SerializeField] private GameObject upgradeNormalMaterialsPanel;
+        [SerializeField] private GameObject upgradeMaxCapBadge;
+        [SerializeField] private TMP_Text upgradeBreakthroughCapSubText;
+        [SerializeField] private GameObject breakthroughNeedStarPanel;
+        [SerializeField] private TMP_Text breakthroughNeedStarTitleText;
+        [SerializeField] private TMP_Text breakthroughNeedStarSubText;
+        [SerializeField] private Button breakthroughGoToStarTabButton;
+        [SerializeField] private GameObject breakthroughMaterialsPanel;
+        [SerializeField] private Image[] breakthroughMaterialIcons;
+        [SerializeField] private Image[] breakthroughMaterialBorders;
+        [SerializeField] private TMP_Text[] breakthroughMaterialQtyTexts;
+        [SerializeField] private TMP_Text breakthroughGoldCostText;
+        [SerializeField] private Button breakthroughActionButton;
+        [SerializeField] private TMP_Text breakthroughActionButtonLabel;
+        [SerializeField] private BagProceduralGraphic breakthroughActionButtonGraphic;
+
         private static bool _persistedStatsExpanded;
         private bool _isStatsExpanded;
         private int _selectedSkillIndex;
@@ -191,6 +244,8 @@ namespace RPGWaifuPluzze.Unity
         private Sprite _selectedSkillRingSprite;
         private Sprite _unselectedSkillRingSprite;
         private Sprite _lockedSkillRingSprite;
+        private Sprite _cachedStarSprite;
+        private Sprite _cachedRightArrowSprite;
 
         private readonly List<Texture2D> _runtimeTextures = new List<Texture2D>();
         private readonly List<Sprite> _runtimeSprites = new List<Sprite>();
@@ -223,8 +278,32 @@ namespace RPGWaifuPluzze.Unity
         public GameObject DetailStageContent => detailStageContent;
         public GameObject UpgradeTabContent => upgradeTabContent;
         public GameObject SkillsTabContent => skillsTabContent;
+        public GameObject StarUpgradeTabContent => starUpgradeTabContent;
         public TMP_Text HeaderTitleText => headerTitleText;
         public RectTransform TabBarRect => tabBarRect;
+        public ScrollRect TabBarScrollRect => tabBarScrollRect;
+        public RectTransform TabBarViewportRect => tabBarViewportRect;
+        public RectTransform TabBarContentRect => tabBarContentRect;
+        public GameObject TabBarRightHintArrow => tabBarRightHintArrow;
+        public Button StarUpgradeActionButton => starUpgradeActionButton;
+        public TMP_Text StarUpgradeHintText => starUpgradeHintText;
+        public TMP_Text StarUpgradeCapText => starUpgradeCapText;
+        public TMP_Text[] StarUpgradeMaterialQtyTexts => starUpgradeMaterialQtyTexts;
+        public TMP_Text StarUpgradeGoldCostText => starUpgradeGoldCostText;
+        public TMP_Text[] StarUpgradeStatRowTexts => starUpgradeStatRowTexts;
+        public GameObject UpgradeNormalMaterialsPanel => upgradeNormalMaterialsPanel;
+        public GameObject UpgradeMaxCapBadge => upgradeMaxCapBadge;
+        public GameObject BreakthroughNeedStarPanel => breakthroughNeedStarPanel;
+        public TMP_Text BreakthroughNeedStarTitleText => breakthroughNeedStarTitleText;
+        public Button BreakthroughGoToStarTabButton => breakthroughGoToStarTabButton;
+        public GameObject BreakthroughMaterialsPanel => breakthroughMaterialsPanel;
+        public TMP_Text[] BreakthroughMaterialQtyTexts => breakthroughMaterialQtyTexts;
+        public TMP_Text BreakthroughGoldCostText => breakthroughGoldCostText;
+        public Button BreakthroughActionButton => breakthroughActionButton;
+        public Sprite CardFrame3StarSprite => cardFrame3StarSprite;
+        public Sprite CardFrame4StarSprite => cardFrame4StarSprite;
+        public Sprite CardFrame5StarSprite => cardFrame5StarSprite;
+        public Sprite CardFrame6StarSprite => cardFrame6StarSprite;
         public Button BackButton => backButton;
         public Button OutfitButton => outfitButton;
         public Button ExpandStatsButton => expandStatsButton;
@@ -280,6 +359,8 @@ namespace RPGWaifuPluzze.Unity
                 _isStatsExpanded = _persistedStatsExpanded;
                 BindFormationButtons();
                 BindUpgradeButtons();
+                BindStarAndBreakthroughButtons();
+                BindTabBarScrollEvents();
                 BindSkillSlotButtons();
                 BindHallHeroButton();
 
@@ -287,6 +368,13 @@ namespace RPGWaifuPluzze.Unity
                 if (save != null)
                 {
                     HeroFormationService.EnsureOwnedHeroesAndFormation(save);
+                    // Bảo đảm save cũ có sao hợp lệ (3..6) và đủ 5 nguyên liệu mới khi mở thẳng màn Hero
+                    bool migratedStars = HeroStarProgression.MigrateHeroStars(save);
+                    bool seededMats = HeroStarProgression.EnsureStarBreakthroughMaterialsSeeded(save);
+                    if (migratedStars || seededMats)
+                    {
+                        PersistSaveNow(save);
+                    }
                 }
 
                 string initialHeroId = GameRoot.Instance != null ? GameRoot.Instance.SelectedHeroId : null;
@@ -443,15 +531,75 @@ namespace RPGWaifuPluzze.Unity
             }
         }
 
+        public void BindStarAndBreakthroughButtons()
+        {
+            if (starUpgradeActionButton != null)
+            {
+                starUpgradeActionButton.onClick.RemoveListener(OnStarUpgradeClicked);
+                starUpgradeActionButton.onClick.AddListener(OnStarUpgradeClicked);
+            }
+
+            if (breakthroughActionButton != null)
+            {
+                breakthroughActionButton.onClick.RemoveListener(OnBreakthroughClicked);
+                breakthroughActionButton.onClick.AddListener(OnBreakthroughClicked);
+            }
+
+            if (breakthroughGoToStarTabButton != null)
+            {
+                breakthroughGoToStarTabButton.onClick.RemoveListener(SelectStarUpgradeTab);
+                breakthroughGoToStarTabButton.onClick.AddListener(SelectStarUpgradeTab);
+            }
+        }
+
+        private void BindTabBarScrollEvents()
+        {
+            if (tabBarScrollRect != null)
+            {
+                tabBarScrollRect.onValueChanged.RemoveListener(OnTabBarScrolled);
+                tabBarScrollRect.onValueChanged.AddListener(OnTabBarScrolled);
+            }
+
+            if (tabBarRightHintButton != null)
+            {
+                tabBarRightHintButton.onClick.RemoveListener(OnTabBarRightHintClicked);
+                tabBarRightHintButton.onClick.AddListener(OnTabBarRightHintClicked);
+            }
+        }
+
+        private void OnTabBarScrolled(Vector2 _)
+        {
+            UpdateTabBarRightHintArrow();
+        }
+
+        private void OnTabBarRightHintClicked()
+        {
+            if (tabBarScrollRect == null) return;
+            tabBarScrollRect.StopMovement();
+            tabBarScrollRect.horizontalNormalizedPosition = 1f;
+            UpdateTabBarRightHintArrow();
+        }
+
+        private void OnStarUpgradeClicked()
+        {
+            TryStarUpgradeSelectedHero();
+        }
+
+        private void OnBreakthroughClicked()
+        {
+            TryBreakthroughSelectedHero();
+        }
+
         public void SelectHeroTab() => SelectTab(0);
         public void SelectFormationTab() => SelectTab(1);
         public void SelectUpgradeTab() => SelectTab(2);
         public void SelectSkillsTab() => SelectTab(3);
+        public void SelectStarUpgradeTab() => SelectTab(4);
 
         public void SelectTab(int tabIndex)
         {
-            // B25: all 4 tabs (0 Anh hùng, 1 Đội hình, 2 Nâng cấp, 3 Kỹ năng) are active.
-            if (tabIndex < 0 || tabIndex > 3)
+            // B25 + Prompt 79: toàn bộ 5 tab (0 Anh hùng, 1 Đội hình, 2 Nâng cấp, 3 Kỹ năng, 4 Nâng sao).
+            if (tabIndex < 0 || tabIndex > 4)
             {
                 return;
             }
@@ -461,28 +609,22 @@ namespace RPGWaifuPluzze.Unity
             bool isFormationTab = (tabIndex == 1);
             bool isUpgradeTab = (tabIndex == 2);
             bool isSkillsTab = (tabIndex == 3);
-            bool isDetailTab = (tabIndex == 2 || tabIndex == 3);
+            bool isStarUpgradeTab = (tabIndex == 4);
+            bool isDetailTab = (tabIndex == 2 || tabIndex == 3 || tabIndex == 4);
 
             if (heroTabContent != null) heroTabContent.SetActive(isHeroTab);
             if (formationTabContent != null) formationTabContent.SetActive(isFormationTab);
             if (detailStageContent != null) detailStageContent.SetActive(isDetailTab);
             if (upgradeTabContent != null) upgradeTabContent.SetActive(isUpgradeTab);
             if (skillsTabContent != null) skillsTabContent.SetActive(isSkillsTab);
+            if (starUpgradeTabContent != null) starUpgradeTabContent.SetActive(isStarUpgradeTab);
 
-            // Pills visible on Anh hùng / Nâng cấp / Kỹ năng; hidden on Đội hình.
+            // Pill tiền tệ hiện trên Anh hùng / Nâng cấp / Kỹ năng / Nâng sao; ẩn trên Đội hình.
             if (currencyPillsRoot != null) currencyPillsRoot.SetActive(!isFormationTab);
-            // Drag rotate only active on Anh hùng.
+            // Kéo xoay nhân vật chỉ bật ở tab Anh hùng.
             if (heroDragZone != null) heroDragZone.SetActive(isHeroTab);
 
-            if (headerTitleText != null)
-            {
-                headerTitleText.text = tabIndex switch
-                {
-                    2 => "NÂNG CẤP",
-                    3 => "KỸ NĂNG",
-                    _ => "ANH HÙNG"
-                };
-            }
+            UpdateHeaderTitleForCurrentTab();
 
             if (tabBarRect != null)
             {
@@ -512,6 +654,7 @@ namespace RPGWaifuPluzze.Unity
 
             UpdateTabVisuals();
             ApplyStatsPanelState();
+            ScrollTabIntoView(tabIndex);
 
             if (Application.isPlaying)
             {
@@ -537,12 +680,134 @@ namespace RPGWaifuPluzze.Unity
                     {
                         RefreshSkillsForHero();
                     }
+                    if (isStarUpgradeTab && heroConfig != null)
+                    {
+                        RefreshStarUpgradeTabUI();
+                    }
                 }
             }
-            else if (isUpgradeTab && heroConfig != null)
+            else
             {
-                RefreshUpgradeTabUI();
+                if (isUpgradeTab && heroConfig != null)
+                {
+                    RefreshUpgradeTabUI();
+                }
+                if (isStarUpgradeTab && heroConfig != null)
+                {
+                    RefreshStarUpgradeTabUI();
+                }
             }
+        }
+
+        private void UpdateHeaderTitleForCurrentTab()
+        {
+            if (headerTitleText == null) return;
+
+            if (activeTabIndex == 2)
+            {
+                headerTitleText.text = IsSelectedHeroInBreakthroughUiMode() ? "ĐỘT PHÁ" : "NÂNG CẤP";
+                return;
+            }
+
+            headerTitleText.text = activeTabIndex switch
+            {
+                3 => "KỸ NĂNG",
+                4 => "NÂNG SAO",
+                _ => "ANH HÙNG"
+            };
+        }
+
+        private bool IsSelectedHeroInBreakthroughUiMode()
+        {
+            HeroSaveData owned = GetSelectedOwnedHeroSave();
+            if (owned == null) return false;
+            HeroUpgradeMode mode = HeroStarProgression.GetUpgradeMode(Mathf.Max(1, owned.level), owned.stars);
+            return mode == HeroUpgradeMode.NeedStarForBreakthrough || mode == HeroUpgradeMode.ReadyForBreakthrough;
+        }
+
+        /// <summary>
+        /// Tự cuộn thanh tab ngang để nút tab đang chọn nằm gọn trong vùng nhìn thấy.
+        /// </summary>
+        public void ScrollTabIntoView(int tabIndex)
+        {
+            if (tabBarScrollRect == null || tabBarContentRect == null)
+            {
+                UpdateTabBarRightHintArrow();
+                return;
+            }
+
+            tabBarScrollRect.StopMovement();
+
+            float viewW = tabBarViewportRect != null && tabBarViewportRect.rect.width > 1f
+                ? tabBarViewportRect.rect.width
+                : (tabBarScrollRect.GetComponent<RectTransform>() != null && tabBarScrollRect.GetComponent<RectTransform>().rect.width > 1f
+                    ? tabBarScrollRect.GetComponent<RectTransform>().rect.width
+                    : 984f);
+            float contentW = tabBarContentRect.rect.width > 1f
+                ? tabBarContentRect.rect.width
+                : tabBarContentRect.sizeDelta.x;
+            float maxScroll = Mathf.Max(0f, contentW - viewW);
+
+            if (maxScroll <= 0.5f)
+            {
+                tabBarContentRect.anchoredPosition = new Vector2(0f, tabBarContentRect.anchoredPosition.y);
+                UpdateTabBarRightHintArrow();
+                return;
+            }
+
+            float btnLeft;
+            float btnRight;
+            if (tabButtons != null && tabIndex >= 0 && tabIndex < tabButtons.Length && tabButtons[tabIndex] != null)
+            {
+                RectTransform btnRt = tabButtons[tabIndex].GetComponent<RectTransform>();
+                btnLeft = btnRt != null ? btnRt.anchoredPosition.x : tabIndex * 249f;
+                btnRight = btnLeft + (btnRt != null ? btnRt.sizeDelta.x : 237f);
+            }
+            else
+            {
+                btnLeft = tabIndex * 249f;
+                btnRight = btnLeft + 237f;
+            }
+
+            float currentLeft = Mathf.Clamp(-tabBarContentRect.anchoredPosition.x, 0f, maxScroll);
+            float targetLeft = currentLeft;
+            if (btnLeft < currentLeft)
+            {
+                targetLeft = btnLeft;
+            }
+            else if (btnRight > currentLeft + viewW)
+            {
+                targetLeft = btnRight - viewW;
+            }
+
+            targetLeft = Mathf.Clamp(targetLeft, 0f, maxScroll);
+            tabBarContentRect.anchoredPosition = new Vector2(-targetLeft, tabBarContentRect.anchoredPosition.y);
+            UpdateTabBarRightHintArrow();
+        }
+
+        private void UpdateTabBarRightHintArrow()
+        {
+            if (tabBarRightHintArrow == null) return;
+
+            bool tabBarVisible = tabBarRect == null || tabBarRect.gameObject.activeSelf;
+            if (!tabBarVisible || tabBarScrollRect == null || tabBarContentRect == null)
+            {
+                tabBarRightHintArrow.SetActive(false);
+                return;
+            }
+
+            float viewW = tabBarViewportRect != null && tabBarViewportRect.rect.width > 1f
+                ? tabBarViewportRect.rect.width
+                : 984f;
+            float contentW = tabBarContentRect.rect.width > 1f
+                ? tabBarContentRect.rect.width
+                : tabBarContentRect.sizeDelta.x;
+            float maxScroll = Mathf.Max(0f, contentW - viewW);
+            float currentLeft = Mathf.Clamp(-tabBarContentRect.anchoredPosition.x, 0f, maxScroll);
+
+            // Ẩn mũi tên khi đã kéo sát mép phải (còn <= 8px)
+            bool showArrow = maxScroll > 8f && currentLeft < maxScroll - 8f;
+            tabBarRightHintArrow.SetActive(showArrow);
         }
 
         public void ToggleStatsPanel()
@@ -580,6 +845,8 @@ namespace RPGWaifuPluzze.Unity
             {
                 tabBarRect.gameObject.SetActive(!showExpandedOnHero);
             }
+
+            UpdateTabBarRightHintArrow();
 
             if (expandStatsChevron != null)
             {
@@ -856,8 +1123,18 @@ namespace RPGWaifuPluzze.Unity
             TMP_Text levelTxt = levelTf != null ? levelTf.GetComponent<TMP_Text>() : null;
             if (levelTxt != null)
             {
-                levelTxt.text = $"Lv {Mathf.Max(1, heroSave.level)}";
+                levelTxt.text = $"Lv {Mathf.Max(1, heroSave != null ? heroSave.level : 1)}";
+                // Đảm bảo số level nằm gọn bên phải hàng sao, không đè khi hiển thị 5–6 sao
+                RectTransform lvlRt = levelTxt.rectTransform;
+                lvlRt.anchoredPosition = new Vector2(106f, -206f);
+                lvlRt.sizeDelta = new Vector2(64f, 30f);
+                levelTxt.alignment = TextAlignmentOptions.Right;
             }
+
+            // Cập nhật khung viền thẻ hero + số sao hiển thị theo sao thật trong save
+            int stars = HeroStarProgression.ClampStars(heroSave != null ? heroSave.stars : HeroStarProgression.DefaultStars);
+            ApplyCardStarFrame(cardGo, stars);
+            ApplyCardStarIcons(cardGo, stars);
 
             Transform portraitContainer = cardGo.transform.Find("Portrait");
             if (portraitContainer != null)
@@ -889,6 +1166,112 @@ namespace RPGWaifuPluzze.Unity
                 }
                 nameTxt.text = entry.heroConfig.displayName;
             }
+        }
+
+        private void ApplyCardStarFrame(GameObject cardGo, int stars)
+        {
+            Transform frameTf = cardGo.transform.Find("RarityFrame");
+            Image frameImg = frameTf != null ? frameTf.GetComponent<Image>() : null;
+            if (frameImg == null) return;
+
+            Sprite starFrameSprite = GetStarFrameSprite(stars);
+            if (starFrameSprite != null)
+            {
+                frameImg.sprite = starFrameSprite;
+                frameImg.type = Image.Type.Sliced;
+                frameImg.color = Color.white;
+            }
+            else
+            {
+                // Dự phòng đổi màu viền nếu chưa gán sprite khung trong Inspector
+                frameImg.color = GetStarFrameFallbackColor(stars);
+            }
+        }
+
+        private Sprite GetStarFrameSprite(int stars)
+        {
+            return HeroStarProgression.ClampStars(stars) switch
+            {
+                3 => cardFrame3StarSprite,
+                4 => cardFrame4StarSprite,
+                5 => cardFrame5StarSprite,
+                6 => cardFrame6StarSprite,
+                _ => cardFrame3StarSprite
+            };
+        }
+
+        private static Color GetStarFrameFallbackColor(int stars)
+        {
+            return HeroStarProgression.ClampStars(stars) switch
+            {
+                3 => FrameColor3Star,
+                4 => FrameColor4Star,
+                5 => FrameColor5Star,
+                6 => FrameColor6Star,
+                _ => FrameColor3Star
+            };
+        }
+
+        private void ApplyCardStarIcons(GameObject cardGo, int stars)
+        {
+            if (_cachedStarSprite == null)
+            {
+                _cachedStarSprite = CreateStarSprite(64, 64);
+            }
+
+            // Sắp xếp lại hàng sao sao cho vừa khít tới 6 sao mà không đè chữ Lv
+            float starSize = stars >= 6 ? 14f : (stars == 5 ? 16f : 18f);
+            float starStep = stars >= 6 ? 15f : (stars == 5 ? 17f : 20f);
+            float starY = stars >= 6 ? -212f : -210f;
+
+            Transform templateStar = cardGo.transform.Find("Star_0");
+            for (int i = 0; i < HeroStarProgression.MaxStars; i++)
+            {
+                string starName = $"Star_{i}";
+                Transform starTf = cardGo.transform.Find(starName);
+                if (starTf == null && templateStar != null)
+                {
+                    GameObject extraStar = Instantiate(templateStar.gameObject, cardGo.transform, false);
+                    extraStar.name = starName;
+                    starTf = extraStar.transform;
+                }
+                if (starTf == null) continue;
+
+                bool active = i < stars;
+                starTf.gameObject.SetActive(active);
+                if (!active) continue;
+
+                RectTransform starRt = starTf as RectTransform;
+                if (starRt != null)
+                {
+                    starRt.anchorMin = new Vector2(0f, 1f);
+                    starRt.anchorMax = new Vector2(0f, 1f);
+                    starRt.pivot = new Vector2(0f, 1f);
+                    starRt.anchoredPosition = new Vector2(12f + i * starStep, starY);
+                    starRt.sizeDelta = new Vector2(starSize, starSize);
+                }
+
+                Image starImg = starTf.GetComponent<Image>();
+                if (starImg != null)
+                {
+                    if (_cachedStarSprite != null) starImg.sprite = _cachedStarSprite;
+                    starImg.type = Image.Type.Simple;
+                    starImg.preserveAspect = true;
+                    starImg.color = Color.white;
+                }
+            }
+        }
+
+        private HeroSaveData GetSelectedOwnedHeroSave()
+        {
+            if (heroConfig == null) return null;
+            PlayerSaveData save = GameRoot.Instance != null ? GameRoot.Instance.SaveData : null;
+            if (save == null || save.heroes == null || save.heroes.ownedHeroes == null) return null;
+
+            string targetId = !string.IsNullOrEmpty(_selectedHeroId) ? _selectedHeroId : heroConfig.heroId;
+            return HeroFormationService.FindOwnedHero(save.heroes, targetId)
+                ?? HeroFormationService.FindOwnedHero(save.heroes, heroConfig.heroId)
+                ?? HeroFormationService.FindOwnedHero(save.heroes, save.heroes.activeHeroId);
         }
 
         private void UpdateEquippedBadgeOnCards()
@@ -992,6 +1375,7 @@ namespace RPGWaifuPluzze.Unity
             }
 
             int level = 1;
+            int stars = HeroStarProgression.DefaultStars;
             PlayerSaveData save = GameRoot.Instance != null ? GameRoot.Instance.SaveData : null;
             if (save != null && save.heroes != null && save.heroes.ownedHeroes != null)
             {
@@ -999,7 +1383,8 @@ namespace RPGWaifuPluzze.Unity
                     ?? HeroFormationService.FindOwnedHero(save.heroes, save.heroes.activeHeroId);
                 if (found != null)
                 {
-                    level = found.level;
+                    level = Mathf.Max(1, found.level);
+                    stars = HeroStarProgression.ClampStars(found.stars);
                 }
                 else
                 {
@@ -1011,9 +1396,10 @@ namespace RPGWaifuPluzze.Unity
                 Debug.LogWarning("[HeroController] SaveData.heroes is not available; defaulting level to 1.", this);
             }
 
+            int maxLevelByStars = GetHeroMaxLevel(stars);
             SetTextArray(heroNameTexts, heroConfig.displayName, nameof(heroNameTexts));
             SetTextArray(heroClassTexts, heroConfig.heroClass, nameof(heroClassTexts));
-            SetTextArray(heroLevelTexts, $"Cấp {level} / {heroConfig.maxLevel}", nameof(heroLevelTexts));
+            SetTextArray(heroLevelTexts, $"Cấp {level} / {maxLevelByStars}", nameof(heroLevelTexts));
             SetTextArray(heroElementTexts, heroConfig.element, nameof(heroElementTexts));
             if (heroSubText != null)
             {
@@ -1066,7 +1452,9 @@ namespace RPGWaifuPluzze.Unity
             }
 
             RefreshUpgradeTabUI();
+            RefreshStarUpgradeTabUI();
             RefreshSkillsForHero();
+            UpdateHeaderTitleForCurrentTab();
         }
 
         public static string FormatDotNumber(int value)
@@ -1127,13 +1515,31 @@ namespace RPGWaifuPluzze.Unity
             return CalculateAffordableUpgradeLevels(save, currentLevel, maxLevel, 1) >= 1;
         }
 
-        private static int GetHeroMaxLevel(HeroConfig cfg)
+        /// <summary>
+        /// Hàm duy nhất lấy giới hạn cấp theo số sao của anh hùng (30 / 50 / 70 / 90).
+        /// </summary>
+        public static int GetHeroMaxLevel(int stars)
         {
-            if (cfg == null || cfg.maxLevel <= 0)
+            return HeroStarProgression.GetMaxLevelForStars(stars);
+        }
+
+        private static void DeductInventoryItem(PlayerSaveData save, string itemId, int amount)
+        {
+            if (save == null || save.inventory == null || save.inventory.items == null || amount <= 0)
             {
-                return UpgradeMaxLevelCap;
+                return;
             }
-            return Mathf.Min(cfg.maxLevel, UpgradeMaxLevelCap);
+
+            for (int i = 0; i < save.inventory.items.Count; i++)
+            {
+                InventoryItemData item = save.inventory.items[i];
+                if (item != null && string.Equals(item.itemId, itemId, System.StringComparison.Ordinal))
+                {
+                    // Giữ lại entry ở count = 0 để migration không tự cấp lại nguyên liệu khi người chơi đã tiêu hết
+                    item.count = Mathf.Max(0, item.count - amount);
+                    return;
+                }
+            }
         }
 
         private ComputedHeroStats CalculateHeroStatsAtLevel(HeroConfig cfg, int targetLevel, PlayerSaveData save)
@@ -1188,7 +1594,15 @@ namespace RPGWaifuPluzze.Unity
             }
 
             int currentLevel = Mathf.Max(1, owned.level);
-            int maxLevel = GetHeroMaxLevel(heroConfig);
+            int stars = HeroStarProgression.ClampStars(owned.stars);
+            // Nếu đang đứng ở mốc giới hạn cần nâng sao/đột phá hoặc đã max Lv 90 thì không cho nâng cấp thường
+            if (HeroStarProgression.GetUpgradeMode(currentLevel, stars) != HeroUpgradeMode.NormalUpgrade)
+            {
+                RefreshUpgradeTabUI();
+                return false;
+            }
+
+            int maxLevel = HeroStarProgression.GetNextNormalCap(currentLevel, stars);
             int levelsToGain = CalculateAffordableUpgradeLevels(save, currentLevel, maxLevel, requestedLevels);
             if (levelsToGain <= 0)
             {
@@ -1198,22 +1612,10 @@ namespace RPGWaifuPluzze.Unity
 
             save.player.gold = Mathf.Max(0, save.player.gold - levelsToGain * UpgradeGoldCostPerLevel);
 
-            if (save.inventory != null && save.inventory.items != null)
+            int stonesToDeduct = levelsToGain * UpgradeStoneCostPerLevel;
+            for (int s = 0; s < UpgradeStoneItemIds.Length; s++)
             {
-                int stonesToDeduct = levelsToGain * UpgradeStoneCostPerLevel;
-                for (int s = 0; s < UpgradeStoneItemIds.Length; s++)
-                {
-                    string stoneId = UpgradeStoneItemIds[s];
-                    for (int i = 0; i < save.inventory.items.Count; i++)
-                    {
-                        InventoryItemData item = save.inventory.items[i];
-                        if (item != null && string.Equals(item.itemId, stoneId, System.StringComparison.Ordinal))
-                        {
-                            item.count = Mathf.Max(0, item.count - stonesToDeduct);
-                            break;
-                        }
-                    }
-                }
+                DeductInventoryItem(save, UpgradeStoneItemIds[s], stonesToDeduct);
             }
 
             owned.level = currentLevel + levelsToGain;
@@ -1229,7 +1631,83 @@ namespace RPGWaifuPluzze.Unity
             return true;
         }
 
+        /// <summary>
+        /// Thực hiện đột phá qua mốc giới hạn cấp (vd Lv 30 -> 31) sau khi đã đủ sao.
+        /// </summary>
+        public bool TryBreakthroughSelectedHero()
+        {
+            PlayerSaveData save = GameRoot.Instance != null ? GameRoot.Instance.SaveData : null;
+            if (save == null || save.player == null || save.heroes == null || heroConfig == null)
+            {
+                return false;
+            }
+
+            string targetHeroId = !string.IsNullOrEmpty(_selectedHeroId) ? _selectedHeroId : heroConfig.heroId;
+            HeroSaveData owned = HeroFormationService.FindOwnedHero(save.heroes, targetHeroId);
+            if (owned == null)
+            {
+                return false;
+            }
+
+            int currentLevel = Mathf.Max(1, owned.level);
+            int stars = HeroStarProgression.ClampStars(owned.stars);
+            HeroUpgradeMode mode = HeroStarProgression.GetUpgradeMode(currentLevel, stars);
+            if (mode == HeroUpgradeMode.NeedStarForBreakthrough)
+            {
+                int reqStars = HeroStarProgression.GetRequiredStarsForGate(currentLevel);
+                RefreshUpgradeTabUI($"Cần nâng lên {reqStars} sao ở tab Nâng sao để đột phá", true);
+                return false;
+            }
+            if (mode != HeroUpgradeMode.ReadyForBreakthrough)
+            {
+                RefreshUpgradeTabUI();
+                return false;
+            }
+
+            BreakthroughCost cost = HeroStarProgression.GetBreakthroughCost(currentLevel);
+            int haveStone = GetInventoryItemCount(save, HeroStarProgression.ItemIdBreakthroughStone);
+            int haveEmblem = GetInventoryItemCount(save, HeroStarProgression.ItemIdSwordsmanEmblem);
+            int haveBook = GetInventoryItemCount(save, HeroStarProgression.ItemIdBreakthroughBook);
+            int haveGold = Mathf.Max(0, save.player.gold);
+
+            List<string> missing = new List<string>(4);
+            if (haveStone < cost.breakthroughStone) missing.Add($"{cost.breakthroughStone - haveStone} Đá Đột Phá");
+            if (haveEmblem < cost.swordsmanEmblem) missing.Add($"{cost.swordsmanEmblem - haveEmblem} Huy Hiệu Kiếm Sĩ");
+            if (haveBook < cost.breakthroughBook) missing.Add($"{cost.breakthroughBook - haveBook} Thuốc Đột Phá");
+            if (haveGold < cost.gold) missing.Add($"{FormatDotNumber(cost.gold - haveGold)} Vàng");
+
+            if (missing.Count > 0)
+            {
+                RefreshUpgradeTabUI("Thiếu " + string.Join(", ", missing), true);
+                return false;
+            }
+
+            // Đủ điều kiện: trừ nguyên liệu đột phá + vàng và lên 1 cấp vượt giới hạn cũ
+            DeductInventoryItem(save, HeroStarProgression.ItemIdBreakthroughStone, cost.breakthroughStone);
+            DeductInventoryItem(save, HeroStarProgression.ItemIdSwordsmanEmblem, cost.swordsmanEmblem);
+            DeductInventoryItem(save, HeroStarProgression.ItemIdBreakthroughBook, cost.breakthroughBook);
+            save.player.gold = Mathf.Max(0, haveGold - cost.gold);
+
+            owned.level = currentLevel + 1;
+            if (string.Equals(targetHeroId, HeroIds.RebelClause, System.StringComparison.Ordinal))
+            {
+                save.player.level = owned.level;
+            }
+
+            PersistSaveNow(save);
+            RebuildOwnedHeroGrid();
+            RefreshHeroFromConfig();
+            RefreshFormationUI();
+            RefreshUpgradeTabUI($"Đột phá thành công! Đã lên Cấp {owned.level}", false);
+            return true;
+        }
+
         public void RefreshUpgradeTabUI()
+        {
+            RefreshUpgradeTabUI(null, false);
+        }
+
+        public void RefreshUpgradeTabUI(string feedbackOverride, bool isErrorFeedback)
         {
             if (heroConfig == null)
             {
@@ -1238,38 +1716,63 @@ namespace RPGWaifuPluzze.Unity
 
             PlayerSaveData save = GameRoot.Instance != null ? GameRoot.Instance.SaveData : null;
             int currentLevel = 1;
+            int stars = HeroStarProgression.DefaultStars;
             if (save != null && save.heroes != null)
             {
                 HeroSaveData owned = HeroFormationService.FindOwnedHero(save.heroes, heroConfig.heroId);
-                if (owned != null && owned.level > 0)
+                if (owned != null)
                 {
-                    currentLevel = owned.level;
+                    currentLevel = Mathf.Max(1, owned.level);
+                    stars = HeroStarProgression.ClampStars(owned.stars);
                 }
             }
 
-            int maxLevel = GetHeroMaxLevel(heroConfig);
-            bool isMax = currentLevel >= maxLevel;
+            HeroUpgradeMode mode = HeroStarProgression.GetUpgradeMode(currentLevel, stars);
+            bool isAbsoluteMax = (mode == HeroUpgradeMode.MaxLevelReached);
+            bool isBreakthroughMode = (mode == HeroUpgradeMode.NeedStarForBreakthrough || mode == HeroUpgradeMode.ReadyForBreakthrough);
+            bool isNormalMode = (mode == HeroUpgradeMode.NormalUpgrade);
+
+            if (activeTabIndex == 2 && headerTitleText != null)
+            {
+                headerTitleText.text = isBreakthroughMode ? "ĐỘT PHÁ" : "NÂNG CẤP";
+            }
 
             if (levelCurText != null)
             {
                 levelCurText.overflowMode = TextOverflowModes.Overflow;
-                levelCurText.text = isMax ? "Cấp tối đa" : $"Cấp {currentLevel}";
+                levelCurText.text = isAbsoluteMax ? "Cấp tối đa" : $"Cấp {currentLevel}";
             }
             if (upgradeLevelArrowImage != null)
             {
-                upgradeLevelArrowImage.gameObject.SetActive(!isMax);
+                upgradeLevelArrowImage.gameObject.SetActive(!isAbsoluteMax);
             }
             if (upgradeLevelNextText != null)
             {
-                upgradeLevelNextText.gameObject.SetActive(!isMax);
-                if (!isMax)
+                upgradeLevelNextText.gameObject.SetActive(!isAbsoluteMax);
+                if (!isAbsoluteMax)
                 {
                     upgradeLevelNextText.text = $"Cấp {currentLevel + 1}";
                 }
             }
 
+            if (upgradeMaxCapBadge != null)
+            {
+                upgradeMaxCapBadge.SetActive(isBreakthroughMode || isAbsoluteMax);
+            }
+            if (upgradeBreakthroughCapSubText != null)
+            {
+                upgradeBreakthroughCapSubText.gameObject.SetActive(isBreakthroughMode);
+                if (isBreakthroughMode)
+                {
+                    int starMaxCap = HeroStarProgression.GetMaxLevelForStars(stars);
+                    upgradeBreakthroughCapSubText.text = mode == HeroUpgradeMode.ReadyForBreakthrough
+                        ? $"(Đột phá tối đa Cấp {starMaxCap})"
+                        : $"(Giới hạn {stars} sao: Cấp {starMaxCap})";
+                }
+            }
+
             ComputedHeroStats curStats = CalculateHeroStatsAtLevel(heroConfig, currentLevel, save);
-            ComputedHeroStats nextStats = isMax ? curStats : CalculateHeroStatsAtLevel(heroConfig, currentLevel + 1, save);
+            ComputedHeroStats nextStats = isAbsoluteMax ? curStats : CalculateHeroStatsAtLevel(heroConfig, currentLevel + 1, save);
 
             int[] oldValues = { curStats.hp, curStats.attack, curStats.defense };
             int[] newValues = { nextStats.hp, nextStats.attack, nextStats.defense };
@@ -1282,12 +1785,12 @@ namespace RPGWaifuPluzze.Unity
                 }
                 if (upgradeStatArrowImages != null && i < upgradeStatArrowImages.Length && upgradeStatArrowImages[i] != null)
                 {
-                    upgradeStatArrowImages[i].gameObject.SetActive(!isMax);
+                    upgradeStatArrowImages[i].gameObject.SetActive(!isAbsoluteMax);
                 }
                 if (upgradeStatNewTexts != null && i < upgradeStatNewTexts.Length && upgradeStatNewTexts[i] != null)
                 {
-                    upgradeStatNewTexts[i].gameObject.SetActive(!isMax);
-                    if (!isMax)
+                    upgradeStatNewTexts[i].gameObject.SetActive(!isAbsoluteMax);
+                    if (!isAbsoluteMax)
                     {
                         upgradeStatNewTexts[i].text = newValues[i].ToString(CultureInfo.InvariantCulture);
                     }
@@ -1297,34 +1800,461 @@ namespace RPGWaifuPluzze.Unity
             if (upgradeStatPowerGainText != null)
             {
                 int powerGain = Mathf.Max(0, nextStats.power - curStats.power);
-                upgradeStatPowerGainText.text = isMax ? "Tối đa" : $"+{FormatDotNumber(powerGain)}";
+                upgradeStatPowerGainText.text = isAbsoluteMax ? "Tối đa" : $"+{FormatDotNumber(powerGain)}";
             }
 
-            if (upgradeMaterialQtyTexts != null)
+            // Chuyển đổi hiển thị giữa Nâng cấp thường / Thông báo cần nâng sao / Đột phá / Tối đa
+            if (upgradeNormalMaterialsPanel != null) upgradeNormalMaterialsPanel.SetActive(isNormalMode);
+            if (upgradeLevel1Button != null) upgradeLevel1Button.gameObject.SetActive(isNormalMode);
+            if (upgradeLevel5Button != null) upgradeLevel5Button.gameObject.SetActive(isNormalMode);
+
+            bool showNeedStarOrMax = (mode == HeroUpgradeMode.NeedStarForBreakthrough || mode == HeroUpgradeMode.MaxLevelReached);
+            if (breakthroughNeedStarPanel != null) breakthroughNeedStarPanel.SetActive(showNeedStarOrMax);
+            if (breakthroughGoToStarTabButton != null) breakthroughGoToStarTabButton.gameObject.SetActive(mode == HeroUpgradeMode.NeedStarForBreakthrough);
+
+            bool showBreakthroughMats = (mode == HeroUpgradeMode.ReadyForBreakthrough);
+            if (breakthroughMaterialsPanel != null) breakthroughMaterialsPanel.SetActive(showBreakthroughMats);
+            if (breakthroughActionButton != null) breakthroughActionButton.gameObject.SetActive(showBreakthroughMats);
+
+            int gold = save != null && save.player != null ? Mathf.Max(0, save.player.gold) : 0;
+
+            if (isNormalMode)
             {
-                for (int i = 0; i < UpgradeStoneItemIds.Length && i < upgradeMaterialQtyTexts.Length; i++)
+                int normalCap = HeroStarProgression.GetNextNormalCap(currentLevel, stars);
+                if (upgradeMaterialQtyTexts != null)
                 {
-                    TMP_Text qtyText = upgradeMaterialQtyTexts[i];
-                    if (qtyText == null) continue;
-                    int qty = GetInventoryItemCount(save, UpgradeStoneItemIds[i]);
-                    qtyText.text = $"×{qty}";
-                    qtyText.color = qty >= UpgradeStoneCostPerLevel ? Color.white : InsufficientMaterialColor;
+                    for (int i = 0; i < UpgradeStoneItemIds.Length && i < upgradeMaterialQtyTexts.Length; i++)
+                    {
+                        TMP_Text qtyText = upgradeMaterialQtyTexts[i];
+                        if (qtyText == null) continue;
+                        int qty = GetInventoryItemCount(save, UpgradeStoneItemIds[i]);
+                        qtyText.text = $"×{qty}";
+                        qtyText.color = qty >= UpgradeStoneCostPerLevel ? Color.white : InsufficientMaterialColor;
+                    }
+                }
+
+                if (upgradeGoldCostText != null)
+                {
+                    string costStr = FormatDotNumber(UpgradeGoldCostPerLevel);
+                    string goldStr = FormatDotNumber(gold);
+                    upgradeGoldCostText.text = gold >= UpgradeGoldCostPerLevel
+                        ? $"Vàng: {costStr} / {goldStr}"
+                        : $"Vàng: {costStr} / <color=#F0786E>{goldStr}</color>";
+                }
+
+                bool canUpgrade = CanAffordUpgrade(save, currentLevel, normalCap);
+                SetUpgradeButtonState(upgradeLevel1Button, canUpgrade);
+                SetUpgradeButtonState(upgradeLevel5Button, canUpgrade);
+
+                SetUpgradeHintText(
+                    !string.IsNullOrEmpty(feedbackOverride)
+                        ? feedbackOverride
+                        : $"Dùng Linh thạch + Vàng để tăng cấp — Đột phá ở Cấp {normalCap}",
+                    !string.IsNullOrEmpty(feedbackOverride) ? (isErrorFeedback ? InsufficientMaterialColor : SuccessFeedbackColor) : MutedTabColor);
+            }
+            else if (mode == HeroUpgradeMode.NeedStarForBreakthrough)
+            {
+                SetUpgradeButtonState(upgradeLevel1Button, false);
+                SetUpgradeButtonState(upgradeLevel5Button, false);
+
+                int requiredStars = HeroStarProgression.GetRequiredStarsForGate(currentLevel);
+                int curCap = HeroStarProgression.GetMaxLevelForStars(stars);
+                int nextCap = HeroStarProgression.GetMaxLevelForStars(requiredStars);
+
+                if (breakthroughNeedStarTitleText != null)
+                {
+                    breakthroughNeedStarTitleText.text = $"Cần nâng lên {requiredStars} sao để đột phá";
+                }
+                if (breakthroughNeedStarSubText != null)
+                {
+                    breakthroughNeedStarSubText.text = $"Hiện tại: {stars} sao (giới hạn Cấp {curCap}). Hãy sang tab Nâng sao để mở giới hạn lên Cấp {nextCap}.";
+                }
+
+                SetUpgradeHintText(
+                    !string.IsNullOrEmpty(feedbackOverride)
+                        ? feedbackOverride
+                        : $"Cần nâng lên {requiredStars} sao để đột phá qua Cấp {currentLevel}",
+                    InsufficientMaterialColor);
+            }
+            else if (mode == HeroUpgradeMode.ReadyForBreakthrough)
+            {
+                SetUpgradeButtonState(upgradeLevel1Button, false);
+                SetUpgradeButtonState(upgradeLevel5Button, false);
+
+                BreakthroughCost cost = HeroStarProgression.GetBreakthroughCost(currentLevel);
+                string[] matIds =
+                {
+                    HeroStarProgression.ItemIdBreakthroughStone,
+                    HeroStarProgression.ItemIdSwordsmanEmblem,
+                    HeroStarProgression.ItemIdBreakthroughBook
+                };
+                int[] matNeeds = { cost.breakthroughStone, cost.swordsmanEmblem, cost.breakthroughBook };
+
+                bool allEnough = gold >= cost.gold;
+                for (int i = 0; i < 3; i++)
+                {
+                    int have = GetInventoryItemCount(save, matIds[i]);
+                    int need = matNeeds[i];
+                    bool enough = have >= need;
+                    if (!enough) allEnough = false;
+
+                    if (breakthroughMaterialIcons != null && i < breakthroughMaterialIcons.Length && breakthroughMaterialIcons[i] != null && itemDatabase != null)
+                    {
+                        ItemConfig cfg = itemDatabase.GetItem(matIds[i]);
+                        if (cfg != null && cfg.icon != null) breakthroughMaterialIcons[i].sprite = cfg.icon;
+                    }
+                    if (breakthroughMaterialQtyTexts != null && i < breakthroughMaterialQtyTexts.Length && breakthroughMaterialQtyTexts[i] != null)
+                    {
+                        breakthroughMaterialQtyTexts[i].text = $"{have} / {need}";
+                        breakthroughMaterialQtyTexts[i].color = enough ? Color.white : InsufficientMaterialColor;
+                    }
+                    if (breakthroughMaterialBorders != null && i < breakthroughMaterialBorders.Length && breakthroughMaterialBorders[i] != null)
+                    {
+                        breakthroughMaterialBorders[i].color = enough ? SlotNormalBorderColor : InsufficientMaterialColor;
+                    }
+                }
+
+                if (breakthroughGoldCostText != null)
+                {
+                    string costStr = FormatDotNumber(cost.gold);
+                    string goldStr = FormatDotNumber(gold);
+                    breakthroughGoldCostText.text = gold >= cost.gold
+                        ? $"Vàng: {costStr} / {goldStr}"
+                        : $"Vàng: {costStr} / <color=#F0786E>{goldStr}</color>";
+                }
+
+                if (breakthroughActionButton != null)
+                {
+                    // Giữ nút luôn bấm được để khi thiếu nguyên liệu sẽ báo rõ thiếu gì
+                    breakthroughActionButton.interactable = true;
+                }
+                if (breakthroughActionButtonLabel != null)
+                {
+                    breakthroughActionButtonLabel.text = "ĐỘT PHÁ";
+                    Color c = breakthroughActionButtonLabel.color;
+                    c.a = allEnough ? 1f : 0.72f;
+                    breakthroughActionButtonLabel.color = c;
+                }
+
+                int starMaxCap = HeroStarProgression.GetMaxLevelForStars(stars);
+                SetUpgradeHintText(
+                    !string.IsNullOrEmpty(feedbackOverride)
+                        ? feedbackOverride
+                        : $"Đột phá để mở khóa giới hạn lên Cấp {starMaxCap}",
+                    !string.IsNullOrEmpty(feedbackOverride)
+                        ? (isErrorFeedback ? InsufficientMaterialColor : SuccessFeedbackColor)
+                        : MutedTabColor);
+            }
+            else
+            {
+                SetUpgradeButtonState(upgradeLevel1Button, false);
+                SetUpgradeButtonState(upgradeLevel5Button, false);
+
+                if (breakthroughNeedStarTitleText != null)
+                {
+                    breakthroughNeedStarTitleText.text = "Đã đạt giới hạn tối đa";
+                }
+                if (breakthroughNeedStarSubText != null)
+                {
+                    breakthroughNeedStarSubText.text = $"Anh hùng đã đạt Cấp {HeroStarProgression.GetMaxLevelForStars(HeroStarProgression.MaxStars)} (6 sao tối đa).";
+                }
+                SetUpgradeHintText("Đã đạt giới hạn tối đa", GoldColor);
+            }
+        }
+
+        private void SetUpgradeHintText(string text, Color color)
+        {
+            if (upgradeHintText == null) return;
+            upgradeHintText.text = text;
+            upgradeHintText.color = color;
+        }
+
+        /// <summary>
+        /// Cập nhật toàn bộ giao diện tab Nâng sao (hàng sao, bảng chỉ số theo giới hạn cấp mới, 2 nguyên liệu + vàng).
+        /// </summary>
+        public void RefreshStarUpgradeTabUI()
+        {
+            RefreshStarUpgradeTabUI(null, false);
+        }
+
+        public void RefreshStarUpgradeTabUI(string feedbackOverride, bool isErrorFeedback)
+        {
+            if (heroConfig == null)
+            {
+                return;
+            }
+
+            PlayerSaveData save = GameRoot.Instance != null ? GameRoot.Instance.SaveData : null;
+            int currentLevel = 1;
+            int stars = HeroStarProgression.DefaultStars;
+            if (save != null && save.heroes != null)
+            {
+                HeroSaveData owned = HeroFormationService.FindOwnedHero(save.heroes, heroConfig.heroId);
+                if (owned != null)
+                {
+                    currentLevel = Mathf.Max(1, owned.level);
+                    stars = HeroStarProgression.ClampStars(owned.stars);
                 }
             }
 
-            int gold = save != null && save.player != null ? Mathf.Max(0, save.player.gold) : 0;
-            if (upgradeGoldCostText != null)
+            bool isMaxStars = stars >= HeroStarProgression.MaxStars;
+            int nextStars = isMaxStars ? HeroStarProgression.MaxStars : stars + 1;
+            int curMaxLevel = HeroStarProgression.GetMaxLevelForStars(stars);
+            int nextMaxLevel = HeroStarProgression.GetMaxLevelForStars(nextStars);
+
+            if (_cachedStarSprite == null)
             {
-                string costStr = FormatDotNumber(UpgradeGoldCostPerLevel);
+                _cachedStarSprite = CreateStarSprite(64, 64);
+            }
+
+            // Hàng sao phía trên đài đá: sáng đủ sao hiện có, sao tiếp theo sáng nhẹ preview
+            if (starUpgradeStageStars != null)
+            {
+                for (int i = 0; i < starUpgradeStageStars.Length; i++)
+                {
+                    Image starImg = starUpgradeStageStars[i];
+                    if (starImg == null) continue;
+                    if (_cachedStarSprite != null) starImg.sprite = _cachedStarSprite;
+                    starImg.type = Image.Type.Simple;
+                    starImg.preserveAspect = true;
+                    if (i < stars) starImg.color = Color.white;
+                    else if (!isMaxStars && i == stars) starImg.color = StarPreviewColor;
+                    else starImg.color = StarDimColor;
+                }
+            }
+
+            // Hàng sao hiện tại và hàng sao kế tiếp trong khung preview
+            if (starUpgradeCurrentRowStars != null)
+            {
+                for (int i = 0; i < starUpgradeCurrentRowStars.Length; i++)
+                {
+                    Image starImg = starUpgradeCurrentRowStars[i];
+                    if (starImg == null) continue;
+                    if (_cachedStarSprite != null) starImg.sprite = _cachedStarSprite;
+                    starImg.gameObject.SetActive(i < stars);
+                    starImg.color = Color.white;
+                }
+            }
+
+            if (starUpgradeArrowImage != null)
+            {
+                starUpgradeArrowImage.gameObject.SetActive(!isMaxStars);
+            }
+
+            if (starUpgradeNextRowStars != null)
+            {
+                for (int i = 0; i < starUpgradeNextRowStars.Length; i++)
+                {
+                    Image starImg = starUpgradeNextRowStars[i];
+                    if (starImg == null) continue;
+                    if (_cachedStarSprite != null) starImg.sprite = _cachedStarSprite;
+                    starImg.gameObject.SetActive(!isMaxStars && i < nextStars);
+                    starImg.color = Color.white;
+                }
+            }
+
+            if (starUpgradeCapText != null)
+            {
+                starUpgradeCapText.text = isMaxStars
+                    ? $"Đã max {HeroStarProgression.MaxStars} sao (Lv.{curMaxLevel})"
+                    : $"Giới hạn cấp: {curMaxLevel} → {nextMaxLevel}";
+            }
+
+            // Tính chỉ số thực tế tại giới hạn cấp cũ vs giới hạn cấp mới (không hardcode số demo)
+            ComputedHeroStats curCapStats = CalculateHeroStatsAtLevel(heroConfig, curMaxLevel, save);
+            ComputedHeroStats nextCapStats = isMaxStars ? curCapStats : CalculateHeroStatsAtLevel(heroConfig, nextMaxLevel, save);
+
+            if (starUpgradeStatRowTexts != null && starUpgradeStatRowTexts.Length >= 5)
+            {
+                if (isMaxStars)
+                {
+                    if (starUpgradeStatRowTexts[0] != null) starUpgradeStatRowTexts[0].text = $"HP (Lv.{curMaxLevel}): {curCapStats.hp}";
+                    if (starUpgradeStatRowTexts[1] != null) starUpgradeStatRowTexts[1].text = $"Công (Lv.{curMaxLevel}): {curCapStats.attack}";
+                    if (starUpgradeStatRowTexts[2] != null) starUpgradeStatRowTexts[2].text = $"Thủ (Lv.{curMaxLevel}): {curCapStats.defense}";
+                    if (starUpgradeStatRowTexts[3] != null) starUpgradeStatRowTexts[3].text = $"Giới hạn cấp: <color=#DEBA6A>Lv.{curMaxLevel} (Tối đa)</color>";
+                    if (starUpgradeStatRowTexts[4] != null) starUpgradeStatRowTexts[4].text = $"Lực chiến (Lv.{curMaxLevel}): {FormatDotNumber(curCapStats.power)}";
+                }
+                else
+                {
+                    int dHp = Mathf.Max(0, nextCapStats.hp - curCapStats.hp);
+                    int dAtk = Mathf.Max(0, nextCapStats.attack - curCapStats.attack);
+                    int dDef = Mathf.Max(0, nextCapStats.defense - curCapStats.defense);
+                    int dCap = Mathf.Max(0, nextMaxLevel - curMaxLevel);
+                    int dPow = Mathf.Max(0, nextCapStats.power - curCapStats.power);
+
+                    if (starUpgradeStatRowTexts[0] != null)
+                        starUpgradeStatRowTexts[0].text = $"HP: {curCapStats.hp} <color=#4CE07A>→ {nextCapStats.hp} (+{dHp})</color>";
+                    if (starUpgradeStatRowTexts[1] != null)
+                        starUpgradeStatRowTexts[1].text = $"Công: {curCapStats.attack} <color=#4CE07A>→ {nextCapStats.attack} (+{dAtk})</color>";
+                    if (starUpgradeStatRowTexts[2] != null)
+                        starUpgradeStatRowTexts[2].text = $"Thủ: {curCapStats.defense} <color=#4CE07A>→ {nextCapStats.defense} (+{dDef})</color>";
+                    if (starUpgradeStatRowTexts[3] != null)
+                        starUpgradeStatRowTexts[3].text = $"Giới hạn cấp: {curMaxLevel} <color=#DEBA6A>→ {nextMaxLevel} (+{dCap})</color>";
+                    if (starUpgradeStatRowTexts[4] != null)
+                        starUpgradeStatRowTexts[4].text = $"Lực chiến: <color=#4CE07A>+{FormatDotNumber(dPow)}</color>";
+                }
+            }
+
+            if (isMaxStars)
+            {
+                if (starUpgradeMaterialQtyTexts != null)
+                {
+                    for (int i = 0; i < starUpgradeMaterialQtyTexts.Length; i++)
+                    {
+                        if (starUpgradeMaterialQtyTexts[i] != null)
+                        {
+                            starUpgradeMaterialQtyTexts[i].text = "Tối đa";
+                            starUpgradeMaterialQtyTexts[i].color = GoldColor;
+                        }
+                    }
+                }
+                if (starUpgradeMaterialBorders != null)
+                {
+                    for (int i = 0; i < starUpgradeMaterialBorders.Length; i++)
+                    {
+                        if (starUpgradeMaterialBorders[i] != null) starUpgradeMaterialBorders[i].color = SlotNormalBorderColor;
+                    }
+                }
+                if (starUpgradeGoldCostText != null)
+                {
+                    starUpgradeGoldCostText.text = "Vàng: Đã đạt tối đa 6 sao";
+                }
+                if (starUpgradeActionButton != null) starUpgradeActionButton.interactable = false;
+                if (starUpgradeActionButtonLabel != null)
+                {
+                    starUpgradeActionButtonLabel.text = "ĐÃ MAX 6 SAO";
+                    Color c = starUpgradeActionButtonLabel.color;
+                    c.a = 0.6f;
+                    starUpgradeActionButtonLabel.color = c;
+                }
+                if (starUpgradeHintText != null)
+                {
+                    starUpgradeHintText.text = !string.IsNullOrEmpty(feedbackOverride) ? feedbackOverride : "Đã max 6 sao — giới hạn tối đa Cấp 90";
+                    starUpgradeHintText.color = !string.IsNullOrEmpty(feedbackOverride) && !isErrorFeedback ? SuccessFeedbackColor : GoldColor;
+                }
+                return;
+            }
+
+            StarUpgradeCost cost = HeroStarProgression.GetStarUpgradeCost(stars);
+            string[] matIds =
+            {
+                HeroStarProgression.ItemIdStarStone,
+                HeroStarProgression.ItemIdHighSoulStone
+            };
+            int[] matNeeds = { cost.starStone, cost.highSoulStone };
+            int gold = save != null && save.player != null ? Mathf.Max(0, save.player.gold) : 0;
+
+            bool allEnough = gold >= cost.gold;
+            for (int i = 0; i < 2; i++)
+            {
+                int have = GetInventoryItemCount(save, matIds[i]);
+                int need = matNeeds[i];
+                bool enough = have >= need;
+                if (!enough) allEnough = false;
+
+                if (starUpgradeMaterialIcons != null && i < starUpgradeMaterialIcons.Length && starUpgradeMaterialIcons[i] != null && itemDatabase != null)
+                {
+                    ItemConfig cfg = itemDatabase.GetItem(matIds[i]);
+                    if (cfg != null && cfg.icon != null) starUpgradeMaterialIcons[i].sprite = cfg.icon;
+                }
+                if (starUpgradeMaterialQtyTexts != null && i < starUpgradeMaterialQtyTexts.Length && starUpgradeMaterialQtyTexts[i] != null)
+                {
+                    starUpgradeMaterialQtyTexts[i].text = $"{have} / {need}";
+                    starUpgradeMaterialQtyTexts[i].color = enough ? Color.white : InsufficientMaterialColor;
+                }
+                if (starUpgradeMaterialBorders != null && i < starUpgradeMaterialBorders.Length && starUpgradeMaterialBorders[i] != null)
+                {
+                    starUpgradeMaterialBorders[i].color = enough ? SlotNormalBorderColor : InsufficientMaterialColor;
+                }
+            }
+
+            if (starUpgradeGoldCostText != null)
+            {
+                string costStr = FormatDotNumber(cost.gold);
                 string goldStr = FormatDotNumber(gold);
-                upgradeGoldCostText.text = gold >= UpgradeGoldCostPerLevel
+                starUpgradeGoldCostText.text = gold >= cost.gold
                     ? $"Vàng: {costStr} / {goldStr}"
                     : $"Vàng: {costStr} / <color=#F0786E>{goldStr}</color>";
             }
 
-            bool canUpgrade = !isMax && CanAffordUpgrade(save, currentLevel, maxLevel);
-            SetUpgradeButtonState(upgradeLevel1Button, canUpgrade);
-            SetUpgradeButtonState(upgradeLevel5Button, canUpgrade);
+            if (starUpgradeActionButton != null)
+            {
+                // Giữ nút bấm được để khi thiếu nguyên liệu sẽ báo rõ thiếu gì và không trừ gì
+                starUpgradeActionButton.interactable = true;
+            }
+            if (starUpgradeActionButtonLabel != null)
+            {
+                starUpgradeActionButtonLabel.text = "NÂNG SAO";
+                Color c = starUpgradeActionButtonLabel.color;
+                c.a = allEnough ? 1f : 0.72f;
+                starUpgradeActionButtonLabel.color = c;
+            }
+            if (starUpgradeHintText != null)
+            {
+                starUpgradeHintText.text = !string.IsNullOrEmpty(feedbackOverride)
+                    ? feedbackOverride
+                    : $"Nâng sao mở giới hạn cấp lên {nextMaxLevel} (đột phá ở tab Nâng cấp)";
+                starUpgradeHintText.color = !string.IsNullOrEmpty(feedbackOverride)
+                    ? (isErrorFeedback ? InsufficientMaterialColor : SuccessFeedbackColor)
+                    : MutedTabColor;
+            }
+        }
+
+        /// <summary>
+        /// Thực hiện nâng sao cho anh hùng đang chọn (3->4->5->6). Không tăng cấp ngay mà chỉ mở giới hạn cấp.
+        /// </summary>
+        public bool TryStarUpgradeSelectedHero()
+        {
+            PlayerSaveData save = GameRoot.Instance != null ? GameRoot.Instance.SaveData : null;
+            if (save == null || save.player == null || save.heroes == null || heroConfig == null)
+            {
+                return false;
+            }
+
+            string targetHeroId = !string.IsNullOrEmpty(_selectedHeroId) ? _selectedHeroId : heroConfig.heroId;
+            HeroSaveData owned = HeroFormationService.FindOwnedHero(save.heroes, targetHeroId);
+            if (owned == null)
+            {
+                return false;
+            }
+
+            int currentStars = HeroStarProgression.ClampStars(owned.stars);
+            if (currentStars >= HeroStarProgression.MaxStars)
+            {
+                RefreshStarUpgradeTabUI("Đã max 6 sao", true);
+                return false;
+            }
+
+            StarUpgradeCost cost = HeroStarProgression.GetStarUpgradeCost(currentStars);
+            int haveStarStone = GetInventoryItemCount(save, HeroStarProgression.ItemIdStarStone);
+            int haveSoulStone = GetInventoryItemCount(save, HeroStarProgression.ItemIdHighSoulStone);
+            int haveGold = Mathf.Max(0, save.player.gold);
+
+            List<string> missing = new List<string>(3);
+            if (haveStarStone < cost.starStone) missing.Add($"{cost.starStone - haveStarStone} Đá Thăng Tinh");
+            if (haveSoulStone < cost.highSoulStone) missing.Add($"{cost.highSoulStone - haveSoulStone} Hồn Thạch Cao Cấp");
+            if (haveGold < cost.gold) missing.Add($"{FormatDotNumber(cost.gold - haveGold)} Vàng");
+
+            if (missing.Count > 0)
+            {
+                RefreshStarUpgradeTabUI("Thiếu " + string.Join(", ", missing), true);
+                return false;
+            }
+
+            // Đủ điều kiện: trừ nguyên liệu + vàng, tăng 1 sao và lưu save ngay (không tăng level)
+            DeductInventoryItem(save, HeroStarProgression.ItemIdStarStone, cost.starStone);
+            DeductInventoryItem(save, HeroStarProgression.ItemIdHighSoulStone, cost.highSoulStone);
+            save.player.gold = Mathf.Max(0, haveGold - cost.gold);
+
+            owned.stars = currentStars + 1;
+            int newCap = HeroStarProgression.GetMaxLevelForStars(owned.stars);
+
+            PersistSaveNow(save);
+            RebuildOwnedHeroGrid();
+            RefreshHeroFromConfig();
+            RefreshFormationUI();
+            RefreshStarUpgradeTabUI($"Nâng lên {owned.stars} sao thành công! Giới hạn cấp mới: {newCap}", false);
+            return true;
         }
 
         private static void SetUpgradeButtonState(Button btn, bool enabled)
@@ -2206,19 +3136,24 @@ namespace RPGWaifuPluzze.Unity
                 }
             }
 
+            _cachedStarSprite = CreateStarSprite(64, 64);
             if (starImages != null && starImages.Length > 0)
             {
-                Sprite starSprite = CreateStarSprite(64, 64);
                 for (int i = 0; i < starImages.Length; i++)
                 {
                     if (starImages[i] != null)
                     {
-                        starImages[i].sprite = starSprite;
+                        starImages[i].sprite = _cachedStarSprite;
                         starImages[i].type = Image.Type.Simple;
                         starImages[i].preserveAspect = true;
                     }
                 }
             }
+
+            // Gán sprite ngôi sao cho các hàng sao ở tab Nâng sao
+            AssignStarSpriteArray(starUpgradeStageStars, _cachedStarSprite);
+            AssignStarSpriteArray(starUpgradeCurrentRowStars, _cachedStarSprite);
+            AssignStarSpriteArray(starUpgradeNextRowStars, _cachedStarSprite);
 
             if (expTrackImage != null)
             {
@@ -2280,10 +3215,16 @@ namespace RPGWaifuPluzze.Unity
                 detailPowerIconImage.preserveAspect = true;
             }
 
+            _cachedRightArrowSprite = CreateRightArrowSprite(128, 48, new Color32(82, 224, 122, 255), new Color32(44, 168, 82, 255));
             if (upgradeLevelArrowImage != null)
             {
-                upgradeLevelArrowImage.sprite = CreateRightArrowSprite(128, 48, new Color32(82, 224, 122, 255), new Color32(44, 168, 82, 255));
+                upgradeLevelArrowImage.sprite = _cachedRightArrowSprite;
                 upgradeLevelArrowImage.type = Image.Type.Simple;
+            }
+            if (starUpgradeArrowImage != null)
+            {
+                starUpgradeArrowImage.sprite = _cachedRightArrowSprite;
+                starUpgradeArrowImage.type = Image.Type.Simple;
             }
 
             if (upgradeStatArrowImages != null && upgradeStatArrowImages.Length > 0)
@@ -2426,8 +3367,24 @@ namespace RPGWaifuPluzze.Unity
             return sprite;
         }
 
+        private static void AssignStarSpriteArray(Image[] targets, Sprite starSprite)
+        {
+            if (targets == null || starSprite == null) return;
+            for (int i = 0; i < targets.Length; i++)
+            {
+                if (targets[i] != null)
+                {
+                    targets[i].sprite = starSprite;
+                    targets[i].type = Image.Type.Simple;
+                    targets[i].preserveAspect = true;
+                }
+            }
+        }
+
         private void ReleaseRuntimeSprites()
         {
+            _cachedStarSprite = null;
+            _cachedRightArrowSprite = null;
             for (int i = 0; i < _runtimeSprites.Count; i++)
             {
                 if (_runtimeSprites[i] != null)

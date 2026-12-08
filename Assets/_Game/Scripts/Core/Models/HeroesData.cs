@@ -15,6 +15,8 @@ namespace RPGWaifuPluzze.Core
         public string heroId;
         public int level;
         public int exp;
+        // Số sao của anh hùng (mặc định 3 sao; dùng để mở giới hạn cấp 30/50/70/90)
+        public int stars = 3;
     }
 
     [Serializable]
