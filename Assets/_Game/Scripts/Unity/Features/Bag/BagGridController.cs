@@ -30,6 +30,8 @@ namespace RPGWaifuPluzze.Unity
         public bool equipped;
         public string equippedHeroId;
         public int plusLevel;
+        // Số sao hiện tại của trang bị (map từ entry.stars sau migration).
+        public int stars;
         public int quantity;
         public string statSummary;
         [TextArea(2, 4)] public string description;
@@ -104,6 +106,8 @@ namespace RPGWaifuPluzze.Unity
         [SerializeField] private TextMeshProUGUI popupDescriptionText;
         [SerializeField] private Button popupLeftButton;
         [SerializeField] private TextMeshProUGUI popupLeftButtonLabel;
+        [SerializeField] private Button popupUpgradeButton;
+        [SerializeField] private ItemUpgradePopupController upgradePopupController;
 
         [Header("Equipment Slots (B16 — 6 active slots; Belt & Amulet untouched)")]
         [SerializeField] private EquipSlotBinding[] equipSlotBindings = Array.Empty<EquipSlotBinding>();
@@ -120,6 +124,9 @@ namespace RPGWaifuPluzze.Unity
         [SerializeField] private Button noticeDimButton;
         [SerializeField] private Button noticeCloseButton;
         [SerializeField] private Button noticeUnderstandButton;
+        [SerializeField] private TMP_Text noticeTitleText;
+        [SerializeField] private TMP_Text noticeCustomMessageText;
+        [SerializeField] private GameObject[] noticeDefaultRows = Array.Empty<GameObject>();
 
         [Header("Hero Zoom (B21)")]
         [SerializeField] private Button zoomButton;
@@ -166,6 +173,7 @@ namespace RPGWaifuPluzze.Unity
         private GameObject _currentHeroModel;
         private GameObject _stageHeroModel;
         private ComputedHeroStats _currentHeroStats;
+        private string _defaultNoticeTitle;
 
         private Texture2D _circleTex;
         private Sprite _circleSprite;
@@ -188,12 +196,36 @@ namespace RPGWaifuPluzze.Unity
         public GameObject CurrentHeroModel => _currentHeroModel;
         public ComputedHeroStats CurrentHeroStats => _currentHeroStats;
         public int VisibleHeroDotCount { get; private set; }
+        /// <summary>Cơ sở dữ liệu vật phẩm đang gắn trên màn Túi đồ.</summary>
+        public ItemDatabase ItemDatabase => itemDatabase;
+        /// <summary>Nút Nâng cấp trong popup chi tiết item (Btn_UpgradeAction).</summary>
+        public Button PopupUpgradeButton => popupUpgradeButton;
+        /// <summary>Controller điều khiển popup nâng cấp item 2 tab.</summary>
+        public ItemUpgradePopupController UpgradePopupController => upgradePopupController;
+        /// <summary>Dòng chỉ số chính trong popup chi tiết item.</summary>
+        public TextMeshProUGUI PopupStatLineText => popupStatLineText;
+        /// <summary>Dòng phụ (Cường hóa +N / Số lượng) trong popup chi tiết item.</summary>
+        public TextMeshProUGUI PopupSubLineText => popupSubLineText;
 
         public static List<BagItemPlaceholderData> BuildItemsFromSave(
             List<InventoryItemData> saveItems,
             ItemDatabase database,
             string heroId = HeroIds.RebelClause)
         {
+            return BuildItemsFromSave(saveItems, database, heroId, out _);
+        }
+
+        /// <summary>
+        /// Chuyển danh sách InventoryItemData từ save sang dữ liệu hiển thị cho màn Túi đồ.
+        /// Tự động migrate số sao (entry.stars == 0 -> gán sao gốc theo độ hiếm) và báo cờ migrated để lưu lại save.
+        /// </summary>
+        public static List<BagItemPlaceholderData> BuildItemsFromSave(
+            List<InventoryItemData> saveItems,
+            ItemDatabase database,
+            string heroId,
+            out bool migrated)
+        {
+            migrated = false;
             var result = new List<BagItemPlaceholderData>();
             if (database == null || saveItems == null)
             {
@@ -225,6 +257,27 @@ namespace RPGWaifuPluzze.Unity
                 }
 
                 bool isEquipment = config.category == BagItemCategory.Equipment;
+                int resolvedStars = entry.stars;
+                string resolvedSummary = config.statSummary;
+                if (isEquipment)
+                {
+                    int baseStars = ItemUpgradeCalculator.BaseStarsFromRarity((int)config.rarity);
+                    // Migration 1 lần cho save cũ chưa có sao: gán sao gốc theo độ hiếm
+                    if (entry.stars == 0)
+                    {
+                        entry.stars = baseStars;
+                        migrated = true;
+                    }
+
+                    resolvedStars = ItemUpgradeCalculator.ResolveStars(entry.stars, baseStars);
+                    resolvedSummary = ItemUpgradeCalculator.BuildUpgradedStatSummary(
+                        config.ToGearStatBonus(),
+                        resolvedStars,
+                        baseStars,
+                        entry.enhance,
+                        config.statSummary);
+                }
+
                 result.Add(new BagItemPlaceholderData
                 {
                     itemId = entry.itemId,
@@ -237,8 +290,9 @@ namespace RPGWaifuPluzze.Unity
                     equipped = isEquipment && HeroStatCalculator.IsEquippedByHero(entry, heroId),
                     equippedHeroId = isEquipment && entry.equipped ? entry.equippedHeroId : null,
                     plusLevel = entry.enhance,
+                    stars = resolvedStars,
                     quantity = isEquipment ? 0 : entry.count,
-                    statSummary = config.statSummary,
+                    statSummary = resolvedSummary,
                     description = config.description
                 });
             }
@@ -312,7 +366,18 @@ namespace RPGWaifuPluzze.Unity
                 Debug.LogError("[Bag] GameRoot save is not available.");
                 return;
             }
-            items = BuildItemsFromSave(GameRoot.Instance.SaveData.inventory.items, itemDatabase, _selectedHeroId ?? string.Empty);
+            items = BuildItemsFromSave(GameRoot.Instance.SaveData.inventory.items, itemDatabase, _selectedHeroId ?? string.Empty, out bool migrated);
+            if (migrated)
+            {
+                if (GameRoot.Instance.AutoSaveRunner != null)
+                {
+                    GameRoot.Instance.AutoSaveRunner.SaveNow();
+                }
+                else if (GameRoot.Instance.SaveService != null)
+                {
+                    GameRoot.Instance.SaveService.Save(GameRoot.Instance.SaveData);
+                }
+            }
         }
 
         public static BagEquipSlot ResolveDefaultEquipSlot(string iconFileName, BagItemCategory category)
@@ -749,6 +814,12 @@ namespace RPGWaifuPluzze.Unity
                 popupLeftButton.onClick.RemoveAllListeners();
                 popupLeftButton.onClick.AddListener(OnPopupLeftButtonClicked);
             }
+
+            if (popupUpgradeButton != null)
+            {
+                popupUpgradeButton.onClick.RemoveAllListeners();
+                popupUpgradeButton.onClick.AddListener(OnPopupUpgradeButtonClicked);
+            }
         }
 
         private void WireStatsAndNoticeButtons()
@@ -910,9 +981,70 @@ namespace RPGWaifuPluzze.Unity
         public void OpenNoticePopup()
         {
             if (noticePopupRoot == null) return;
+            CacheDefaultNoticeTitle();
+            if (noticeTitleText != null && !string.IsNullOrEmpty(_defaultNoticeTitle))
+            {
+                noticeTitleText.text = _defaultNoticeTitle;
+            }
+            if (noticeCustomMessageText != null)
+            {
+                noticeCustomMessageText.gameObject.SetActive(false);
+            }
+            if (noticeDefaultRows != null)
+            {
+                for (int i = 0; i < noticeDefaultRows.Length; i++)
+                {
+                    if (noticeDefaultRows[i] != null)
+                    {
+                        noticeDefaultRows[i].SetActive(true);
+                    }
+                }
+            }
+
             noticePopupRoot.SetActive(true);
             Canvas.ForceUpdateCanvases();
             AlignOverlayInFrontOfHero(noticePopupRoot);
+        }
+
+        /// <summary>
+        /// Mở NoticePopup sẵn có với tiêu đề và nội dung thông báo đơn (dùng cho thông báo nâng cấp thất bại).
+        /// </summary>
+        public void OpenNoticeMessage(string title, string message)
+        {
+            if (noticePopupRoot == null) return;
+            CacheDefaultNoticeTitle();
+            if (noticeTitleText != null && !string.IsNullOrEmpty(title))
+            {
+                noticeTitleText.text = title;
+            }
+            if (noticeDefaultRows != null)
+            {
+                for (int i = 0; i < noticeDefaultRows.Length; i++)
+                {
+                    if (noticeDefaultRows[i] != null)
+                    {
+                        noticeDefaultRows[i].SetActive(false);
+                    }
+                }
+            }
+            if (noticeCustomMessageText != null)
+            {
+                noticeCustomMessageText.text = message ?? string.Empty;
+                noticeCustomMessageText.gameObject.SetActive(true);
+            }
+
+            noticePopupRoot.transform.SetAsLastSibling();
+            noticePopupRoot.SetActive(true);
+            Canvas.ForceUpdateCanvases();
+            AlignOverlayInFrontOfHero(noticePopupRoot);
+        }
+
+        private void CacheDefaultNoticeTitle()
+        {
+            if (string.IsNullOrEmpty(_defaultNoticeTitle) && noticeTitleText != null)
+            {
+                _defaultNoticeTitle = noticeTitleText.text;
+            }
         }
 
         public void CloseNoticePopup()
@@ -1053,6 +1185,68 @@ namespace RPGWaifuPluzze.Unity
                 {
                     popupLeftButtonLabel.text = item.equipped ? "Tháo" : "Trang bị";
                 }
+            }
+
+            // Chỉ hiện nút Nâng cấp với Trang bị; ẩn với Tiêu hao / Nguyên liệu
+            if (popupUpgradeButton != null)
+            {
+                popupUpgradeButton.gameObject.SetActive(item.category == BagItemCategory.Equipment);
+            }
+        }
+
+        private void OnPopupUpgradeButtonClicked()
+        {
+            if (_selectedItem == null || _selectedItem.category != BagItemCategory.Equipment)
+            {
+                return;
+            }
+
+            if (upgradePopupController != null)
+            {
+                upgradePopupController.Open(_selectedItem);
+            }
+        }
+
+        /// <summary>
+        /// Callback từ ItemUpgradePopupController sau mỗi lần nâng cấp (thành công hoặc thất bại):
+        /// đồng bộ lại danh sách vật phẩm từ save, lưới túi, popup chi tiết và lực chiến hero.
+        /// </summary>
+        public void OnItemUpgraded(string upgradedItemId, bool statsChanged)
+        {
+            string selectedId = !string.IsNullOrEmpty(upgradedItemId)
+                ? upgradedItemId
+                : (_selectedItem != null ? _selectedItem.itemId : null);
+
+            RebuildItemsFromSave();
+            EnsureEquipSlotsAssigned();
+            RebuildGridPreservingScroll();
+
+            if (!string.IsNullOrEmpty(selectedId))
+            {
+                BagItemPlaceholderData refreshedItem = null;
+                for (int i = 0; i < items.Count; i++)
+                {
+                    if (items[i] != null && string.Equals(items[i].itemId, selectedId, StringComparison.Ordinal))
+                    {
+                        refreshedItem = items[i];
+                        break;
+                    }
+                }
+
+                if (refreshedItem != null)
+                {
+                    _selectedItem = refreshedItem;
+                    if (IsPopupOpen)
+                    {
+                        RefreshPopupContent(refreshedItem);
+                    }
+                }
+            }
+
+            if (statsChanged)
+            {
+                RefreshAllEquipSlotVisuals();
+                RefreshHeroStatsUI();
             }
         }
 

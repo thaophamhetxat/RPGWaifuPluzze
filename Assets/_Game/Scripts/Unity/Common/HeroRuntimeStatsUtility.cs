@@ -74,7 +74,7 @@ namespace RPGWaifuPluzze.Unity
                     {
                         bonuses = new List<GearStatBonus>(6);
                     }
-                    bonuses.Add(cfg.ToGearStatBonus());
+                    bonuses.Add(ItemUpgradeCalculator.ApplyToGearBonus(cfg.ToGearStatBonus(), entry.stars, ItemUpgradeCalculator.BaseStarsFromRarity((int)cfg.rarity), entry.enhance));
                 }
             }
 
