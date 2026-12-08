@@ -23,7 +23,7 @@ namespace RPGWaifuPluzze.Unity
         {
             "Hero (HeroRoot)",
             "Isaiah (SupportHeroRoot)",
-            "Sói (BossRoot)"
+            "Thú Băng Tinh (BossRoot)"
         };
 
         public static readonly string[] CharacterKeys =

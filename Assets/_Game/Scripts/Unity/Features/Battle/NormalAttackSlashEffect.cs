@@ -517,7 +517,7 @@ namespace RPGWaifuPluzze.Unity
         private void CreateSlashBodyArcSystem(Texture2D tex, Color color, SlashHitConfig cfg, int sortingOrder)
         {
             // Center the circle backward inside the sweep rig so the leading crescent blade lands across the boss torso inside the viewport.
-            Vector3 arcCenterOffset = new Vector3(-cfg.ArcRadiusFactor * _worldScale * _facingSign * 0.78f, 0f, 0f);
+            Vector3 arcCenterOffset = new Vector3(-cfg.ArcRadiusFactor * _worldScale * _facingSign * 0.28f, 0f, 0f);
             ParticleSystem ps = CreateChildParticleSystem("SlashBodyArc", arcCenterOffset, _sweepRig);
 
             ParticleSystem.MainModule main = ps.main;
@@ -566,7 +566,7 @@ namespace RPGWaifuPluzze.Unity
 
         private void CreateSlashEdgeArcSystem(Texture2D tex, Color color, SlashHitConfig cfg, int sortingOrder)
         {
-            Vector3 arcCenterOffset = new Vector3(-cfg.ArcRadiusFactor * _worldScale * _facingSign * 0.78f, 0f, 0f);
+            Vector3 arcCenterOffset = new Vector3(-cfg.ArcRadiusFactor * _worldScale * _facingSign * 0.28f, 0f, 0f);
             ParticleSystem ps = CreateChildParticleSystem("SlashEdgeArc", arcCenterOffset, _sweepRig);
 
             ParticleSystem.MainModule main = ps.main;

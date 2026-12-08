@@ -46,8 +46,8 @@ namespace RPGWaifuPluzze.Unity
         public Color bossPlaceholderColor = new Color(0.16f, 0.13f, 0.18f, 1f);
         // Số chỉnh prototype — tốc độ hero chạy tới boss (đo HeroRoot.x=1.65 -> BossPlaceholder.x=-1.65, quãng đường 2.10u / 2.1f ~ 1.0s).
         public float runSpeed = 2.1f;
-        // Số chỉnh prototype — khoảng cách dừng trước tâm boss (dừng cách tâm ~1.2u trước mõm Sói để chém).
-        public float stopDistance = 1.2f;
+        // Số chỉnh prototype — khoảng cách dừng trước tâm boss (đo nửa-rộng Thú Băng Tinh 0.9984 + 0.35 = 1.35).
+        public float stopDistance = 1.35f;
 
         private GameObject currentHeroModel;
         private Transform runtimeSupportHeroRoot;

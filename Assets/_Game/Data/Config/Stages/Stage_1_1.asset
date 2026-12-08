@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Game.Unity::RPGWaifuPluzze.Unity.StageConfig
   stageId: 1-1
   displayName: "\u1EA2i 1 - 1"
-  boss: {fileID: 11400000, guid: dca6456fb5bd054418664406d4e5c4d3, type: 2}
+  boss: {fileID: 11400000, guid: d98cb431f194fc44a80d2c21e1bd59df, type: 2}
   miniBossCount: 3
   goldReward: 120
   gemReward: 12
