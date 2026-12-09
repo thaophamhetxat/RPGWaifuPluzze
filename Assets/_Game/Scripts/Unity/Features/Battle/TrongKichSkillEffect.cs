@@ -5,20 +5,17 @@ using UnityEngine.Rendering;
 namespace RPGWaifuPluzze.Unity
 {
     /// <summary>
-    /// Runtime two-phase ParticleSystem effect for Rebel Clause Skill 2 — Trong Kich (Prompt 65).
-    /// Phase A (0.0s .. 0.5s, at hero):
-    ///   1. HeroAura    — golden-orange aura radiating outward around the hero
-    ///   2. SwordGlow   — bright golden-amber gleam flaring along the hero's sword
-    /// Phase B (0.5s .. 1.0s, at boss):
-    ///   3. HeavySlash  — massive golden-orange crescent cleave with trails
-    ///   4. ImpactFlash — explosive golden-orange starburst impact rays
-    /// Auto-destroys after total duration completes and never blocks UI input.
+    /// Hiệu ứng ParticleSystem 2 pha cho kỹ năng ô 1 — Trọng Kích (Prompt 65, cập nhật Prompt 86: chém từ trên xuống).
+    /// Pha A (0.0s .. 0.5s, tại hero): HeroAura + SwordGlow vàng-cam.
+    /// Pha B (0.5s .. 1.0s, tại boss): HeavySlash bổ mạnh từ trên xuống + ImpactFlash.
     /// </summary>
     public class TrongKichSkillEffect : MonoBehaviour
     {
         public const float DefaultDurationSeconds = 1.0f;
         public const float ChargePhaseSeconds = 0.5f;
         public const float DefaultWorldScale = 2.3f;
+        /// <summary>Góc hướng chém mặc định (độ trong mặt phẳng camera): -90° = chém thẳng từ trên xuống (Prompt 86).</summary>
+        public const float DefaultTopDownSlashAngleDegrees = -90f;
         private const float MinDurationSeconds = 0.1f;
 
         // Golden-orange palette (distinct from ice-blue normal slash, red crit, and purple-black Kiem Vu).
@@ -51,6 +48,7 @@ namespace RPGWaifuPluzze.Unity
         private float _worldScale = DefaultWorldScale;
         private float _elapsed;
         private float _facingSign = 1f;
+        private float _slashAngleDegrees = DefaultTopDownSlashAngleDegrees;
         private bool _isFinished;
         private bool _countedActive;
 
@@ -60,6 +58,8 @@ namespace RPGWaifuPluzze.Unity
         public bool IsFinished => _isFinished;
         public int LayerCount => _systems.Count;
         public int ParticleSystemCount => _systems.Count;
+        /// <summary>Góc hướng nhát chém đã áp dụng (độ; mặc định -90° = từ trên xuống).</summary>
+        public float SlashAngleDegrees => _slashAngleDegrees;
         public Color ResolvedAuraColor { get; private set; }
         public Color ResolvedSwordGlowColor { get; private set; }
         public Color ResolvedHeavySlashColor { get; private set; }
@@ -79,7 +79,8 @@ namespace RPGWaifuPluzze.Unity
             float durationSeconds = DefaultDurationSeconds,
             float chargePhaseSeconds = ChargePhaseSeconds,
             float worldScale = DefaultWorldScale,
-            Camera referenceCamera = null)
+            Camera referenceCamera = null,
+            float slashAngleDegrees = DefaultTopDownSlashAngleDegrees)
         {
             if (auraSprite == null && swordGlowSprite == null && heavySlashSprite == null && impactFlashSprite == null)
             {
@@ -112,6 +113,7 @@ namespace RPGWaifuPluzze.Unity
                 bossWorldPosition,
                 camRot,
                 facingSign,
+                slashAngleDegrees,
                 auraSprite,
                 swordGlowSprite,
                 heavySlashSprite,
@@ -132,6 +134,7 @@ namespace RPGWaifuPluzze.Unity
             Vector3 bossWorldPosition,
             Quaternion camRotation,
             float facingSign,
+            float slashAngleDegrees,
             Sprite auraSprite,
             Sprite swordGlowSprite,
             Sprite heavySlashSprite,
@@ -149,6 +152,7 @@ namespace RPGWaifuPluzze.Unity
             _worldScale = Mathf.Max(0.1f, worldScale);
             _elapsed = 0f;
             _facingSign = facingSign;
+            _slashAngleDegrees = slashAngleDegrees;
             _isFinished = false;
 
             ResolvedAuraColor = auraColor;
@@ -341,7 +345,11 @@ namespace RPGWaifuPluzze.Unity
 
         private void CreateHeavySlashSystem(Texture2D tex, Vector3 bossWorldPos, Quaternion camRot, Color color, int sortingOrder)
         {
-            Vector3 slashOffset = camRot * new Vector3(-0.10f * _worldScale * _facingSign, -0.14f * _worldScale, 0f);
+            // Prompt 86: nhát chém Trọng Kích bổ theo hướng _slashAngleDegrees (mặc định -90° = thẳng từ trên xuống thân boss).
+            float rad = _slashAngleDegrees * Mathf.Deg2Rad;
+            Vector2 slashDir = new Vector2(Mathf.Cos(rad), Mathf.Sin(rad)).normalized;
+            Vector3 startOffsetLocal = new Vector3(-slashDir.x * 0.46f * _worldScale, -slashDir.y * 0.46f * _worldScale, 0f);
+            Vector3 slashOffset = camRot * startOffsetLocal;
             ParticleSystem ps = CreateChildParticleSystem("HeavySlash", bossWorldPos + slashOffset, camRot);
 
             Color slashCol = color;
@@ -353,8 +361,8 @@ namespace RPGWaifuPluzze.Unity
             main.loop = false;
             main.duration = _duration;
             main.simulationSpace = ParticleSystemSimulationSpace.Local;
-            main.startLifetime = strikeDuration * 0.92f;
-            main.startSpeed = 0.22f * _worldScale;
+            main.startLifetime = strikeDuration * 0.88f;
+            main.startSpeed = 0.15f * _worldScale;
             main.startSize = 0.46f * _worldScale;
             main.startColor = slashCol;
             main.maxParticles = 16;
@@ -371,22 +379,22 @@ namespace RPGWaifuPluzze.Unity
             ParticleSystem.ShapeModule shape = ps.shape;
             shape.enabled = true;
             shape.shapeType = ParticleSystemShapeType.Circle;
-            shape.radius = 0.52f * _worldScale;
-            shape.radiusThickness = 0.22f;
-            shape.arc = 60f;
+            shape.radius = 0.16f * _worldScale;
+            shape.radiusThickness = 0.35f;
+            shape.arc = 50f;
             shape.arcMode = ParticleSystemShapeMultiModeValue.BurstSpread;
-            shape.rotation = new Vector3(0f, 0f, _facingSign >= 0f ? 120f : 15f);
+            shape.rotation = new Vector3(0f, 0f, _slashAngleDegrees + 90f);
 
             ParticleSystem.VelocityOverLifetimeModule vel = ps.velocityOverLifetime;
             vel.enabled = true;
             vel.space = ParticleSystemSimulationSpace.Local;
-            vel.x = new ParticleSystem.MinMaxCurve(0.22f * _worldScale * _facingSign);
-            vel.y = new ParticleSystem.MinMaxCurve(-0.12f * _worldScale);
+            vel.x = new ParticleSystem.MinMaxCurve(slashDir.x * 2.40f * _worldScale);
+            vel.y = new ParticleSystem.MinMaxCurve(slashDir.y * 2.40f * _worldScale);
             vel.z = new ParticleSystem.MinMaxCurve(0f);
             vel.orbitalX = new ParticleSystem.MinMaxCurve(0f);
             vel.orbitalY = new ParticleSystem.MinMaxCurve(0f);
-            vel.orbitalZ = new ParticleSystem.MinMaxCurve(-8.2f * _facingSign);
-            vel.radial = new ParticleSystem.MinMaxCurve(0.12f * _worldScale);
+            vel.orbitalZ = new ParticleSystem.MinMaxCurve(-1.4f * _facingSign);
+            vel.radial = new ParticleSystem.MinMaxCurve(0.06f * _worldScale);
 
             ConfigureSizeCurve(ps, new[]
             {

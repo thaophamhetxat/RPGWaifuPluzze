@@ -70,9 +70,14 @@ namespace RPGWaifuPluzze.Unity
         public const string HeroSkill2ClipName = "Hero_Clause_Traitor@Skill2_Skill2";
         public const string HeroSkill3RainClipName = "Hero_Clause_Traitor@Skill3_Skill3-1";
         public const string HeroSkill3SlamClipName = "Hero_Clause_Traitor@Skill3_Skill3-3";
-        public const string KiemVuSkillId = "kiem_vu";
         public const string TrongKichSkillId = "trong_kich";
+        public const string KhongKhoanNhuongSkillId = "khong_khoan_nhuong";
+        public const string DonQuyetDinhSkillId = "don_quyet_dinh";
+        public const string SucManhGaiaSkillId = "suc_manh_gaia";
         public const string HoTheSkillId = "ho_the";
+        private static readonly int BaseColorPropertyId = Shader.PropertyToID("_BaseColor");
+        private static readonly int ColorPropertyId = Shader.PropertyToID("_Color");
+        private static readonly int EmissionColorPropertyId = Shader.PropertyToID("_EmissionColor");
         public const int HeroNormalAttackSlashCount = 3;
         private static readonly string[] HeroAttackStateNames = { "Attack1_1", "Attack1_2", "Attack1_3" };
         private static readonly string[] HeroAttackClipNames =
@@ -167,6 +172,7 @@ namespace RPGWaifuPluzze.Unity
         public TMP_Text heroRageValueText;
         public Image heroHpFillImage;
         public TMP_Text heroHpValueText;
+        public RectTransform heroBuffRow;
 
         [Header("Boss HUD")]
         public TMP_Text bossNameText;
@@ -297,6 +303,25 @@ namespace RPGWaifuPluzze.Unity
         private int heroShield;
         private int heroShieldRemainingTurns;
         private int _heroShieldGrantedTurn = -1;
+        // Buff Atk từ Skill 2 Không Khoan Nhượng (Prompt 86): cộng thẳng vào Atk, đếm cả lượt hero + boss, ghi đè không cộng dồn (TẠM).
+        private int heroAtkBuffFlat;
+        private int heroAtkBuffRemainingTurns;
+        private int _heroAtkBuffGrantedTurn = -1;
+        private Sprite _heroAtkBuffIconSprite;
+        private GameObject _atkBuffSlotGo;
+        private Image _atkBuffIconImage;
+        private TMP_Text _atkBuffTurnsText;
+        // Choáng boss từ Skill 3 Đòn Quyết Định (Prompt 86): bỏ qua lượt boss và chuyển lượt tiếp cho hero qua ApplyHeroBonusTurn.
+        private int bossStunRemainingTurns;
+        private bool _showBossStunLabelThisHeroTurn;
+        private TMP_Text _bossStunLabel;
+        // Bị động Skill 4 Sức Mạnh Của Gaia (Prompt 86): đếm mỗi đòn tấn công gây sát thương của hero chính.
+        private int _heroDamagingAttackCount;
+        private int _gaiaTriggerCount;
+        private int _lastGaiaBonusDamage;
+        private float _lastGaiaFlashTime = -1f;
+        private Coroutine _gaiaFlashCoroutine;
+        private bool _syncTurnHadHeroAtkDamage;
         private int lastSupportCastTurn;
         private Color _heroHpFillBaseColor = Color.white;
         private Color _heroHpTextBaseColor = Color.white;
@@ -331,6 +356,36 @@ namespace RPGWaifuPluzze.Unity
         public int BonusTurns => bonusTurns;
         public int HeroShield => heroShield;
         public int HeroShieldRemainingTurns => heroShieldRemainingTurns;
+        /// <summary>Lượng Atk cộng thêm từ buff Không Khoan Nhượng hiện có trong trận.</summary>
+        public int HeroAtkBuffFlat => heroAtkBuffFlat;
+        /// <summary>Số lượt còn lại của buff Atk (đếm cả lượt hero + lượt boss).</summary>
+        public int HeroAtkBuffRemainingTurns => heroAtkBuffRemainingTurns;
+        /// <summary>Chỉ số Atk hiện tại của hero (Atk gốc + buff Atk đang hiệu lực).</summary>
+        public int EffectiveHeroAttack => (heroConfig != null ? heroConfig.attack : 0) + heroAtkBuffFlat;
+        /// <summary>Kiểm tra ô icon buff Atk dưới thanh Nộ có đang hiển thị hay không.</summary>
+        public bool IsAtkBuffIconVisible => _atkBuffSlotGo != null && _atkBuffSlotGo.activeSelf;
+        /// <summary>Chữ số lượt còn lại hiển thị trên ô buff Atk.</summary>
+        public string AtkBuffBadgeText => _atkBuffTurnsText != null ? _atkBuffTurnsText.text : string.Empty;
+        /// <summary>Số viên kim cương thường bị triệt tiêu trong lần cast Không Khoan Nhượng gần nhất.</summary>
+        public int LastSkillDestroyedGemCount { get; private set; }
+        /// <summary>Số lượt choáng còn lại trên boss (từ Skill 3 Đòn Quyết Định).</summary>
+        public int BossStunRemainingTurns => bossStunRemainingTurns;
+        /// <summary>Boss có đang trong trạng thái choáng hay không.</summary>
+        public bool IsBossStunned => bossStunRemainingTurns > 0;
+        /// <summary>Nhãn TẠM "CHOÁNG" trên đầu boss có đang hiển thị hay không.</summary>
+        public bool IsBossStunLabelVisible => _bossStunLabel != null && _bossStunLabel.gameObject.activeSelf;
+        /// <summary>Kết quả roll choáng gần nhất của Skill 3 Đòn Quyết Định.</summary>
+        public bool LastSkillStunSucceeded { get; private set; }
+        /// <summary>Seam test tùy chọn cho roll choáng (mặc định null dùng UnityEngine.Random.value, không đổi xác suất 50% thật).</summary>
+        public System.Func<float> StunRandomProvider;
+        /// <summary>Tổng số đòn tấn công gây sát thương của hero chính trong trận (cho bị động Gaia).</summary>
+        public int HeroDamagingAttackCount => _heroDamagingAttackCount;
+        /// <summary>Số lần bị động Sức Mạnh Của Gaia đã kích hoạt trong trận.</summary>
+        public int GaiaTriggerCount => _gaiaTriggerCount;
+        /// <summary>Sát thương cộng thêm của lần kích hoạt Gaia gần nhất.</summary>
+        public int LastGaiaBonusDamage => _lastGaiaBonusDamage;
+        /// <summary>Thời điểm gần nhất hero lóe sáng vàng khi Gaia kích hoạt.</summary>
+        public float LastGaiaFlashTime => _lastGaiaFlashTime;
         public Vector2Int FocusedCell => _focusedCell;
         public int ActiveFocusArrowCount
         {
@@ -464,6 +519,19 @@ namespace RPGWaifuPluzze.Unity
             heroShield = 0;
             heroShieldRemainingTurns = 0;
             _heroShieldGrantedTurn = -1;
+            heroAtkBuffFlat = 0;
+            heroAtkBuffRemainingTurns = 0;
+            _heroAtkBuffGrantedTurn = -1;
+            _heroAtkBuffIconSprite = null;
+            bossStunRemainingTurns = 0;
+            _showBossStunLabelThisHeroTurn = false;
+            LastSkillStunSucceeded = false;
+            LastSkillDestroyedGemCount = 0;
+            _heroDamagingAttackCount = 0;
+            _gaiaTriggerCount = 0;
+            _lastGaiaBonusDamage = 0;
+            _lastGaiaFlashTime = -1f;
+            _syncTurnHadHeroAtkDamage = false;
             lastSupportCastTurn = 0;
             _boardLocked = false;
             _isFalling = false;
@@ -494,6 +562,13 @@ namespace RPGWaifuPluzze.Unity
                 StopCoroutine(_isaiahAttackCoroutine);
                 _isaiahAttackCoroutine = null;
             }
+            if (_gaiaFlashCoroutine != null)
+            {
+                StopCoroutine(_gaiaFlashCoroutine);
+                _gaiaFlashCoroutine = null;
+            }
+            RefreshHeroBuffRowUI();
+            RefreshBossStunLabel();
             bool needsArenaFallback = heroRoot == null
                 || bossNameText == null
                 || bossManaSegments == null
@@ -582,6 +657,11 @@ namespace RPGWaifuPluzze.Unity
             {
                 StopCoroutine(_isaiahAttackCoroutine);
                 _isaiahAttackCoroutine = null;
+            }
+            if (_gaiaFlashCoroutine != null)
+            {
+                StopCoroutine(_gaiaFlashCoroutine);
+                _gaiaFlashCoroutine = null;
             }
             _isFalling = false;
             _isCombatAnimating = false;
@@ -967,7 +1047,9 @@ namespace RPGWaifuPluzze.Unity
                 return true;
             }
 
+            _syncTurnHadHeroAtkDamage = false;
             RunCascadeLoop(a, b, startPassIndex: 0);
+            ApplySyncNormalAttackGaiaIfNeeded();
             FinishHeroActionAndAdvanceTurn();
             return true;
         }
@@ -992,12 +1074,14 @@ namespace RPGWaifuPluzze.Unity
                 return true;
             }
 
+            _syncTurnHadHeroAtkDamage = false;
             ApplyStepResultEffects(directResult, passIndex: 0);
             CollapseAndRefillMask(directResult.ClearedCells);
             RefreshAllGemViews();
 
             // Cascade sau khi no van tinh match/bonus turn nhu thuong (Prompt 42 Viec 1(e)-(f)).
             RunCascadeLoop(NoSelection, NoSelection, startPassIndex: 1);
+            ApplySyncNormalAttackGaiaIfNeeded();
             FinishHeroActionAndAdvanceTurn();
             return true;
         }
@@ -1043,6 +1127,8 @@ namespace RPGWaifuPluzze.Unity
 
             if (pendingAtkDamage > 0)
             {
+                // Điểm móc 1 của bị động Gaia (Prompt 86): 1 hành động đòn đánh thường (gồm cả combo 3 nhát) chỉ tính 1 đòn.
+                TryApplyGaiaPassiveOnHeroAttack(ref pendingAtkDamage, "NORMAL_ATTACK");
                 _isCombatAnimating = true;
                 yield return PlayHeroAttackRoutine(pendingAtkDamage, pendingAtkCrit);
             }
@@ -1076,6 +1162,7 @@ namespace RPGWaifuPluzze.Unity
 
             if (pendingAtkDamage > 0)
             {
+                TryApplyGaiaPassiveOnHeroAttack(ref pendingAtkDamage, "NORMAL_ATTACK_SPECIAL");
                 _isCombatAnimating = true;
                 yield return PlayHeroAttackRoutine(pendingAtkDamage, pendingAtkCrit);
             }
@@ -1175,12 +1262,20 @@ namespace RPGWaifuPluzze.Unity
         }
 
         /// <summary>
-        /// Thuc thi skill chu dong cua hero (Prompt 64 / Prompt 65):
-        /// - Trong Kich: pha A tu luc (aura + kiem phat sang quanh hero) -> pha B chem manh tai boss + ApplySkillDamage dong bo luc chem -> chuyen luot.
-        /// - Kiem Vu (va skill 1 pha): ApplySkillDamage + TriggerHeroSkillPresentation + EndHeroTurnAfterSkill.
+        /// Thực thi kỹ năng chủ động gây sát thương của hero (Prompt 86):
+        /// - Trọng Kích (ô 1): pha A tụ lực -> pha B chém từ trên xuống tại boss + ApplySkillDamage đồng bộ lúc chém -> chuyển lượt.
+        /// - Đòn Quyết Định (ô 3): dùng hiệu ứng KiemVuSkillEffect (vortex tối + trụ sáng + mưa kiếm) -> ApplySkillDamage -> roll choáng 50% (1 lượt) -> chuyển lượt.
         /// </summary>
-        public void ExecuteActiveHeroSkill(string skillId, int totalDamage)
+        public void ExecuteActiveHeroSkill(string skillId, int totalDamage, int stunChancePercent = 0, int stunDurationTurns = 0)
         {
+            LastSkillStunSucceeded = false;
+
+            // Điểm móc 2 của bị động Gaia (Prompt 86): kỹ năng gây sát thương trúng (damage > 0) tính 1 đòn; trượt (0) không đếm.
+            if (totalDamage > 0)
+            {
+                TryApplyGaiaPassiveOnHeroAttack(ref totalDamage, $"SKILL:{skillId}");
+            }
+
             if (string.Equals(skillId, TrongKichSkillId, System.StringComparison.OrdinalIgnoreCase))
             {
                 if (Application.isPlaying && isActiveAndEnabled)
@@ -1203,7 +1298,599 @@ namespace RPGWaifuPluzze.Unity
 
             ApplySkillDamage(totalDamage);
             TriggerHeroSkillPresentation(skillId);
+
+            // Roll choáng sau khi gây sát thương (chỉ roll nếu boss còn sống và skill có tỉ lệ choáng).
+            if (bossCurrentHp > 0 && stunChancePercent > 0 && stunDurationTurns > 0)
+            {
+                float roll = StunRandomProvider != null ? StunRandomProvider() : Random.value;
+                bool stunned = RollStun(stunChancePercent, roll);
+                LastSkillStunSucceeded = stunned;
+                if (stunned)
+                {
+                    ApplyBossStun(stunDurationTurns);
+                }
+                Debug.Log($"[Match3Board] SKILL '{skillId}' stun roll={roll:0.000} vs {stunChancePercent}% -> stunned={stunned}");
+            }
+
             EndHeroTurnAfterSkill();
+        }
+
+        /// <summary>
+        /// Chọn ngẫu nhiên [minCount..maxCount] ô kim cương THƯỜNG (loại trừ gem đặc biệt A/B trong specials).
+        /// Quy tắc validation: trả về tập rỗng nếu specials null hoặc không có ô thường hợp lệ; tự kẹp theo số ô thường còn lại.
+        /// </summary>
+        public static HashSet<Vector2Int> SelectRandomNormalCells(
+            SpecialKind[,] specials,
+            int minCount,
+            int maxCount,
+            System.Func<int, int, int> randomRange = null)
+        {
+            HashSet<Vector2Int> result = new HashSet<Vector2Int>();
+            if (specials == null)
+            {
+                return result;
+            }
+
+            int rows = specials.GetLength(0);
+            int cols = specials.GetLength(1);
+            List<Vector2Int> candidates = new List<Vector2Int>(rows * cols);
+            for (int r = 0; r < rows; r++)
+            {
+                for (int c = 0; c < cols; c++)
+                {
+                    if (specials[r, c] == SpecialKind.None)
+                    {
+                        candidates.Add(new Vector2Int(r, c));
+                    }
+                }
+            }
+
+            if (candidates.Count == 0)
+            {
+                return result;
+            }
+
+            int lo = Mathf.Max(0, Mathf.Min(minCount, maxCount));
+            int hi = Mathf.Max(lo, maxCount);
+            System.Func<int, int, int> rng = randomRange ?? ((minInc, maxExc) => Random.Range(minInc, maxExc));
+            int targetCount = Mathf.Min(candidates.Count, rng(lo, hi + 1));
+
+            for (int i = 0; i < targetCount; i++)
+            {
+                int pick = rng(i, candidates.Count);
+                Vector2Int chosen = candidates[pick];
+                candidates[pick] = candidates[i];
+                candidates[i] = chosen;
+                result.Add(chosen);
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// Thực thi Skill 2 — Không Khoan Nhượng (Prompt 86):
+        /// triệt tiêu ngẫu nhiên 4–6 gem thường (không tính vào mana/nộ/hp/def/atk) -> rơi & refill + cascade bình thường ->
+        /// áp buff +50 Atk trong 3 lượt (ghi đè, không cộng dồn) -> kết thúc lượt hero.
+        /// </summary>
+        public void ExecuteActiveHeroGemDestroyBuffSkill(
+            string skillId,
+            int destroyGemMin,
+            int destroyGemMax,
+            int buffAtkFlat,
+            int buffDurationTurns,
+            Sprite buffIcon = null)
+        {
+            if (IsBoardLocked)
+            {
+                return;
+            }
+
+            if (Application.isPlaying && isActiveAndEnabled)
+            {
+                Select(NoSelection);
+                _isCombatAnimating = true;
+                if (_skillTurnCoroutine != null)
+                {
+                    StopCoroutine(_skillTurnCoroutine);
+                }
+                _skillTurnCoroutine = StartCoroutine(ExecuteKhongKhoanNhuongSkillRoutine(
+                    skillId,
+                    destroyGemMin,
+                    destroyGemMax,
+                    buffAtkFlat,
+                    buffDurationTurns,
+                    buffIcon));
+                return;
+            }
+
+            // Nhánh đồng bộ (không play animation): xóa gem thường -> refill -> cascade -> áp buff -> chuyển lượt.
+            HashSet<Vector2Int> destroyed = SelectRandomNormalCells(_specials, destroyGemMin, destroyGemMax);
+            LastSkillDestroyedGemCount = destroyed.Count;
+            if (destroyed.Count > 0)
+            {
+                // Gem bị xóa trực tiếp bởi Không Khoan Nhượng KHÔNG tính vào mana/nộ/hp/def tích lũy (chỉ gem match mới tính).
+                CollapseAndRefillMask(destroyed);
+                RefreshAllGemViews();
+                _syncTurnHadHeroAtkDamage = false;
+                RunCascadeLoop(NoSelection, NoSelection, startPassIndex: 1);
+                ApplySyncNormalAttackGaiaIfNeeded();
+            }
+            else
+            {
+                Debug.LogWarning($"[Match3Board] SKILL '{skillId}': không còn gem thường để triệt tiêu — vẫn áp buff Atk.");
+            }
+
+            ApplyHeroAtkBuff(buffAtkFlat, buffDurationTurns, buffIcon);
+            EndHeroTurnAfterSkill();
+        }
+
+        private IEnumerator ExecuteKhongKhoanNhuongSkillRoutine(
+            string skillId,
+            int destroyGemMin,
+            int destroyGemMax,
+            int buffAtkFlat,
+            int buffDurationTurns,
+            Sprite buffIcon)
+        {
+            HashSet<Vector2Int> destroyed = SelectRandomNormalCells(_specials, destroyGemMin, destroyGemMax);
+            LastSkillDestroyedGemCount = destroyed.Count;
+
+            _deferAtkDamageForHeroAttack = true;
+            _pendingHeroAtkDamage = 0;
+            _pendingHeroAtkCrit = false;
+
+            if (destroyed.Count > 0)
+            {
+                Debug.Log($"[Match3Board] SKILL '{skillId}': triệt tiêu ngẫu nhiên {destroyed.Count} gem thường (không tính tài nguyên).");
+                // Hiệu ứng nhấp nháy thu nhỏ nhanh trên các viên gem bị triệt tiêu (dùng lại view gem sẵn có, không vẽ VFX mới).
+                yield return AnimateDestroyedGemsPopRoutine(destroyed, 0.16f);
+
+                // Gem bị xóa bởi skill 2 KHÔNG tính vào mana/nộ/hp/def tích lũy (chỉ gem match/cascade mới tính).
+                CollapseAndRefillMask(destroyed);
+                List<ActiveGemFall> falls = PrepareColumnFallViews(destroyed);
+                yield return AnimateFallsRoutine(falls);
+                RefreshAllGemViews();
+
+                // Cascade sinh ra từ gem rơi xử lý như cascade thường (kể cả bonus turn và đòn đánh thường nếu match đỏ).
+                yield return RunCascadeLoopRoutine(NoSelection, NoSelection, startPassIndex: 1);
+            }
+            else
+            {
+                Debug.LogWarning($"[Match3Board] SKILL '{skillId}': board không đủ gem thường (0 ô thường) — vẫn áp buff Atk.");
+            }
+
+            // Áp buff +50 Atk trong 3 lượt sau khi xóa gem + refill.
+            ApplyHeroAtkBuff(buffAtkFlat, buffDurationTurns, buffIcon);
+
+            int pendingAtkDamage = _pendingHeroAtkDamage;
+            bool pendingAtkCrit = _pendingHeroAtkCrit;
+            _deferAtkDamageForHeroAttack = false;
+            _pendingHeroAtkDamage = 0;
+            _pendingHeroAtkCrit = false;
+
+            if (pendingAtkDamage > 0)
+            {
+                TryApplyGaiaPassiveOnHeroAttack(ref pendingAtkDamage, "CASCADE_AFTER_SKILL2");
+                yield return PlayHeroAttackRoutine(pendingAtkDamage, pendingAtkCrit);
+            }
+
+            yield return FinishHeroActionAndAdvanceTurnRoutine();
+            _isCombatAnimating = false;
+            _skillTurnCoroutine = null;
+        }
+
+        private IEnumerator AnimateDestroyedGemsPopRoutine(HashSet<Vector2Int> cells, float duration)
+        {
+            if (_gemImages == null || cells == null || cells.Count == 0 || duration <= 0f)
+            {
+                yield break;
+            }
+
+            float elapsed = 0f;
+            while (elapsed < duration)
+            {
+                elapsed += Time.deltaTime;
+                float t = Mathf.Clamp01(elapsed / duration);
+                float scale = Mathf.Lerp(1.18f, 0.15f, t);
+                foreach (Vector2Int p in cells)
+                {
+                    if (InBounds(p) && _gemImages[p.x, p.y] != null)
+                    {
+                        _gemImages[p.x, p.y].rectTransform.localScale = new Vector3(scale, scale, 1f);
+                    }
+                }
+                yield return null;
+            }
+
+            foreach (Vector2Int p in cells)
+            {
+                if (InBounds(p) && _gemImages[p.x, p.y] != null)
+                {
+                    _gemImages[p.x, p.y].rectTransform.localScale = Vector3.one;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Áp buff cộng thẳng Atk cho hero trong N lượt (đếm cả lượt hero + lượt boss).
+        /// TẠM (Prompt 86) — Thao chỉnh sau Play-test: bấm lại khi còn lượt sẽ ghi đè (refresh), không cộng dồn.
+        /// </summary>
+        public void ApplyHeroAtkBuff(int flatBonus, int durationTurns, Sprite buffIcon = null)
+        {
+            if (flatBonus <= 0 || durationTurns <= 0)
+            {
+                return;
+            }
+
+            // TẠM (Prompt 86) — ghi đè, không cộng dồn
+            heroAtkBuffFlat = flatBonus;
+            heroAtkBuffRemainingTurns = Mathf.Max(1, durationTurns);
+            _heroAtkBuffGrantedTurn = turnCount;
+            if (buffIcon != null)
+            {
+                _heroAtkBuffIconSprite = buffIcon;
+            }
+
+            Debug.Log($"[Match3Board] SKILL buff Atk +{heroAtkBuffFlat} (EffectiveAtk={EffectiveHeroAttack}) trong {heroAtkBuffRemainingTurns} lượt (castTurn={turnCount})");
+            RefreshHeroBuffRowUI();
+            RefreshHud();
+        }
+
+        /// <summary>
+        /// Kiểm tra xác suất choáng (0..100%) theo giá trị roll [0, 1).
+        /// </summary>
+        public static bool RollStun(int stunChancePercent, float roll01)
+        {
+            if (stunChancePercent <= 0)
+            {
+                return false;
+            }
+            if (stunChancePercent >= 100)
+            {
+                return true;
+            }
+
+            return roll01 * 100f < stunChancePercent;
+        }
+
+        /// <summary>
+        /// Áp trạng thái choáng cho boss trong N lượt (không cộng dồn) và hiển thị nhãn TẠM "CHOÁNG" trên đầu boss.
+        /// </summary>
+        public void ApplyBossStun(int durationTurns)
+        {
+            if (durationTurns <= 0)
+            {
+                return;
+            }
+
+            bossStunRemainingTurns = Mathf.Max(1, durationTurns);
+            RefreshBossStunLabel();
+            Debug.Log($"[Match3Board] BOSS STUNNED ({bossStunRemainingTurns} lượt) — lượt tiếp theo sẽ bỏ qua boss và chuyển cho hero.");
+        }
+
+        /// <summary>
+        /// Đếm ngược buff Atk ở đầu mỗi lượt mới (đếm cả lượt hero + lượt boss, cùng cách đếm với khiên).
+        /// </summary>
+        private void TickHeroAtkBuffOnTurnStarted()
+        {
+            if (heroAtkBuffFlat <= 0 || heroAtkBuffRemainingTurns <= 0)
+            {
+                heroAtkBuffFlat = 0;
+                heroAtkBuffRemainingTurns = 0;
+                _heroAtkBuffGrantedTurn = -1;
+                RefreshHeroBuffRowUI();
+                return;
+            }
+
+            // Lượt ngay sau lượt cast (turnCount == _heroAtkBuffGrantedTurn + 1) là lượt hiệu lực đầu tiên.
+            if (_heroAtkBuffGrantedTurn >= 0 && turnCount <= _heroAtkBuffGrantedTurn + 1)
+            {
+                RefreshHeroBuffRowUI();
+                return;
+            }
+
+            heroAtkBuffRemainingTurns = Mathf.Max(0, heroAtkBuffRemainingTurns - 1);
+            if (heroAtkBuffRemainingTurns <= 0)
+            {
+                int expiredBonus = heroAtkBuffFlat;
+                heroAtkBuffFlat = 0;
+                _heroAtkBuffGrantedTurn = -1;
+                Debug.Log($"[Match3Board] Turn {turnCount}: Hero Atk buff EXPIRED (+{expiredBonus} -> 0, EffectiveAtk={EffectiveHeroAttack})");
+            }
+
+            RefreshHeroBuffRowUI();
+        }
+
+        /// <summary>
+        /// Tìm SkillConfig bị động Sức Mạnh Của Gaia trong danh sách skill của hero (đọc từ asset, không hardcode số).
+        /// </summary>
+        private SkillConfig FindGaiaPassiveConfig()
+        {
+            if (heroConfig == null || heroConfig.skills == null)
+            {
+                return null;
+            }
+
+            for (int i = 0; i < heroConfig.skills.Count; i++)
+            {
+                SkillConfig sk = heroConfig.skills[i];
+                if (sk != null && sk.isPassive && sk.passiveEveryNthAttack > 0 && sk.passiveBonusAtkPercent > 0f)
+                {
+                    return sk;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// Móc đếm đòn bị động Sức Mạnh Của Gaia:
+        /// - Chỉ đếm hành động tấn công gây sát thương của hero chính (baseDamage > 0); đòn trượt (0) và đòn của Isaiah không đếm.
+        /// - Đúng đòn thứ N (3, 6, 9...) cộng thêm % Atk hiện tại (tính qua CalculateSkillDamage chịu Def boss) và lóe sáng vàng hero.
+        /// </summary>
+        private bool TryApplyGaiaPassiveOnHeroAttack(ref int totalDamage, string sourceTag)
+        {
+            if (totalDamage <= 0)
+            {
+                return false;
+            }
+
+            SkillConfig gaia = FindGaiaPassiveConfig();
+            if (gaia == null || stageConfig == null || stageConfig.boss == null)
+            {
+                return false;
+            }
+
+            _heroDamagingAttackCount++;
+            if (_heroDamagingAttackCount % gaia.passiveEveryNthAttack != 0)
+            {
+                return false;
+            }
+
+            int effectiveBossDef = stageConfig.boss.defense + bossTempDefenseBonus;
+            int bonusDamage = Match3SkillController.CalculateSkillDamage(
+                gaia.passiveBonusAtkPercent,
+                EffectiveHeroAttack,
+                effectiveBossDef,
+                heroConfig.pen);
+
+            totalDamage += bonusDamage;
+            _gaiaTriggerCount++;
+            _lastGaiaBonusDamage = bonusDamage;
+            TriggerGaiaHeroFlash();
+            Debug.Log($"[Match3Board] GAIA PASSIVE TRIGGERED ({sourceTag}, attack #{_heroDamagingAttackCount}): +{gaia.passiveBonusAtkPercent:0.##}% Atk ({EffectiveHeroAttack}) -> +{bonusDamage} dmg (total={totalDamage})");
+            return true;
+        }
+
+        private void ApplySyncNormalAttackGaiaIfNeeded()
+        {
+            if (!_syncTurnHadHeroAtkDamage || bossCurrentHp <= 0)
+            {
+                return;
+            }
+
+            _syncTurnHadHeroAtkDamage = false;
+            int extra = 1;
+            int beforeBase = extra;
+            if (TryApplyGaiaPassiveOnHeroAttack(ref extra, "NORMAL_ATTACK_SYNC"))
+            {
+                int bonus = extra - beforeBase;
+                if (bonus > 0)
+                {
+                    bossCurrentHp = Mathf.Max(0, bossCurrentHp - bonus);
+                    RefreshHud();
+                }
+            }
+        }
+
+        /// <summary>
+        /// Hiệu ứng TẠM (Prompt 86): lóe sáng vàng ngắn trên hero khi bị động Sức Mạnh Của Gaia kích hoạt.
+        /// Dùng MaterialPropertyBlock để không tạo Material mới.
+        /// </summary>
+        private void TriggerGaiaHeroFlash()
+        {
+            _lastGaiaFlashTime = Time.time;
+            if (!Application.isPlaying || !isActiveAndEnabled || heroRoot == null)
+            {
+                return;
+            }
+
+            if (_gaiaFlashCoroutine != null)
+            {
+                StopCoroutine(_gaiaFlashCoroutine);
+            }
+            _gaiaFlashCoroutine = StartCoroutine(PlayGaiaHeroFlashRoutine());
+        }
+
+        private IEnumerator PlayGaiaHeroFlashRoutine()
+        {
+            Renderer[] renderers = heroRoot.GetComponentsInChildren<Renderer>(true);
+            if (renderers == null || renderers.Length == 0)
+            {
+                _gaiaFlashCoroutine = null;
+                yield break;
+            }
+
+            MaterialPropertyBlock mpb = new MaterialPropertyBlock();
+            Color goldTint = new Color(1.0f, 0.88f, 0.35f, 1.0f);
+            Color goldEmission = new Color(0.85f, 0.65f, 0.12f, 1.0f);
+
+            const float flashDuration = 0.26f;
+            float elapsed = 0f;
+            while (elapsed < flashDuration)
+            {
+                elapsed += Time.deltaTime;
+                float pulse = Mathf.Sin(Mathf.Clamp01(elapsed / flashDuration) * Mathf.PI);
+                for (int i = 0; i < renderers.Length; i++)
+                {
+                    Renderer r = renderers[i];
+                    if (r == null) continue;
+                    r.GetPropertyBlock(mpb);
+                    mpb.SetColor(BaseColorPropertyId, Color.Lerp(Color.white, goldTint, pulse));
+                    mpb.SetColor(ColorPropertyId, Color.Lerp(Color.white, goldTint, pulse));
+                    mpb.SetColor(EmissionColorPropertyId, goldEmission * pulse);
+                    r.SetPropertyBlock(mpb);
+                }
+                yield return null;
+            }
+
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                if (renderers[i] != null)
+                {
+                    renderers[i].SetPropertyBlock(null);
+                }
+            }
+
+            _gaiaFlashCoroutine = null;
+        }
+
+        /// <summary>
+        /// Cập nhật ô icon buff Atk (vuông 44px + số lượt còn lại) trong hàng BuffRow_Hero dưới thanh Nộ.
+        /// </summary>
+        private void RefreshHeroBuffRowUI()
+        {
+            if (heroBuffRow == null)
+            {
+                GameObject found = GameObject.Find("BuffRow_Hero");
+                if (found != null)
+                {
+                    heroBuffRow = found.GetComponent<RectTransform>();
+                }
+            }
+
+            if (heroBuffRow == null)
+            {
+                return;
+            }
+
+            bool active = heroAtkBuffFlat > 0 && heroAtkBuffRemainingTurns > 0;
+            if (!active)
+            {
+                if (_atkBuffSlotGo != null)
+                {
+                    _atkBuffSlotGo.SetActive(false);
+                }
+                return;
+            }
+
+            if (_atkBuffSlotGo == null)
+            {
+                _atkBuffSlotGo = new GameObject("BuffIcon_Atk", typeof(RectTransform), typeof(Image));
+                _atkBuffSlotGo.layer = heroBuffRow.gameObject.layer;
+                _atkBuffSlotGo.transform.SetParent(heroBuffRow, false);
+
+                RectTransform slotRt = _atkBuffSlotGo.GetComponent<RectTransform>();
+                slotRt.anchorMin = new Vector2(0f, 1f);
+                slotRt.anchorMax = new Vector2(0f, 1f);
+                slotRt.pivot = new Vector2(0f, 1f);
+                slotRt.anchoredPosition = new Vector2(0f, 0f);
+                slotRt.sizeDelta = new Vector2(44f, 44f);
+
+                Image bgImg = _atkBuffSlotGo.GetComponent<Image>();
+                bgImg.color = new Color(0.95f, 0.78f, 0.25f, 1f);
+                bgImg.raycastTarget = false;
+
+                GameObject iconGo = new GameObject("Icon", typeof(RectTransform), typeof(Image));
+                iconGo.layer = heroBuffRow.gameObject.layer;
+                iconGo.transform.SetParent(_atkBuffSlotGo.transform, false);
+                RectTransform iconRt = iconGo.GetComponent<RectTransform>();
+                iconRt.anchorMin = Vector2.zero;
+                iconRt.anchorMax = Vector2.one;
+                iconRt.offsetMin = new Vector2(3f, 3f);
+                iconRt.offsetMax = new Vector2(-3f, -3f);
+                _atkBuffIconImage = iconGo.GetComponent<Image>();
+                _atkBuffIconImage.preserveAspect = true;
+                _atkBuffIconImage.raycastTarget = false;
+
+                GameObject badgeGo = new GameObject("TurnsText", typeof(RectTransform), typeof(TextMeshProUGUI));
+                badgeGo.layer = heroBuffRow.gameObject.layer;
+                badgeGo.transform.SetParent(_atkBuffSlotGo.transform, false);
+                RectTransform badgeRt = badgeGo.GetComponent<RectTransform>();
+                badgeRt.anchorMin = new Vector2(1f, 0f);
+                badgeRt.anchorMax = new Vector2(1f, 0f);
+                badgeRt.pivot = new Vector2(1f, 0f);
+                badgeRt.anchoredPosition = new Vector2(-2f, 1f);
+                badgeRt.sizeDelta = new Vector2(28f, 22f);
+
+                _atkBuffTurnsText = badgeGo.GetComponent<TextMeshProUGUI>();
+                if (turnCountText != null && turnCountText.font != null)
+                {
+                    _atkBuffTurnsText.font = turnCountText.font;
+                }
+                _atkBuffTurnsText.fontSize = 18f;
+                _atkBuffTurnsText.fontStyle = FontStyles.Bold;
+                _atkBuffTurnsText.color = Color.white;
+                _atkBuffTurnsText.alignment = TextAlignmentOptions.BottomRight;
+                _atkBuffTurnsText.raycastTarget = false;
+            }
+
+            if (_atkBuffIconImage != null)
+            {
+                _atkBuffIconImage.sprite = _heroAtkBuffIconSprite;
+                _atkBuffIconImage.color = _heroAtkBuffIconSprite != null ? Color.white : new Color(0.95f, 0.45f, 0.2f, 1f);
+            }
+
+            if (_atkBuffTurnsText != null)
+            {
+                _atkBuffTurnsText.text = heroAtkBuffRemainingTurns.ToString();
+            }
+
+            _atkBuffSlotGo.SetActive(true);
+            _atkBuffSlotGo.transform.SetAsLastSibling();
+        }
+
+        /// <summary>
+        /// Hiển thị/ẩn nhãn TẠM "CHOÁNG" phía trên boss khi boss đang bị choáng bởi Skill 3 Đòn Quyết Định.
+        /// </summary>
+        private void RefreshBossStunLabel()
+        {
+            bool visible = bossCurrentHp > 0 && (bossStunRemainingTurns > 0 || _showBossStunLabelThisHeroTurn);
+            if (!visible)
+            {
+                if (_bossStunLabel != null)
+                {
+                    _bossStunLabel.gameObject.SetActive(false);
+                }
+                return;
+            }
+
+            if (_bossStunLabel == null)
+            {
+                Transform parent = bossNameText != null ? bossNameText.transform.parent : (boardArea != null ? boardArea.parent : transform);
+                GameObject go = new GameObject("BossStunLabel_Temp", typeof(RectTransform), typeof(TextMeshProUGUI));
+                go.layer = parent.gameObject.layer;
+                go.transform.SetParent(parent, false);
+
+                RectTransform rt = go.GetComponent<RectTransform>();
+                rt.anchorMin = new Vector2(0.5f, 1f);
+                rt.anchorMax = new Vector2(0.5f, 1f);
+                rt.pivot = new Vector2(0.5f, 0.5f);
+                rt.anchoredPosition = bossNameText != null
+                    ? new Vector2(bossNameText.rectTransform.anchoredPosition.x, bossNameText.rectTransform.anchoredPosition.y - 44f)
+                    : new Vector2(-240f, -240f);
+                rt.sizeDelta = new Vector2(240f, 44f);
+
+                _bossStunLabel = go.GetComponent<TextMeshProUGUI>();
+                if (bossNameText != null && bossNameText.font != null)
+                {
+                    _bossStunLabel.font = bossNameText.font;
+                }
+                else if (turnCountText != null && turnCountText.font != null)
+                {
+                    _bossStunLabel.font = turnCountText.font;
+                }
+                _bossStunLabel.text = "CHOÁNG";
+                _bossStunLabel.fontSize = 32f;
+                _bossStunLabel.fontStyle = FontStyles.Bold;
+                _bossStunLabel.color = new Color(1.0f, 0.86f, 0.22f, 1.0f);
+                _bossStunLabel.alignment = TextAlignmentOptions.Center;
+                _bossStunLabel.raycastTarget = false;
+            }
+
+            _bossStunLabel.text = "CHOÁNG";
+            _bossStunLabel.gameObject.SetActive(true);
+            _bossStunLabel.transform.SetAsLastSibling();
         }
 
         private IEnumerator ExecuteTrongKichSkillRoutine(int totalDamage)
@@ -1435,11 +2122,12 @@ namespace RPGWaifuPluzze.Unity
         }
 
         /// <summary>
-        /// Phat animation Skill1 cua hero va spawn hieu ung Kiem Vu tai vi tri boss dong bo voi luc tru sat thuong skill (Prompt 64).
+        /// Phát animation Skill1 của hero và spawn hiệu ứng KiemVuSkillEffect tại boss.
+        /// Prompt 86: hieu ung nay nay dung cho Don Quyet Dinh (o 3), khong con la Kiem Vu.
         /// </summary>
         public KiemVuSkillEffect TriggerHeroSkillPresentation(string skillId)
         {
-            if (!string.Equals(skillId, KiemVuSkillId, System.StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(skillId, DonQuyetDinhSkillId, System.StringComparison.OrdinalIgnoreCase))
             {
                 return null;
             }
@@ -1567,17 +2255,38 @@ namespace RPGWaifuPluzze.Unity
         {
             if (bossCurrentHp <= 0)
             {
+                _showBossStunLabelThisHeroTurn = false;
+                bossStunRemainingTurns = 0;
+                RefreshBossStunLabel();
                 HandleHeroWin();
                 yield break;
             }
 
+            // Nếu vừa kết thúc lượt thưởng do choáng trước đó, tắt nhãn choáng cũ trước khi xét lượt mới.
+            _showBossStunLabelThisHeroTurn = false;
+
             // Bonus turn (Thao chot 2026-12-04 08:18 + 10:25): chi tu match >3 vien (lan doi dau hay cascade), khong tu kich hoat dac biet.
             if (bonusTurns > 0)
             {
+                RefreshBossStunLabel();
                 ApplyHeroBonusTurn();
                 EnsurePlayableBoardAndRefresh();
                 yield break;
             }
+
+            // Boss đang bị choáng (Skill 3 Đòn Quyết Định — Prompt 86): bỏ qua lượt boss, chuyển lượt tiếp cho hero qua ApplyHeroBonusTurn.
+            if (bossStunRemainingTurns > 0)
+            {
+                bossStunRemainingTurns = Mathf.Max(0, bossStunRemainingTurns - 1);
+                _showBossStunLabelThisHeroTurn = true;
+                bonusTurns++;
+                ApplyHeroBonusTurn();
+                RefreshBossStunLabel();
+                EnsurePlayableBoardAndRefresh();
+                yield break;
+            }
+
+            RefreshBossStunLabel();
 
             if (ShouldAnimateBossTurn())
             {
@@ -1595,17 +2304,33 @@ namespace RPGWaifuPluzze.Unity
         {
             if (bossCurrentHp <= 0)
             {
+                _showBossStunLabelThisHeroTurn = false;
+                bossStunRemainingTurns = 0;
+                RefreshBossStunLabel();
                 HandleHeroWin();
                 return;
             }
 
+            _showBossStunLabelThisHeroTurn = false;
+
             // Bonus turn (Thao chot 2026-12-04 08:18 + 10:25): chi tu match >3 vien (lan doi dau hay cascade), khong tu kich hoat dac biet.
             if (bonusTurns > 0)
             {
+                RefreshBossStunLabel();
                 ApplyHeroBonusTurn();
+            }
+            else if (bossStunRemainingTurns > 0)
+            {
+                // Boss đang bị choáng (Skill 3 Đòn Quyết Định — Prompt 86): bỏ qua lượt boss, hero đi tiếp qua ApplyHeroBonusTurn.
+                bossStunRemainingTurns = Mathf.Max(0, bossStunRemainingTurns - 1);
+                _showBossStunLabelThisHeroTurn = true;
+                bonusTurns++;
+                ApplyHeroBonusTurn();
+                RefreshBossStunLabel();
             }
             else
             {
+                RefreshBossStunLabel();
                 ExecuteBossTurn();
             }
 
@@ -2050,6 +2775,7 @@ namespace RPGWaifuPluzze.Unity
             }
 
             TickHeroShieldTurnOnTurnStarted();
+            TickHeroAtkBuffOnTurnStarted();
 
             if (!_hasActiveSupportHero || supportHeroConfig == null)
             {
@@ -2231,7 +2957,7 @@ namespace RPGWaifuPluzze.Unity
                 {
                     int before = bossCurrentHp;
                     int effectiveBossDef = stageConfig.boss.defense + bossTempDefenseBonus;
-                    int total = CalculateAtkDamage(n, heroConfig.attack, effectiveBossDef, heroConfig.pen);
+                    int total = CalculateAtkDamage(n, EffectiveHeroAttack, effectiveBossDef, heroConfig.pen);
                     bool hit = RollHit(heroConfig.accuracy, stageConfig.boss.dodge, Random.value);
                     bool crit = false;
                     if (!hit)
@@ -2251,12 +2977,16 @@ namespace RPGWaifuPluzze.Unity
                         {
                             _pendingHeroAtkCrit = true;
                         }
-                        Debug.Log($"[Match3Board] pass {cascadePass} ({tag}): ATK x{n} (hit={hit}, crit={crit}) -> deferred damage {total} (pending={_pendingHeroAtkDamage})");
+                        Debug.Log($"[Match3Board] pass {cascadePass} ({tag}): ATK x{n} (hit={hit}, crit={crit}, effAtk={EffectiveHeroAttack}) -> deferred damage {total} (pending={_pendingHeroAtkDamage})");
                     }
                     else
                     {
+                        if (total > 0)
+                        {
+                            _syncTurnHadHeroAtkDamage = true;
+                        }
                         bossCurrentHp = Mathf.Max(0, bossCurrentHp - total);
-                        Debug.Log($"[Match3Board] pass {cascadePass} ({tag}): ATK x{n} (hit={hit}, crit={crit}) -> damage {total} (moi nhat ~{total / 3f:0.##}), boss HP {before} -> {bossCurrentHp}");
+                        Debug.Log($"[Match3Board] pass {cascadePass} ({tag}): ATK x{n} (hit={hit}, crit={crit}, effAtk={EffectiveHeroAttack}) -> damage {total} (moi nhat ~{total / 3f:0.##}), boss HP {before} -> {bossCurrentHp}");
                     }
                     break;
                 }

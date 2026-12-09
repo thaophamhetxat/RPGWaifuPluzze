@@ -63,6 +63,9 @@ namespace RPGWaifuPluzze.Unity
         public Image bossHpFillImage;
         public Image progressFillImage;
 
+        [Header("Skill Bar UI (Prompt 86 — 4 skill hero + 1 skill Isaiah)")]
+        public Image[] skillIconImages;
+
         [Header("Normal Attack Effect (Prompt 51)")]
         public Sprite normalAttackSlashMainSprite;
         public Sprite normalAttackSlashTrailSprite;
@@ -490,6 +493,46 @@ namespace RPGWaifuPluzze.Unity
             if (heroConfig == null)
             {
                 Debug.LogError("[BattleController] heroConfig is not assigned.", this);
+            }
+            else
+            {
+                RefreshSkillIconsFromConfig();
+            }
+        }
+
+        /// <summary>
+        /// Đồng bộ icon 5 nút kỹ năng quanh nút ATK từ SkillConfig (ô 1..4 của hero chính + ô 5 của Isaiah).
+        /// </summary>
+        private void RefreshSkillIconsFromConfig()
+        {
+            if (skillIconImages == null || skillIconImages.Length == 0)
+            {
+                return;
+            }
+
+            int heroSkillCount = heroConfig != null && heroConfig.skills != null ? heroConfig.skills.Count : 0;
+            for (int i = 0; i < skillIconImages.Length; i++)
+            {
+                Image img = skillIconImages[i];
+                if (img == null)
+                {
+                    continue;
+                }
+
+                SkillConfig sk = null;
+                if (i < heroSkillCount)
+                {
+                    sk = heroConfig.skills[i];
+                }
+                else if (i == heroSkillCount && supportHeroConfig != null && supportHeroConfig.skills != null && supportHeroConfig.skills.Count > 0)
+                {
+                    sk = supportHeroConfig.skills[0];
+                }
+
+                if (sk != null && sk.icon != null)
+                {
+                    img.sprite = sk.icon;
+                }
             }
         }
 

@@ -5,12 +5,9 @@ using UnityEngine.Rendering;
 namespace RPGWaifuPluzze.Unity
 {
     /// <summary>
-    /// Runtime ParticleSystem effect for Rebel Clause Skill 1 — Kiem Vu (Prompt 64).
-    /// Spawns 3 built-in Unity ParticleSystem layers at the boss position:
-    ///   1. DarkVortex   — abyssal dark purple-black vortex swirling at the boss's feet (Alpha Blend so dark tones stand out on grey stone)
-    ///   2. EnergyPillar — rising royal-purple energy column erupting from the ground (Additive)
-    ///   3. SwordRain    — multi-wave rain of violet sword-qi blades plunging down onto the boss with trails (Additive)
-    /// Auto-destroys after duration completes and never blocks UI input.
+    /// Prompt 86: hieu ung nay nay dung cho Don Quyet Dinh (o 3), khong con la Kiem Vu.
+    /// Giữ nguyên tên class KiemVuSkillEffect theo Luật Cứng 8: spawn 3 lớp ParticleSystem tại boss
+    /// (DarkVortex + EnergyPillar + SwordRain) và tự hủy khi kết thúc thời lượng.
     /// </summary>
     public class KiemVuSkillEffect : MonoBehaviour
     {

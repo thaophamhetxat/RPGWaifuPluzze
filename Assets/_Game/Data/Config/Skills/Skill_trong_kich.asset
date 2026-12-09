@@ -15,14 +15,24 @@ MonoBehaviour:
   skillId: trong_kich
   displayName: "Tr\u1ECDng K\xEDch"
   icon: {fileID: 21300000, guid: 1f8838605c1106c4d8b8d410acced4e9, type: 3}
-  description: "T\u1ECFa aura quanh th\xE2n, ki\u1EBFm ph\xE1t s\xE1ng r\u1ED3i gi\xE1ng m\u1ED9t \u0111\xF2n n\u1EB7ng 250% s\xE1t th\u01B0\u01A1ng l\xEAn m\u1EE5c ti\xEAu."
-  skillType: "K\u1EF9 n\u0103ng Ch\u1EE7 \u0111\u1ED9ng / \u0110\xF2n n\u1EB7ng \u0111\u01A1n m\u1EE5c ti\xEAu"
-  cooldownSeconds: 8
-  energyCost: 60
-  energyKind: "N\u1ED9"
+  description: "Ch\xE9m m\u1ED9t \u0111\xF2n m\u1EA1nh t\u1EEB tr\xEAn xu\u1ED1ng, g\xE2y 250% Atk l\xEAn k\u1EBB \u0111\u1ECBch."
+  skillType: "K\u1EF9 n\u0103ng Ch\u1EE7 \u0111\u1ED9ng / S\xE1t th\u01B0\u01A1ng \u0111\u01A1n m\u1EE5c ti\xEAu"
+  cooldownSeconds: 6
+  energyCost: 10
+  energyKind: Mana
   level: 1
   maxLevel: 10
   damagePercentMin: 250
   damagePercentMax: 250
+  shieldMaxHpPercent: 0
+  shieldDurationTurns: 0
+  destroyGemMin: 0
+  destroyGemMax: 0
+  buffAtkFlat: 0
+  buffDurationTurns: 0
+  stunChancePercent: 0
+  stunDurationTurns: 0
+  passiveEveryNthAttack: 0
+  passiveBonusAtkPercent: 0
   isPassive: 0
   unlockText: 

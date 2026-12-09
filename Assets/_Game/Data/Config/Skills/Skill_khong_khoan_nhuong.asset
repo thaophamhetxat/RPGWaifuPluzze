@@ -1,0 +1,38 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e236f47746bdc2945b855db726fad7f0, type: 3}
+  m_Name: Skill_khong_khoan_nhuong
+  m_EditorClassIdentifier: Game.Unity::RPGWaifuPluzze.Unity.SkillConfig
+  skillId: khong_khoan_nhuong
+  displayName: "Kh\xF4ng Khoan Nh\u01B0\u1EE3ng"
+  icon: {fileID: 21300000, guid: 0535a0ff38a01d14b944a81818984480, type: 3}
+  description: "Tri\u1EC7t ti\xEAu ng\u1EABu nhi\xEAn 4-6 vi\xEAn kim c\u01B0\u01A1ng tr\xEAn b\xE0n c\u1EDD, sau \u0111\xF3 t\u0103ng 50 Atk trong 3 l\u01B0\u1EE3t."
+  skillType: "K\u1EF9 n\u0103ng Ch\u1EE7 \u0111\u1ED9ng / Ph\xE1 b\xE0n c\u1EDD & T\u0103ng c\xF4ng"
+  cooldownSeconds: 8
+  energyCost: 10
+  energyKind: Mana
+  level: 1
+  maxLevel: 10
+  damagePercentMin: 0
+  damagePercentMax: 0
+  shieldMaxHpPercent: 0
+  shieldDurationTurns: 0
+  destroyGemMin: 4
+  destroyGemMax: 6
+  buffAtkFlat: 50
+  buffDurationTurns: 3
+  stunChancePercent: 0
+  stunDurationTurns: 0
+  passiveEveryNthAttack: 0
+  passiveBonusAtkPercent: 0
+  isPassive: 0
+  unlockText: 

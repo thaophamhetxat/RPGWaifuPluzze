@@ -2341,8 +2341,10 @@ namespace RPGWaifuPluzze.Unity
             SetTextSingle(skillCooldownText, FormatSkillCooldown(skill), nameof(skillCooldownText));
             SetTextSingle(skillEnergyText, FormatSkillEnergy(skill), nameof(skillEnergyText));
 
-            // Slot 3 (Lac Hong) holds skillLockedPadlockImage and skillLockDescText directly in Hero.unity.
-            bool slot3Locked = heroConfig.skills.Count > 3 && heroConfig.skills[3] != null && heroConfig.skills[3].isPassive;
+            // Ô 4 chỉ hiện ổ khóa khi skill thực sự chưa mở khóa (level <= 0 hoặc có unlockText);
+            // Sức Mạnh Của Gaia (Prompt 86) là bị động mở sẵn ở Lv1 nên không bị khóa.
+            bool slot3Locked = heroConfig.skills.Count > 3 && heroConfig.skills[3] != null &&
+                (heroConfig.skills[3].level <= 0 || !string.IsNullOrEmpty(heroConfig.skills[3].unlockText));
             if (skillLockedPadlockImage != null)
             {
                 skillLockedPadlockImage.gameObject.SetActive(slot3Locked);

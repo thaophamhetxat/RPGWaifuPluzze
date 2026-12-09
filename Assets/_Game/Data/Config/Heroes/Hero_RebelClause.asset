@@ -30,7 +30,7 @@ MonoBehaviour:
   accuracy: 100
   power: 2800
   skills:
-  - {fileID: 11400000, guid: 9fb0a11da19679c4387b4cc1aa3a94d4, type: 2}
   - {fileID: 11400000, guid: c4a16c055886bad48ade48d530fc822b, type: 2}
-  - {fileID: 11400000, guid: 062ca6bdf7fc76f449551828f61427e3, type: 2}
-  - {fileID: 11400000, guid: cb0cb6aac1f660f4c98953707bef0baf, type: 2}
+  - {fileID: 11400000, guid: 86a1f4c2e9b34d70a5c812e4f7b90311, type: 2}
+  - {fileID: 11400000, guid: 86b2e5d3f0c44e81b6d923f5a8c01422, type: 2}
+  - {fileID: 11400000, guid: 86c3f6e4a1d54f92c7ea34a6b9d12533, type: 2}

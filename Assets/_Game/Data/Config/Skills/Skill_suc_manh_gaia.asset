@@ -1,0 +1,38 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e236f47746bdc2945b855db726fad7f0, type: 3}
+  m_Name: Skill_suc_manh_gaia
+  m_EditorClassIdentifier: Game.Unity::RPGWaifuPluzze.Unity.SkillConfig
+  skillId: suc_manh_gaia
+  displayName: "S\u1EE9c M\u1EA1nh C\u1EE7a Gaia"
+  icon: {fileID: 21300000, guid: dcc32193758e00e4a84505861e895ad6, type: 3}
+  description: "B\u1ECB \u0111\u1ED9ng: m\u1ED7i \u0111\xF2n \u0111\xE1nh th\u1EE9 3 l\xEAn k\u1EBB \u0111\u1ECBch g\xE2y th\xEAm 20% Atk."
+  skillType: "K\u1EF9 n\u0103ng B\u1ECB \u0111\u1ED9ng / C\u01B0\u1EDDng h\xF3a \u0111\xF2n \u0111\xE1nh"
+  cooldownSeconds: 0
+  energyCost: 0
+  energyKind: Mana
+  level: 1
+  maxLevel: 10
+  damagePercentMin: 0
+  damagePercentMax: 0
+  shieldMaxHpPercent: 0
+  shieldDurationTurns: 0
+  destroyGemMin: 0
+  destroyGemMax: 0
+  buffAtkFlat: 0
+  buffDurationTurns: 0
+  stunChancePercent: 0
+  stunDurationTurns: 0
+  passiveEveryNthAttack: 3
+  passiveBonusAtkPercent: 20
+  isPassive: 1
+  unlockText: 
