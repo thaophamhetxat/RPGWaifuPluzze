@@ -209,6 +209,7 @@ namespace RPGWaifuPluzze.Unity
         public int rageMax = 100;
 
         [Header("Animation (Prompt 48 / 53)")]
+        // Toc do roi — Prompt 89 giu nguyen, Thao bao so sau Play-test
         public const float NewGemFallMinDuration = 0.30f; // Thoi gian roi toi thieu cho gem moi spawn tu tren board (game cu BoardManager.cs dong 1384: isNewGem ? .30f : 0)
         // Toc do roi giong game cu (Match3RPG BoardManager.cs dong 21): 0.07 giay / 1 o.
         public float fallSecondsPerCell = 0.07f;
@@ -216,6 +217,9 @@ namespace RPGWaifuPluzze.Unity
         public float fallMinDuration = 0.20f;
         // Thoi gian roi toi da (Match3RPG BoardManager.cs dong 23: gemFallMaxDuration = 0.50f).
         public float fallMaxDuration = 0.50f;
+        /// <summary>Sai số vị trí tối đa (px) để xác nhận mọi gem đã về đúng ô đích sau khi rơi (Luật Prompt 89).</summary>
+        public const float GemSettlePositionTolerance = 0.01f;
+        private const int MaxGemSettleWaitFrames = 5;
 
         [Header("Arena Animation (Prompt 49)")]
         public Transform heroRoot;
@@ -280,6 +284,7 @@ namespace RPGWaifuPluzze.Unity
         private Vector2Int _selected = NoSelection;
         private bool _boardLocked;
         private bool _isFalling;
+        private bool _isAnimatingGemFalls;
         private bool _isCombatAnimating;
         private bool _isTimeoutAnimating;
         private float _heroTurnTimeRemaining = heroTurnSeconds;
@@ -416,6 +421,8 @@ namespace RPGWaifuPluzze.Unity
         public bool IsDraggingGem => _isDraggingGem;
         /// <summary>Kiểm tra chữ "HẾT GIỜ!" có đang hiển thị trên dải lượt hay không.</summary>
         public bool IsTimeoutBannerVisible => _isShowingTimeoutBanner;
+        /// <summary>Kiểm tra hoạt ảnh kim cương đang rơi (hoặc đang đợi về đúng ô đích) có đang chạy hay không (Luật Prompt 89).</summary>
+        public bool IsAnimatingGemFalls => _isAnimatingGemFalls;
         public TurnOwner CurrentTurnOwner => currentTurnOwner;
         public bool IsHeroTurn => isHeroTurn;
         public int BonusTurns => bonusTurns;
@@ -1756,11 +1763,17 @@ namespace RPGWaifuPluzze.Unity
             _deferAtkDamageForHeroAttack = true;
             _pendingHeroAtkDamage = 0;
             _pendingHeroAtkCrit = false;
-            ApplyStepResultEffects(directResult, passIndex: 0);
-            RefreshHud();
+
+            // Chụp số lượng gem nổ trước khi CollapseAndRefillMask ghi đè _grid (Luật Prompt 89).
+            ExplosionGemCounts explosionCounts = CaptureExplosionGemCounts(directResult, _grid);
             CollapseAndRefillMask(directResult.ClearedCells);
             List<ActiveGemFall> falls = PrepareColumnFallViews(directResult.ClearedCells);
             yield return AnimateFallsRoutine(falls);
+            yield return WaitUntilAllGemsSettledRoutine();
+
+            // Đợi tất cả gem rơi về đúng vị trí mới áp hiệu ứng và cập nhật HUD.
+            ApplyStepResultEffects(directResult, passIndex: 0, explosionCounts);
+            RefreshHud();
             RefreshAllGemViews();
 
             // Cascade sau khi no van tinh match/bonus turn nhu thuong (Prompt 42 Viec 1(e)-(f)).
@@ -1804,11 +1817,17 @@ namespace RPGWaifuPluzze.Unity
                     break;
                 }
 
-                ApplyStepResultEffects(step, pass);
-                RefreshHud();
+                // Chụp số lượng gem nổ trước khi CollapseAndRefillMask ghi đè _grid để giữ nguyên kết quả tính khi áp sau bước rơi (Luật Prompt 89).
+                ExplosionGemCounts explosionCounts = CaptureExplosionGemCounts(step, _grid);
+
                 CollapseAndRefillMask(step.ClearedCells);
                 List<ActiveGemFall> falls = PrepareColumnFallViews(step.ClearedCells);
                 yield return AnimateFallsRoutine(falls);
+                yield return WaitUntilAllGemsSettledRoutine();
+
+                // Luật Prompt 89: sau khi toàn bộ gem rơi đúng vị trí mới cộng hiệu ứng (ATK/DEF/RAGE/MANA/HEAL/bonus turn) và cập nhật HUD.
+                ApplyStepResultEffects(step, pass, explosionCounts);
+                RefreshHud();
                 RefreshAllGemViews();
                 pass++;
             }
@@ -2061,6 +2080,7 @@ namespace RPGWaifuPluzze.Unity
                 CollapseAndRefillMask(destroyed);
                 List<ActiveGemFall> falls = PrepareColumnFallViews(destroyed);
                 yield return AnimateFallsRoutine(falls);
+                yield return WaitUntilAllGemsSettledRoutine();
                 RefreshAllGemViews();
 
                 // Cascade sinh ra từ gem rơi xử lý như cascade thường (kể cả bonus turn và đòn đánh thường nếu match đỏ).
@@ -3203,11 +3223,14 @@ namespace RPGWaifuPluzze.Unity
                     StepResolutionResult directResult = ResolveDirectSpecialDrag(_grid, _specials, from, to);
                     if (directResult.ClearedCells != null && directResult.ClearedCells.Count > 0)
                     {
-                        ApplyStepResultEffects(directResult, passIndex: 0);
-                        RefreshHud();
+                        // Chụp số lượng gem nổ trước collapse -> đợi rơi + chốt chặn vị trí -> mới áp hiệu ứng (Luật Prompt 89).
+                        ExplosionGemCounts explosionCounts = CaptureExplosionGemCounts(directResult, _grid);
                         CollapseAndRefillMask(directResult.ClearedCells);
                         List<ActiveGemFall> falls = PrepareColumnFallViews(directResult.ClearedCells);
                         yield return AnimateFallsRoutine(falls);
+                        yield return WaitUntilAllGemsSettledRoutine();
+                        ApplyStepResultEffects(directResult, passIndex: 0, explosionCounts);
+                        RefreshHud();
                         RefreshAllGemViews();
                         yield return RunCascadeLoopRoutine(NoSelection, NoSelection, startPassIndex: 1);
                     }
@@ -3491,7 +3514,44 @@ namespace RPGWaifuPluzze.Unity
         // Hieu ung theo loai gem (giu luat Prompt 40/41 + sat thuong no/ket hop 1 nhom ATK)
         // ===================================================================================
 
+        private struct ExplosionGemCounts
+        {
+            public int Atk;
+            public int Def;
+            public int Rage;
+            public int Mana;
+            public int Heal;
+        }
+
+        private static ExplosionGemCounts CaptureExplosionGemCounts(StepResolutionResult step, GemType[,] grid)
+        {
+            ExplosionGemCounts counts = default;
+            if (grid == null || step.ExplosionClearedCells == null || step.ExplosionClearedCells.Count == 0)
+            {
+                return counts;
+            }
+
+            foreach (Vector2Int cell in step.ExplosionClearedCells)
+            {
+                switch (grid[cell.x, cell.y])
+                {
+                    case GemType.Attack: counts.Atk++; break;
+                    case GemType.Defense: counts.Def++; break;
+                    case GemType.Rage: counts.Rage++; break;
+                    case GemType.Mana: counts.Mana++; break;
+                    case GemType.Heal: counts.Heal++; break;
+                }
+            }
+
+            return counts;
+        }
+
         private void ApplyStepResultEffects(StepResolutionResult step, int passIndex)
+        {
+            ApplyStepResultEffects(step, passIndex, CaptureExplosionGemCounts(step, _grid));
+        }
+
+        private void ApplyStepResultEffects(StepResolutionResult step, int passIndex, ExplosionGemCounts explosionCounts)
         {
             if (step.BonusTurnsAdded > 0)
             {
@@ -3510,26 +3570,13 @@ namespace RPGWaifuPluzze.Unity
 
             if (step.ExplosionClearedCells != null && step.ExplosionClearedCells.Count > 0)
             {
-                int atk = 0, def = 0, rage = 0, mana = 0, heal = 0;
-                foreach (Vector2Int cell in step.ExplosionClearedCells)
-                {
-                    switch (_grid[cell.x, cell.y])
-                    {
-                        case GemType.Attack: atk++; break;
-                        case GemType.Defense: def++; break;
-                        case GemType.Rage: rage++; break;
-                        case GemType.Mana: mana++; break;
-                        case GemType.Heal: heal++; break;
-                    }
-                }
-
                 // Thao chot 2026-12-04 07:58 + Prompt 42 Viec 1(e): trong 1 lan kich hoat no/ket hop (ke ca no day chuyen),
                 // tat ca gem ATK bi xoa cong don thanh 1 nhom -> CalculateAtkDamage + roll trung/crit 1 lan.
-                if (atk > 0) ApplyGemCountEffect(GemType.Attack, atk, passIndex, isExplosionGroup: true);
-                if (def > 0) ApplyGemCountEffect(GemType.Defense, def, passIndex, isExplosionGroup: true);
-                if (rage > 0) ApplyGemCountEffect(GemType.Rage, rage, passIndex, isExplosionGroup: true);
-                if (mana > 0) ApplyGemCountEffect(GemType.Mana, mana, passIndex, isExplosionGroup: true);
-                if (heal > 0) ApplyGemCountEffect(GemType.Heal, heal, passIndex, isExplosionGroup: true);
+                if (explosionCounts.Atk > 0) ApplyGemCountEffect(GemType.Attack, explosionCounts.Atk, passIndex, isExplosionGroup: true);
+                if (explosionCounts.Def > 0) ApplyGemCountEffect(GemType.Defense, explosionCounts.Def, passIndex, isExplosionGroup: true);
+                if (explosionCounts.Rage > 0) ApplyGemCountEffect(GemType.Rage, explosionCounts.Rage, passIndex, isExplosionGroup: true);
+                if (explosionCounts.Mana > 0) ApplyGemCountEffect(GemType.Mana, explosionCounts.Mana, passIndex, isExplosionGroup: true);
+                if (explosionCounts.Heal > 0) ApplyGemCountEffect(GemType.Heal, explosionCounts.Heal, passIndex, isExplosionGroup: true);
 
                 if (step.ConvertedToACount > 0 || step.Explosion3x3Count > 0 || step.ChainLayers > 0)
                 {
@@ -5151,6 +5198,7 @@ namespace RPGWaifuPluzze.Unity
         {
             if (activeFalls == null || activeFalls.Count == 0)
             {
+                _isAnimatingGemFalls = false;
                 yield break;
             }
 
@@ -5166,9 +5214,11 @@ namespace RPGWaifuPluzze.Unity
             if (maxDuration <= 0f)
             {
                 ApplyFallProgress(activeFalls, float.MaxValue);
+                _isAnimatingGemFalls = false;
                 yield break;
             }
 
+            _isAnimatingGemFalls = true;
             float elapsed = 0f;
             while (elapsed < maxDuration)
             {
@@ -5178,6 +5228,89 @@ namespace RPGWaifuPluzze.Unity
             }
 
             ApplyFallProgress(activeFalls, maxDuration);
+            _isAnimatingGemFalls = false;
+        }
+
+        /// <summary>
+        /// Chốt chặn vị trí sau khi rơi (Luật Prompt 89):
+        /// trả true nếu mọi gem view đang hiển thị trên board đã ở đúng tọa độ đích CellCenter(r, c) trong sai số tolerance (mặc định 0.01).
+        /// </summary>
+        public bool AllGemsSettled(float tolerance = GemSettlePositionTolerance)
+        {
+            if (_gemImages == null)
+            {
+                return true;
+            }
+
+            float clampedTol = Mathf.Max(0f, tolerance);
+            float tolSq = clampedTol * clampedTol;
+            for (int r = 0; r < BoardSize; r++)
+            {
+                for (int c = 0; c < BoardSize; c++)
+                {
+                    Image img = _gemImages[r, c];
+                    if (img == null)
+                    {
+                        continue;
+                    }
+
+                    Vector2 target = CellCenter(r, c);
+                    Vector2 delta = img.rectTransform.anchoredPosition - target;
+                    if (delta.sqrMagnitude > tolSq)
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Đợi đến khi tất cả gem về đúng vị trí đích (AllGemsSettled) trước khi cho phép bước xử lý tiếp theo chạy.
+        /// Nếu quá 5 frame vẫn còn gem lệch vị trí -> đặt thẳng về đích + ghi cảnh báo để không bao giờ kẹt game.
+        /// </summary>
+        private IEnumerator WaitUntilAllGemsSettledRoutine()
+        {
+            if (AllGemsSettled(GemSettlePositionTolerance))
+            {
+                yield break;
+            }
+
+            _isAnimatingGemFalls = true;
+            int waitedFrames = 0;
+            while (!AllGemsSettled(GemSettlePositionTolerance) && waitedFrames < MaxGemSettleWaitFrames)
+            {
+                waitedFrames++;
+                yield return null;
+            }
+
+            if (!AllGemsSettled(GemSettlePositionTolerance))
+            {
+                SnapAllGemPositionsToGridTargets();
+                Debug.LogWarning($"[Match3Board] WaitUntilAllGemsSettledRoutine: còn gem chưa về đúng vị trí sau {MaxGemSettleWaitFrames} frame — đã ép đặt về vị trí đích.");
+            }
+            _isAnimatingGemFalls = false;
+        }
+
+        private void SnapAllGemPositionsToGridTargets()
+        {
+            if (_gemImages == null)
+            {
+                return;
+            }
+
+            for (int r = 0; r < BoardSize; r++)
+            {
+                for (int c = 0; c < BoardSize; c++)
+                {
+                    Image img = _gemImages[r, c];
+                    if (img != null)
+                    {
+                        img.rectTransform.anchoredPosition = CellCenter(r, c);
+                    }
+                }
+            }
         }
 
         /// <summary>Noi suy vi tri tung vien gem dang roi theo thoi gian da troi qua (dung chung cho runtime va test).</summary>
