@@ -2812,7 +2812,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 21300000, guid: 1f8838605c1106c4d8b8d410acced4e9, type: 3}
+  m_Sprite: {fileID: 21300000, guid: d0e273489e9f3894390440723d658df1, type: 3}
   m_Type: 3
   m_PreserveAspect: 1
   m_FillCenter: 1
@@ -4855,7 +4855,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 21300000, guid: d0e273489e9f3894390440723d658df1, type: 3}
+  m_Sprite: {fileID: 21300000, guid: 0535a0ff38a01d14b944a81818984480, type: 3}
   m_Type: 3
   m_PreserveAspect: 1
   m_FillCenter: 1
@@ -6781,9 +6781,9 @@ MonoBehaviour:
   hpPerGem: 50
   manaMax: 250
   rageMax: 100
-  fallSecondsPerCell: 0.07
-  fallMinDuration: 0.2
-  fallMaxDuration: 0.5
+  fallSecondsPerCell: 0.12
+  fallMinDuration: 0.35
+  fallMaxDuration: 0.9
   heroRoot: {fileID: 1205281098}
   bossPlaceholderRect: {fileID: 0}
   runSpeed: 2.1
@@ -7969,7 +7969,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 21300000, guid: 0535a0ff38a01d14b944a81818984480, type: 3}
+  m_Sprite: {fileID: 21300000, guid: 1f8838605c1106c4d8b8d410acced4e9, type: 3}
   m_Type: 3
   m_PreserveAspect: 1
   m_FillCenter: 1

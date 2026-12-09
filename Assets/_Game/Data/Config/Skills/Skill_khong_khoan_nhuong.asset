@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Game.Unity::RPGWaifuPluzze.Unity.SkillConfig
   skillId: khong_khoan_nhuong
   displayName: "Kh\xF4ng Khoan Nh\u01B0\u1EE3ng"
-  icon: {fileID: 21300000, guid: 0535a0ff38a01d14b944a81818984480, type: 3}
+  icon: {fileID: 21300000, guid: 1f8838605c1106c4d8b8d410acced4e9, type: 3}
   description: "Tri\u1EC7t ti\xEAu ng\u1EABu nhi\xEAn 4-6 vi\xEAn kim c\u01B0\u01A1ng tr\xEAn b\xE0n c\u1EDD, sau \u0111\xF3 t\u0103ng 50 Atk trong 3 l\u01B0\u1EE3t."
   skillType: "K\u1EF9 n\u0103ng Ch\u1EE7 \u0111\u1ED9ng / Ph\xE1 b\xE0n c\u1EDD & T\u0103ng c\xF4ng"
   cooldownSeconds: 8

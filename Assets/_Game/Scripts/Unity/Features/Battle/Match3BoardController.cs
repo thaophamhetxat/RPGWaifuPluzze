@@ -209,14 +209,14 @@ namespace RPGWaifuPluzze.Unity
         public int rageMax = 100;
 
         [Header("Animation (Prompt 48 / 53)")]
-        // Toc do roi — Prompt 89 giu nguyen, Thao bao so sau Play-test
+        // Toc do roi — TẠM (Prompt 91: giam toc do roi theo lenh Thao 2026-12-09 10:29, Thao chinh sau Play-test)
         public const float NewGemFallMinDuration = 0.30f; // Thoi gian roi toi thieu cho gem moi spawn tu tren board (game cu BoardManager.cs dong 1384: isNewGem ? .30f : 0)
-        // Toc do roi giong game cu (Match3RPG BoardManager.cs dong 21): 0.07 giay / 1 o.
-        public float fallSecondsPerCell = 0.07f;
-        // Thoi gian roi toi thieu cho gem cu (Match3RPG BoardManager.cs dong 22: gemFallMinDuration = 0.20f).
-        public float fallMinDuration = 0.20f;
-        // Thoi gian roi toi da (Match3RPG BoardManager.cs dong 23: gemFallMaxDuration = 0.50f).
-        public float fallMaxDuration = 0.50f;
+        // Toc do roi moi o (Prompt 91: 0.07 -> 0.12 giay / 1 o, TẠM).
+        public float fallSecondsPerCell = 0.12f;
+        // Thoi gian roi toi thieu cho gem cu (Prompt 91: 0.20 -> 0.35 giay, TẠM).
+        public float fallMinDuration = 0.35f;
+        // Thoi gian roi toi da (Prompt 91: 0.50 -> 0.90 giay, TẠM).
+        public float fallMaxDuration = 0.90f;
         /// <summary>Sai số vị trí tối đa (px) để xác nhận mọi gem đã về đúng ô đích sau khi rơi (Luật Prompt 89).</summary>
         public const float GemSettlePositionTolerance = 0.01f;
         private const int MaxGemSettleWaitFrames = 5;

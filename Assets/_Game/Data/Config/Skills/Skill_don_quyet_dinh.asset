@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Game.Unity::RPGWaifuPluzze.Unity.SkillConfig
   skillId: don_quyet_dinh
   displayName: "\u0110\xF2n Quy\u1EBFt \u0110\u1ECBnh"
-  icon: {fileID: 21300000, guid: d0e273489e9f3894390440723d658df1, type: 3}
+  icon: {fileID: 21300000, guid: 0535a0ff38a01d14b944a81818984480, type: 3}
   description: "G\xE2y 500% Atk l\xEAn k\u1EBB \u0111\u1ECBch, 50% l\xE0m cho\xE1ng boss 1 l\u01B0\u1EE3t (boss cho\xE1ng th\xEC hero \u0111\u01B0\u1EE3c \u0111i ti\u1EBFp)."
   skillType: "K\u1EF9 n\u0103ng Ch\u1EE7 \u0111\u1ED9ng / S\xE1t th\u01B0\u01A1ng \u0111\u01A1n m\u1EE5c ti\xEAu"
   cooldownSeconds: 10
