@@ -29,6 +29,11 @@ namespace RPGWaifuPluzze.Unity
         public BagEquipSlot equipSlot;
         public bool equipped;
         public string equippedHeroId;
+        /// <summary>
+        /// Đánh dấu trang bị đang được mặc bởi bất kỳ anh hùng nào (đồng bộ từ entry.equipped trong save).
+        /// Dùng để ẩn đồ đang mặc khỏi lưới túi đồ ở mọi tab và khi đổi chấm anh hùng.
+        /// </summary>
+        public bool equippedByAnyHero;
         public int plusLevel;
         // Số sao hiện tại của trang bị (map từ entry.stars sau migration).
         public int stars;
@@ -49,11 +54,12 @@ namespace RPGWaifuPluzze.Unity
         private const float CellSpacing = 18f;
         private const int Columns = 5;
         private const float EquippedBodyOffsetY = -30f;
+        /// <summary>Sức chứa tối đa của túi đồ hiển thị ở footer (X/60 ô).</summary>
+        public const int BagCapacity = 60;
 
         private static readonly Color32 ActiveTabTextColor = new Color32(0xDE, 0xBA, 0x6A, 255);
         private static readonly Color32 InactiveTabTextColor = new Color32(0xB8, 0xAF, 0x9E, 255);
         private static readonly Color32 IvoryColor = new Color32(0xF0, 0xE6, 0xD2, 255);
-        private static readonly Color32 BadgeDarkTextColor = new Color32(0x18, 0x11, 0x06, 255);
         private static readonly Color32 EquippedGoldColor = new Color32(0xE8, 0xBF, 0x5A, 255);
         private static readonly Color32 EquippedBorderColor = new Color32(0x3A, 0x26, 0x0A, 255);
         private static readonly Color32 QtyBgColor = new Color32(0x0E, 0x0D, 0x12, 232);
@@ -76,6 +82,7 @@ namespace RPGWaifuPluzze.Unity
         [Header("ScrollView & Grid")]
         [SerializeField] private ScrollRect scrollRect;
         [SerializeField] private RectTransform gridContent;
+        [SerializeField] private TMP_Text footerCountText;
 
         [Header("Slot & Rarity Sprites")]
         [SerializeField] private Sprite slotNormalSprite;
@@ -206,6 +213,14 @@ namespace RPGWaifuPluzze.Unity
         public TextMeshProUGUI PopupStatLineText => popupStatLineText;
         /// <summary>Dòng phụ (Cường hóa +N / Số lượng) trong popup chi tiết item.</summary>
         public TextMeshProUGUI PopupSubLineText => popupSubLineText;
+        /// <summary>Nhãn footer hiển thị số ô hiện tại trong lưới túi đồ (X/60 ô • Kéo để xem thêm).</summary>
+        public TMP_Text FooterCountText => footerCountText;
+        /// <summary>Container chứa các ô item trong ScrollView của lưới túi đồ.</summary>
+        public RectTransform GridContent => gridContent;
+        /// <summary>Nút hành động bên trái trong popup chi tiết item (Trang bị / Tháo / Dùng).</summary>
+        public Button PopupLeftButton => popupLeftButton;
+        /// <summary>Nút phóng to anh hùng trên sân khấu túi đồ (Btn_Zoom).</summary>
+        public Button ZoomButton => zoomButton;
 
         public static List<BagItemPlaceholderData> BuildItemsFromSave(
             List<InventoryItemData> saveItems,
@@ -278,6 +293,11 @@ namespace RPGWaifuPluzze.Unity
                         config.statSummary);
                 }
 
+                bool isEquippedByAnyHero = isEquipment && entry.equipped;
+                string resolvedEquippedHeroId = isEquippedByAnyHero
+                    ? (string.IsNullOrEmpty(entry.equippedHeroId) ? HeroIds.RebelClause : entry.equippedHeroId)
+                    : null;
+
                 result.Add(new BagItemPlaceholderData
                 {
                     itemId = entry.itemId,
@@ -288,7 +308,8 @@ namespace RPGWaifuPluzze.Unity
                     category = config.category,
                     equipSlot = config.equipSlot,
                     equipped = isEquipment && HeroStatCalculator.IsEquippedByHero(entry, heroId),
-                    equippedHeroId = isEquipment && entry.equipped ? entry.equippedHeroId : null,
+                    equippedHeroId = resolvedEquippedHeroId,
+                    equippedByAnyHero = isEquippedByAnyHero,
                     plusLevel = entry.enhance,
                     stars = resolvedStars,
                     quantity = isEquipment ? 0 : entry.count,
@@ -769,6 +790,8 @@ namespace RPGWaifuPluzze.Unity
                 {
                     item.equipSlot = BagEquipSlot.None;
                     item.equipped = false;
+                    item.equippedHeroId = null;
+                    item.equippedByAnyHero = false;
                 }
                 else if (item.equipSlot == BagEquipSlot.None)
                 {
@@ -1284,12 +1307,15 @@ namespace RPGWaifuPluzze.Unity
                 if (other != null && other != item && other.equipSlot == item.equipSlot && other.equipped)
                 {
                     other.equipped = false;
+                    other.equippedHeroId = null;
+                    other.equippedByAnyHero = false;
                 }
             }
 
             // 2. Mark new item equipped for the active Bag hero (auto-transfers if worn by another hero)
             item.equipped = true;
             item.equippedHeroId = _selectedHeroId;
+            item.equippedByAnyHero = true;
 
             if (GameRoot.Instance != null && GameRoot.Instance.SaveData != null && GameRoot.Instance.SaveData.inventory != null)
             {
@@ -1323,6 +1349,7 @@ namespace RPGWaifuPluzze.Unity
             // 1. Mark item unequipped for the active Bag hero
             item.equipped = false;
             item.equippedHeroId = null;
+            item.equippedByAnyHero = false;
 
             if (GameRoot.Instance != null && GameRoot.Instance.SaveData != null && GameRoot.Instance.SaveData.inventory != null)
             {
@@ -1422,7 +1449,7 @@ namespace RPGWaifuPluzze.Unity
             RebuildGrid();
             if (scrollRect != null)
             {
-                scrollRect.verticalNormalizedPosition = savedScroll;
+                scrollRect.verticalNormalizedPosition = _currentVisibleCount > 0 ? savedScroll : 1f;
             }
         }
 
@@ -1525,6 +1552,74 @@ namespace RPGWaifuPluzze.Unity
             }
         }
 
+        /// <summary>
+        /// Kiểm tra vật phẩm có đang được mặc bởi bất kỳ anh hùng nào hay không (theo trạng thái save).
+        /// Quy tắc validation: vật phẩm null hoặc không phải Trang bị luôn trả về false.
+        /// </summary>
+        public static bool IsEquippedByAnyHero(BagItemPlaceholderData item)
+        {
+            if (item == null || item.category != BagItemCategory.Equipment)
+            {
+                return false;
+            }
+
+            return item.equippedByAnyHero || item.equipped || !string.IsNullOrEmpty(item.equippedHeroId);
+        }
+
+        /// <summary>
+        /// Định dạng chuỗi footer đếm số ô đang hiển thị trên lưới túi đồ (không tính đồ đang mặc).
+        /// Quy tắc validation: số âm được kẹp về 0; sức chứa túi giữ nguyên 60 và hậu tố kéo xem thêm không đổi.
+        /// </summary>
+        public static string FormatFooterCountText(int visibleCount)
+        {
+            int clampedCount = Mathf.Max(0, visibleCount);
+            return $"{clampedCount}/{BagCapacity} ô • Kéo để xem thêm";
+        }
+
+        /// <summary>
+        /// Cập nhật nhãn footer túi đồ đồng bộ với số ô hiện tại trên lưới sau mỗi lần RebuildGrid.
+        /// </summary>
+        private void UpdateFooterCountText()
+        {
+            if (footerCountText == null && transform.root != null)
+            {
+                Transform found = FindDescendantByName(transform.root, "FooterCountText");
+                if (found != null)
+                {
+                    footerCountText = found.GetComponent<TMP_Text>();
+                }
+            }
+
+            if (footerCountText != null)
+            {
+                footerCountText.text = FormatFooterCountText(_currentVisibleCount);
+            }
+        }
+
+        /// <summary>
+        /// Tìm đệ quy Transform con theo tên (kể cả đang ẩn) làm phương án dự phòng khi chưa gán serialized reference.
+        /// </summary>
+        private static Transform FindDescendantByName(Transform parent, string targetName)
+        {
+            if (parent == null || string.IsNullOrEmpty(targetName)) return null;
+            for (int i = 0; i < parent.childCount; i++)
+            {
+                Transform child = parent.GetChild(i);
+                if (string.Equals(child.name, targetName, StringComparison.Ordinal))
+                {
+                    return child;
+                }
+
+                Transform nested = FindDescendantByName(child, targetName);
+                if (nested != null)
+                {
+                    return nested;
+                }
+            }
+
+            return null;
+        }
+
         public void RebuildGrid()
         {
             if (gridContent == null) return;
@@ -1542,6 +1637,11 @@ namespace RPGWaifuPluzze.Unity
             {
                 BagItemPlaceholderData item = items[i];
                 if (item == null) continue;
+                // Quy tắc lọc lưới túi đồ: ẩn mọi trang bị đang được mặc bởi bất kỳ anh hùng nào trên tất cả các tab.
+                if (IsEquippedByAnyHero(item))
+                {
+                    continue;
+                }
                 if (_currentCategory != BagItemCategory.All && item.category != _currentCategory)
                 {
                     continue;
@@ -1552,6 +1652,7 @@ namespace RPGWaifuPluzze.Unity
             }
 
             _currentVisibleCount = count;
+            UpdateFooterCountText();
 
             int rows = count > 0 ? (count + Columns - 1) / Columns : 0;
             float contentHeight = rows > 0 ? rows * CellSize + (rows - 1) * CellSpacing : 0f;
@@ -1635,44 +1736,7 @@ namespace RPGWaifuPluzze.Unity
             rarityImg.type = Image.Type.Sliced;
             rarityImg.raycastTarget = false;
 
-            // 4. Badge "E" (top-left, 38x38 gold circle, dark Crimson Text Bold 26)
-            if (item.equipped)
-            {
-                var eGo = new GameObject("Badge_E", typeof(RectTransform));
-                eGo.layer = 5;
-                eGo.transform.SetParent(cellGo.transform, false);
-                var eRt = eGo.GetComponent<RectTransform>();
-                eRt.anchorMin = new Vector2(0f, 1f);
-                eRt.anchorMax = new Vector2(0f, 1f);
-                eRt.pivot = new Vector2(0f, 1f);
-                eRt.anchoredPosition = new Vector2(4f, -4f);
-                eRt.sizeDelta = new Vector2(38f, 38f);
-
-                var eBg = eGo.AddComponent<Image>();
-                eBg.sprite = _circleSprite;
-                eBg.color = Color.white;
-                eBg.raycastTarget = false;
-
-                var eTxtGo = new GameObject("Text", typeof(RectTransform));
-                eTxtGo.layer = 5;
-                eTxtGo.transform.SetParent(eGo.transform, false);
-                var eTxtRt = eTxtGo.GetComponent<RectTransform>();
-                eTxtRt.anchorMin = Vector2.zero;
-                eTxtRt.anchorMax = Vector2.one;
-                eTxtRt.offsetMin = Vector2.zero;
-                eTxtRt.offsetMax = Vector2.zero;
-
-                var eTmp = eTxtGo.AddComponent<TextMeshProUGUI>();
-                eTmp.font = crimsonFont;
-                eTmp.text = "E";
-                eTmp.fontSize = 26f;
-                eTmp.fontStyle = FontStyles.Bold;
-                eTmp.color = BadgeDarkTextColor;
-                eTmp.alignment = TextAlignmentOptions.Center;
-                eTmp.raycastTarget = false;
-            }
-
-            // 5. Numeric badge (+N or ×N) at bottom-right
+            // 4. Numeric badge (+N or ×N) at bottom-right (Badge_E đã bỏ vì lưới chỉ hiện đồ chưa mặc)
             string numText = null;
             if (item.plusLevel > 0)
             {
