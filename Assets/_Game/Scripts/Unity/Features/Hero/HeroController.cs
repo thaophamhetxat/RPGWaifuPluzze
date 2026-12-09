@@ -1420,10 +1420,11 @@ namespace RPGWaifuPluzze.Unity
                 }
             }
 
-            SetTextSingle(statHpText, $"HP {heroConfig.hp}", nameof(statHpText));
-            SetTextSingle(statManaText, $"Mana {heroConfig.mana}", nameof(statManaText));
-            SetTextSingle(statAtkText, $"Công {heroConfig.attack}", nameof(statAtkText));
-            SetTextSingle(statDefText, $"Thủ {heroConfig.defense}", nameof(statDefText));
+            ComputedHeroStats currentStats = CalculateHeroStatsAtLevel(heroConfig, level, save);
+            SetTextSingle(statHpText, $"HP {currentStats.hp}", nameof(statHpText));
+            SetTextSingle(statManaText, $"Mana {currentStats.mana}", nameof(statManaText));
+            SetTextSingle(statAtkText, $"Công {currentStats.attack}", nameof(statAtkText));
+            SetTextSingle(statDefText, $"Thủ {currentStats.defense}", nameof(statDefText));
 
             if (statValueTexts != null && statValueTexts.Length == 9)
             {
@@ -1431,7 +1432,7 @@ namespace RPGWaifuPluzze.Unity
                 {
                     if (statValueTexts[i] != null)
                     {
-                        statValueTexts[i].text = FormatStatValue(i, heroConfig);
+                        statValueTexts[i].text = HeroRuntimeStatsUtility.FormatStatRowValue(i, currentStats);
                     }
                 }
             }
@@ -1571,7 +1572,12 @@ namespace RPGWaifuPluzze.Unity
                     {
                         bonuses = new List<GearStatBonus>(6);
                     }
-                    bonuses.Add(itemCfg.ToGearStatBonus());
+                    // Đồng bộ cùng nguồn với HeroRuntimeStatsUtility / Túi đồ: tính cả số sao và cường hóa của đồ đang mặc.
+                    bonuses.Add(ItemUpgradeCalculator.ApplyToGearBonus(
+                        itemCfg.ToGearStatBonus(),
+                        entry.stars,
+                        ItemUpgradeCalculator.BaseStarsFromRarity((int)itemCfg.rarity),
+                        entry.enhance));
                 }
             }
 
