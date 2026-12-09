@@ -51,6 +51,9 @@ namespace RPGWaifuPluzze.Unity
     {
         public const int GemTypeCount = 5;
         public const int BoardSize = 7;              // Ban 7x7 (bo cuc da chot 2026-12-02)
+        public const float heroTurnSeconds = 10f;    // Luat Prompt 88 — Thao chot 10 giay / luot
+        private const float TurnTimerWarningThresholdSeconds = 3f;
+        private const float TimeoutBannerDurationSeconds = 1.0f;
         public const int MatchLengthForSpecialA = 5; // Thao chot 2026-12-04 08:18: match 5 vien -> vien A
         public const int MatchLengthForSpecialB = 6; // Thao chot 2026-12-04 08:18: match 6+ vien -> vien B
         private const float CellSize = 144f;         // O 144px (Prompt 44: board 1080x1080 full vien, luoi 7x7 trong khung)
@@ -184,6 +187,10 @@ namespace RPGWaifuPluzze.Unity
 
         [Header("Turn / Overlays")]
         public TMP_Text turnCountText;
+        public TMP_Text turnTimerText;
+        public GameObject turnTimerBarRoot;
+        public Image turnTimerFillImage;
+        public GameObject menuPopupRoot;
         public GameObject winPanel;
         public GameObject losePanel; // LosePanel — hien khi hero HP <= 0 (Prompt 41)
 
@@ -274,6 +281,15 @@ namespace RPGWaifuPluzze.Unity
         private bool _boardLocked;
         private bool _isFalling;
         private bool _isCombatAnimating;
+        private bool _isTimeoutAnimating;
+        private float _heroTurnTimeRemaining = heroTurnSeconds;
+        private Coroutine _timeoutCoroutine;
+        private bool _isDraggingGem;
+        private Vector2Int _dragSourceCell = NoSelection;
+        private bool _dragCancelledByTimeout;
+        private Match3SkillController _skillController;
+        private GameObject _runtimeMenuPopupRoot;
+        private bool _isShowingTimeoutBanner;
         private bool _deferAtkDamageForHeroAttack;
         private int _pendingHeroAtkDamage;
         private bool _pendingHeroAtkCrit;
@@ -334,6 +350,9 @@ namespace RPGWaifuPluzze.Unity
         private static readonly Color32 FocusRingColor = new Color32(0xFF, 0xEC, 0x99, 0xFF);
         private static readonly Color32 FocusGlowColor = new Color32(0xFF, 0xF5, 0xB8, 0x33);
         private static readonly Color32 FocusArrowColor = new Color32(0xFF, 0xDE, 0x59, 0xFF);
+        private static readonly Color32 TimerNormalTextColor = new Color32(0xF0, 0xE6, 0xD2, 255);
+        private static readonly Color32 TimerBarGoldColor = new Color32(0xDE, 0xBA, 0x6A, 255);
+        private static readonly Color32 TimerWarningRedColor = new Color32(0xFF, 0x44, 0x44, 255);
 
         private readonly List<Texture2D> _runtimeTextures = new List<Texture2D>();
         private readonly List<Sprite> _runtimeSprites = new List<Sprite>();
@@ -349,8 +368,54 @@ namespace RPGWaifuPluzze.Unity
         public int HeroMana => heroMana;
         public int HeroRage => heroRage;
         public int TempDefenseBonus => tempDefenseBonus;
-        public bool IsBoardLocked => _boardLocked || _isFalling || _isCombatAnimating;
+        public bool IsBoardLocked => _boardLocked || _isFalling || _isCombatAnimating || _isTimeoutAnimating;
         public bool IsFalling => _isFalling;
+        /// <summary>Số giây còn lại của lượt hero hiện tại (Luật Prompt 88: 10 giây / lượt).</summary>
+        public float HeroTurnTimeRemaining => _heroTurnTimeRemaining;
+        /// <summary>Kiểm tra có bất kỳ popup modal nào (chi tiết skill, MENU, thắng/thua) đang mở hay không.</summary>
+        public bool IsAnyModalPopupOpen
+        {
+            get
+            {
+                if (_skillController == null)
+                {
+                    _skillController = FindAnyObjectByType<Match3SkillController>();
+                }
+                if (_skillController != null && _skillController.IsSkillInfoPopupOpen)
+                {
+                    return true;
+                }
+                if (IsMenuPopupOpen)
+                {
+                    return true;
+                }
+                if (winPanel != null && winPanel.activeInHierarchy)
+                {
+                    return true;
+                }
+                if (losePanel != null && losePanel.activeInHierarchy)
+                {
+                    return true;
+                }
+                return false;
+            }
+        }
+        /// <summary>Kiểm tra popup MENU tạm dừng có đang mở hay không.</summary>
+        public bool IsMenuPopupOpen =>
+            (menuPopupRoot != null && menuPopupRoot.activeInHierarchy) ||
+            (_runtimeMenuPopupRoot != null && _runtimeMenuPopupRoot.activeSelf);
+        /// <summary>Kiểm tra đồng hồ đếm ngược 10 giây của lượt hero có đang chạy hay không.</summary>
+        public bool IsHeroTurnTimerRunning =>
+            isHeroTurn &&
+            currentTurnOwner == TurnOwner.Hero &&
+            !IsBoardLocked &&
+            heroCurrentHp > 0 &&
+            bossCurrentHp > 0 &&
+            !IsAnyModalPopupOpen;
+        /// <summary>Kiểm tra người chơi có đang giữ/kéo một viên gem trên bàn hay không.</summary>
+        public bool IsDraggingGem => _isDraggingGem;
+        /// <summary>Kiểm tra chữ "HẾT GIỜ!" có đang hiển thị trên dải lượt hay không.</summary>
+        public bool IsTimeoutBannerVisible => _isShowingTimeoutBanner;
         public TurnOwner CurrentTurnOwner => currentTurnOwner;
         public bool IsHeroTurn => isHeroTurn;
         public int BonusTurns => bonusTurns;
@@ -536,6 +601,12 @@ namespace RPGWaifuPluzze.Unity
             _boardLocked = false;
             _isFalling = false;
             _isCombatAnimating = false;
+            _isTimeoutAnimating = false;
+            _isShowingTimeoutBanner = false;
+            _isDraggingGem = false;
+            _dragSourceCell = NoSelection;
+            _dragCancelledByTimeout = false;
+            _heroTurnTimeRemaining = heroTurnSeconds;
             _deferAtkDamageForHeroAttack = false;
             _pendingHeroAtkDamage = 0;
             _pendingHeroAtkCrit = false;
@@ -567,6 +638,15 @@ namespace RPGWaifuPluzze.Unity
                 StopCoroutine(_gaiaFlashCoroutine);
                 _gaiaFlashCoroutine = null;
             }
+            if (_timeoutCoroutine != null)
+            {
+                StopCoroutine(_timeoutCoroutine);
+                _timeoutCoroutine = null;
+            }
+            _skillController = FindAnyObjectByType<Match3SkillController>();
+            WireMenuButtonIfUnassigned();
+            EnsureTurnTimerUI();
+            ResetHeroTurnTimer();
             RefreshHeroBuffRowUI();
             RefreshBossStunLabel();
             bool needsArenaFallback = heroRoot == null
@@ -663,14 +743,492 @@ namespace RPGWaifuPluzze.Unity
                 StopCoroutine(_gaiaFlashCoroutine);
                 _gaiaFlashCoroutine = null;
             }
+            if (_timeoutCoroutine != null)
+            {
+                StopCoroutine(_timeoutCoroutine);
+                _timeoutCoroutine = null;
+            }
             _isFalling = false;
             _isCombatAnimating = false;
+            _isTimeoutAnimating = false;
+            _isShowingTimeoutBanner = false;
+            _isDraggingGem = false;
+            _dragSourceCell = NoSelection;
+            _dragCancelledByTimeout = false;
             _deferAtkDamageForHeroAttack = false;
             _pendingHeroAtkDamage = 0;
             _pendingHeroAtkCrit = false;
             _deferAtkDamageForBossAttack = false;
             _pendingBossAtkDamage = 0;
             ReleaseRuntimeSprites();
+        }
+
+        private void Update()
+        {
+            AdvanceHeroTurnTimer(Time.deltaTime);
+        }
+
+        /// <summary>
+        /// Reset đồng hồ đếm ngược lượt hero về đúng heroTurnSeconds (10 giây) ở đầu mỗi lượt hero (kể cả lượt cộng thêm).
+        /// </summary>
+        public void ResetHeroTurnTimer()
+        {
+            _heroTurnTimeRemaining = heroTurnSeconds;
+            _isShowingTimeoutBanner = false;
+            _dragCancelledByTimeout = false;
+            RefreshTurnTimerUI();
+        }
+
+        /// <summary>
+        /// Cập nhật đồng hồ đếm ngược lượt hero bằng deltaTime (gọi từ Update với Time.deltaTime).
+        /// Đồng hồ chỉ chạy khi đủ 3 điều kiện: (a) lượt hero, (b) board không khóa, (c) không có popup modal nào đang mở.
+        /// </summary>
+        public void AdvanceHeroTurnTimer(float deltaTime)
+        {
+            if (heroCurrentHp <= 0 || bossCurrentHp <= 0 || _boardLocked)
+            {
+                SetTurnTimerVisible(false);
+                return;
+            }
+
+            if (_isShowingTimeoutBanner)
+            {
+                return;
+            }
+
+            if (!isHeroTurn || currentTurnOwner != TurnOwner.Hero)
+            {
+                SetTurnTimerVisible(false);
+                return;
+            }
+
+            if (IsBoardLocked || IsAnyModalPopupOpen)
+            {
+                // Giữ nguyên số giây hiện tại khi tạm dừng bởi animation/cascade hoặc popup modal.
+                RefreshTurnTimerUI();
+                return;
+            }
+
+            if (deltaTime > 0f)
+            {
+                _heroTurnTimeRemaining = Mathf.Max(0f, _heroTurnTimeRemaining - deltaTime);
+            }
+
+            if (_heroTurnTimeRemaining <= 0f)
+            {
+                HandleHeroTurnTimeout();
+                return;
+            }
+
+            RefreshTurnTimerUI();
+        }
+
+        /// <summary>
+        /// Hủy nước đi đang kéo dở trên bàn cờ khi hết giờ: trả gem về ô cũ, bỏ chọn, không đổi ô, không tính match.
+        /// </summary>
+        public void CancelActiveGemDrag()
+        {
+            if (_isDraggingGem)
+            {
+                _dragCancelledByTimeout = true;
+            }
+
+            _isDraggingGem = false;
+            _dragSourceCell = NoSelection;
+            Select(NoSelection);
+            ClearGemFocus();
+            RefreshAllGemViews();
+        }
+
+        /// <summary>
+        /// Xử lý hết 10 giây trong lượt hero (Luật Prompt 88):
+        /// hủy nước đi đang kéo, không match/skill/tài nguyên, không trừ bonusTurns đã bank,
+        /// hiện chữ "HẾT GIỜ!" 1 giây trên dải lượt rồi chuyển thẳng sang lượt boss.
+        /// </summary>
+        private void HandleHeroTurnTimeout()
+        {
+            if (_isTimeoutAnimating || _boardLocked || !isHeroTurn || heroCurrentHp <= 0 || bossCurrentHp <= 0)
+            {
+                return;
+            }
+
+            _heroTurnTimeRemaining = 0f;
+            CancelActiveGemDrag();
+            Debug.Log($"[Match3Board] Turn {turnCount}: HERO TURN TIMEOUT ({heroTurnSeconds:0.##}s) -> mất 1 lượt, chuyển sang lượt boss (bonusTurns giữ nguyên={bonusTurns}).");
+
+            if (Application.isPlaying && isActiveAndEnabled)
+            {
+                _isTimeoutAnimating = true;
+                if (_timeoutCoroutine != null)
+                {
+                    StopCoroutine(_timeoutCoroutine);
+                }
+                _timeoutCoroutine = StartCoroutine(HeroTurnTimeoutRoutine());
+                return;
+            }
+
+            // Nhánh đồng bộ (không play): tạm cất bonusTurns đã bank của hero để boss không dùng nhầm, rồi khôi phục sau lượt boss.
+            SetTurnTimerVisible(false);
+            int savedHeroBonusTurns = bonusTurns;
+            bonusTurns = 0;
+            ExecuteBossTurn();
+            if (savedHeroBonusTurns > 0 && !_boardLocked && heroCurrentHp > 0 && bossCurrentHp > 0)
+            {
+                bonusTurns += savedHeroBonusTurns;
+            }
+            EnsurePlayableBoardAndRefresh();
+        }
+
+        private IEnumerator HeroTurnTimeoutRoutine()
+        {
+            _isShowingTimeoutBanner = true;
+            ShowTimeoutBannerOnTurnStrip();
+
+            yield return new WaitForSeconds(TimeoutBannerDurationSeconds);
+
+            _isShowingTimeoutBanner = false;
+            SetTurnTimerVisible(false);
+
+            if (bossCurrentHp > 0 && heroCurrentHp > 0 && !_boardLocked)
+            {
+                // Tạm cất lượt cộng thêm đã bank của hero trong lúc boss đi (do bonusTurns dùng chung cho phe đang hành động).
+                int savedHeroBonusTurns = bonusTurns;
+                bonusTurns = 0;
+
+                if (ShouldAnimateBossTurn())
+                {
+                    yield return ExecuteBossTurnRoutine();
+                }
+                else
+                {
+                    ExecuteBossTurn();
+                }
+
+                // Khôi phục lượt cộng thêm đã bank của hero sau khi lượt boss kết thúc (hết giờ chỉ mất lượt hiện tại).
+                if (savedHeroBonusTurns > 0 && !_boardLocked && heroCurrentHp > 0 && bossCurrentHp > 0)
+                {
+                    bonusTurns += savedHeroBonusTurns;
+                }
+            }
+
+            _isTimeoutAnimating = false;
+            _timeoutCoroutine = null;
+            EnsurePlayableBoardAndRefresh();
+        }
+
+        /// <summary>Mở popup MENU tạm dừng trận đấu (tạm dừng đồng hồ đếm ngược 10 giây).</summary>
+        public void OpenMenuPopup()
+        {
+            if (menuPopupRoot != null)
+            {
+                menuPopupRoot.SetActive(true);
+                RefreshTurnTimerUI();
+                return;
+            }
+
+            EnsureRuntimeMenuPopup();
+            if (_runtimeMenuPopupRoot != null)
+            {
+                _runtimeMenuPopupRoot.SetActive(true);
+                _runtimeMenuPopupRoot.transform.SetAsLastSibling();
+                RefreshTurnTimerUI();
+            }
+        }
+
+        /// <summary>Đóng popup MENU tạm dừng trận đấu (đồng hồ tiếp tục chạy từ số giây còn lại).</summary>
+        public void CloseMenuPopup()
+        {
+            if (menuPopupRoot != null)
+            {
+                menuPopupRoot.SetActive(false);
+            }
+            if (_runtimeMenuPopupRoot != null)
+            {
+                _runtimeMenuPopupRoot.SetActive(false);
+            }
+            RefreshTurnTimerUI();
+        }
+
+        /// <summary>Bật/tắt popup MENU tạm dừng trận đấu.</summary>
+        public void ToggleMenuPopup()
+        {
+            if (IsMenuPopupOpen)
+            {
+                CloseMenuPopup();
+            }
+            else
+            {
+                OpenMenuPopup();
+            }
+        }
+
+        private void WireMenuButtonIfUnassigned()
+        {
+            GameObject btnMenuGo = GameObject.Find("Btn_Menu");
+            if (btnMenuGo == null)
+            {
+                return;
+            }
+
+            Button btn = btnMenuGo.GetComponent<Button>();
+            if (btn != null && btn.onClick.GetPersistentEventCount() == 0)
+            {
+                btn.onClick.RemoveListener(ToggleMenuPopup);
+                btn.onClick.AddListener(ToggleMenuPopup);
+            }
+        }
+
+        private void EnsureRuntimeMenuPopup()
+        {
+            if (_runtimeMenuPopupRoot != null)
+            {
+                return;
+            }
+
+            Canvas canvas = turnCountText != null ? turnCountText.GetComponentInParent<Canvas>() : GetComponentInParent<Canvas>();
+            Transform parent = canvas != null ? canvas.transform : transform;
+            int uiLayer = parent.gameObject.layer;
+
+            _runtimeMenuPopupRoot = new GameObject("BattleMenuPopup_Runtime", typeof(RectTransform), typeof(Image), typeof(Button));
+            _runtimeMenuPopupRoot.layer = uiLayer;
+            _runtimeMenuPopupRoot.transform.SetParent(parent, false);
+            RectTransform rootRt = _runtimeMenuPopupRoot.GetComponent<RectTransform>();
+            rootRt.anchorMin = Vector2.zero;
+            rootRt.anchorMax = Vector2.one;
+            rootRt.offsetMin = Vector2.zero;
+            rootRt.offsetMax = Vector2.zero;
+
+            Image dimImg = _runtimeMenuPopupRoot.GetComponent<Image>();
+            dimImg.color = new Color(0f, 0f, 0f, 0.55f);
+            Button dimBtn = _runtimeMenuPopupRoot.GetComponent<Button>();
+            dimBtn.transition = Selectable.Transition.None;
+            dimBtn.onClick.AddListener(CloseMenuPopup);
+
+            GameObject cardGo = new GameObject("MenuCard", typeof(RectTransform), typeof(Image));
+            cardGo.layer = uiLayer;
+            cardGo.transform.SetParent(_runtimeMenuPopupRoot.transform, false);
+            RectTransform cardRt = cardGo.GetComponent<RectTransform>();
+            cardRt.anchorMin = new Vector2(0.5f, 0.5f);
+            cardRt.anchorMax = new Vector2(0.5f, 0.5f);
+            cardRt.pivot = new Vector2(0.5f, 0.5f);
+            cardRt.anchoredPosition = Vector2.zero;
+            cardRt.sizeDelta = new Vector2(560f, 260f);
+            cardGo.GetComponent<Image>().color = new Color(0.10f, 0.09f, 0.13f, 0.96f);
+
+            GameObject titleGo = new GameObject("Txt_MenuTitle", typeof(RectTransform), typeof(TextMeshProUGUI));
+            titleGo.layer = uiLayer;
+            titleGo.transform.SetParent(cardGo.transform, false);
+            RectTransform titleRt = titleGo.GetComponent<RectTransform>();
+            titleRt.anchorMin = new Vector2(0f, 1f);
+            titleRt.anchorMax = new Vector2(1f, 1f);
+            titleRt.pivot = new Vector2(0.5f, 1f);
+            titleRt.anchoredPosition = new Vector2(0f, -32f);
+            titleRt.sizeDelta = new Vector2(0f, 52f);
+            TextMeshProUGUI titleTmp = titleGo.GetComponent<TextMeshProUGUI>();
+            if (turnCountText != null && turnCountText.font != null) titleTmp.font = turnCountText.font;
+            titleTmp.text = "TẠM DỪNG";
+            titleTmp.fontSize = 38f;
+            titleTmp.fontStyle = FontStyles.Bold;
+            titleTmp.color = TimerBarGoldColor;
+            titleTmp.alignment = TextAlignmentOptions.Center;
+            titleTmp.raycastTarget = false;
+
+            GameObject resumeGo = new GameObject("Btn_ResumeBattle", typeof(RectTransform), typeof(Image), typeof(Button));
+            resumeGo.layer = uiLayer;
+            resumeGo.transform.SetParent(cardGo.transform, false);
+            RectTransform resumeRt = resumeGo.GetComponent<RectTransform>();
+            resumeRt.anchorMin = new Vector2(0.5f, 0f);
+            resumeRt.anchorMax = new Vector2(0.5f, 0f);
+            resumeRt.pivot = new Vector2(0.5f, 0f);
+            resumeRt.anchoredPosition = new Vector2(0f, 38f);
+            resumeRt.sizeDelta = new Vector2(300f, 76f);
+            resumeGo.GetComponent<Image>().color = new Color(0.24f, 0.20f, 0.12f, 1f);
+            Button resumeBtn = resumeGo.GetComponent<Button>();
+            resumeBtn.onClick.AddListener(CloseMenuPopup);
+
+            GameObject resumeLabelGo = new GameObject("Txt_Resume", typeof(RectTransform), typeof(TextMeshProUGUI));
+            resumeLabelGo.layer = uiLayer;
+            resumeLabelGo.transform.SetParent(resumeGo.transform, false);
+            RectTransform lblRt = resumeLabelGo.GetComponent<RectTransform>();
+            lblRt.anchorMin = Vector2.zero;
+            lblRt.anchorMax = Vector2.one;
+            lblRt.offsetMin = Vector2.zero;
+            lblRt.offsetMax = Vector2.zero;
+            TextMeshProUGUI lblTmp = resumeLabelGo.GetComponent<TextMeshProUGUI>();
+            if (turnCountText != null && turnCountText.font != null) lblTmp.font = turnCountText.font;
+            lblTmp.text = "TIẾP TỤC";
+            lblTmp.fontSize = 30f;
+            lblTmp.fontStyle = FontStyles.Bold;
+            lblTmp.color = TimerNormalTextColor;
+            lblTmp.alignment = TextAlignmentOptions.Center;
+            lblTmp.raycastTarget = false;
+
+            _runtimeMenuPopupRoot.SetActive(false);
+        }
+
+        private void EnsureTurnTimerUI()
+        {
+            if (turnTimerText != null && turnTimerBarRoot != null && turnTimerFillImage != null)
+            {
+                return;
+            }
+
+            Transform strip = turnCountText != null ? turnCountText.transform.parent : null;
+            if (strip == null)
+            {
+                GameObject found = GameObject.Find("TurnStripPanel");
+                if (found != null) strip = found.transform;
+            }
+            if (strip == null)
+            {
+                return;
+            }
+
+            int uiLayer = strip.gameObject.layer;
+
+            if (turnTimerText == null)
+            {
+                Transform existingTxt = strip.Find("Txt_TurnTimer");
+                if (existingTxt != null)
+                {
+                    turnTimerText = existingTxt.GetComponent<TMP_Text>();
+                }
+                else
+                {
+                    GameObject txtGo = new GameObject("Txt_TurnTimer", typeof(RectTransform), typeof(TextMeshProUGUI));
+                    txtGo.layer = uiLayer;
+                    txtGo.transform.SetParent(strip, false);
+                    RectTransform rt = txtGo.GetComponent<RectTransform>();
+                    rt.anchorMin = new Vector2(0f, 1f);
+                    rt.anchorMax = new Vector2(0f, 1f);
+                    rt.pivot = new Vector2(0.5f, 0.5f);
+                    rt.anchoredPosition = new Vector2(540f, -38f);
+                    rt.sizeDelta = new Vector2(240f, 60f);
+
+                    TextMeshProUGUI tmp = txtGo.GetComponent<TextMeshProUGUI>();
+                    if (turnCountText != null && turnCountText.font != null) tmp.font = turnCountText.font;
+                    tmp.fontSize = 36f;
+                    tmp.fontStyle = FontStyles.Bold;
+                    tmp.color = TimerNormalTextColor;
+                    tmp.alignment = TextAlignmentOptions.Center;
+                    tmp.raycastTarget = false;
+                    turnTimerText = tmp;
+                }
+            }
+
+            if (turnTimerBarRoot == null)
+            {
+                Transform existingBar = strip.Find("TurnTimerBarBg");
+                if (existingBar != null)
+                {
+                    turnTimerBarRoot = existingBar.gameObject;
+                    Transform fillTf = existingBar.Find("TurnTimerBarFill");
+                    if (fillTf != null) turnTimerFillImage = fillTf.GetComponent<Image>();
+                }
+                else
+                {
+                    GameObject barBgGo = new GameObject("TurnTimerBarBg", typeof(RectTransform), typeof(Image));
+                    barBgGo.layer = uiLayer;
+                    barBgGo.transform.SetParent(strip, false);
+                    RectTransform bgRt = barBgGo.GetComponent<RectTransform>();
+                    bgRt.anchorMin = new Vector2(0f, 0f);
+                    bgRt.anchorMax = new Vector2(1f, 0f);
+                    bgRt.pivot = new Vector2(0.5f, 0f);
+                    bgRt.anchoredPosition = Vector2.zero;
+                    bgRt.sizeDelta = new Vector2(0f, 6f);
+                    Image bgImg = barBgGo.GetComponent<Image>();
+                    bgImg.color = new Color(0.18f, 0.16f, 0.22f, 0.85f);
+                    bgImg.raycastTarget = false;
+                    turnTimerBarRoot = barBgGo;
+
+                    GameObject fillGo = new GameObject("TurnTimerBarFill", typeof(RectTransform), typeof(Image));
+                    fillGo.layer = uiLayer;
+                    fillGo.transform.SetParent(barBgGo.transform, false);
+                    RectTransform fillRt = fillGo.GetComponent<RectTransform>();
+                    fillRt.anchorMin = new Vector2(0f, 0f);
+                    fillRt.anchorMax = new Vector2(1f, 1f);
+                    fillRt.offsetMin = Vector2.zero;
+                    fillRt.offsetMax = Vector2.zero;
+                    Image fillImg = fillGo.GetComponent<Image>();
+                    fillImg.color = TimerBarGoldColor;
+                    fillImg.raycastTarget = false;
+                    turnTimerFillImage = fillImg;
+                }
+            }
+        }
+
+        private void ShowTimeoutBannerOnTurnStrip()
+        {
+            EnsureTurnTimerUI();
+            if (turnTimerText != null)
+            {
+                turnTimerText.gameObject.SetActive(true);
+                turnTimerText.text = "HẾT GIỜ!";
+                turnTimerText.color = TimerWarningRedColor;
+                turnTimerText.rectTransform.localScale = Vector3.one;
+            }
+            if (turnTimerBarRoot != null)
+            {
+                turnTimerBarRoot.SetActive(true);
+            }
+            if (turnTimerFillImage != null)
+            {
+                SetAnchorBarFill(turnTimerFillImage, 0f);
+                turnTimerFillImage.color = TimerWarningRedColor;
+            }
+        }
+
+        private void SetTurnTimerVisible(bool visible)
+        {
+            if (turnTimerText != null && turnTimerText.gameObject.activeSelf != visible)
+            {
+                turnTimerText.gameObject.SetActive(visible);
+            }
+            if (turnTimerBarRoot != null && turnTimerBarRoot.activeSelf != visible)
+            {
+                turnTimerBarRoot.SetActive(visible);
+            }
+        }
+
+        private void RefreshTurnTimerUI()
+        {
+            if (_isShowingTimeoutBanner)
+            {
+                return;
+            }
+
+            bool show = isHeroTurn && currentTurnOwner == TurnOwner.Hero && !_boardLocked && heroCurrentHp > 0 && bossCurrentHp > 0;
+            SetTurnTimerVisible(show);
+            if (!show)
+            {
+                return;
+            }
+
+            int maxSec = Mathf.Max(1, Mathf.CeilToInt(heroTurnSeconds));
+            int displaySeconds = Mathf.Clamp(Mathf.CeilToInt(_heroTurnTimeRemaining), 0, maxSec);
+            bool isWarning = _heroTurnTimeRemaining < TurnTimerWarningThresholdSeconds;
+
+            if (turnTimerText != null)
+            {
+                turnTimerText.text = displaySeconds.ToString();
+                turnTimerText.color = isWarning ? TimerWarningRedColor : TimerNormalTextColor;
+                if (isWarning)
+                {
+                    float pulse = 1f + 0.14f * Mathf.Abs(Mathf.Sin(Time.time * 8f));
+                    turnTimerText.rectTransform.localScale = new Vector3(pulse, pulse, 1f);
+                }
+                else
+                {
+                    turnTimerText.rectTransform.localScale = Vector3.one;
+                }
+            }
+
+            if (turnTimerFillImage != null)
+            {
+                float ratio = heroTurnSeconds > 0f ? Mathf.Clamp01(_heroTurnTimeRemaining / heroTurnSeconds) : 0f;
+                SetAnchorBarFill(turnTimerFillImage, ratio);
+                turnTimerFillImage.color = isWarning ? TimerWarningRedColor : TimerBarGoldColor;
+            }
         }
 
         // ===================================================================================
@@ -685,6 +1243,33 @@ namespace RPGWaifuPluzze.Unity
             }
         }
 
+        private void OnGemImagePointerUp(Image img)
+        {
+            if (_dragCancelledByTimeout)
+            {
+                _isDraggingGem = false;
+                _dragSourceCell = NoSelection;
+                return;
+            }
+
+            _isDraggingGem = false;
+            _dragSourceCell = NoSelection;
+        }
+
+        private void OnGemImageDrag(Image img)
+        {
+            if (_dragCancelledByTimeout || IsBoardLocked || !isHeroTurn)
+            {
+                return;
+            }
+
+            if (TryFindCellForImage(img, out int row, out int col))
+            {
+                _isDraggingGem = true;
+                _dragSourceCell = new Vector2Int(row, col);
+            }
+        }
+
         private void OnGemImageDragReleased(Image img, PointerEventData eventData)
         {
             if (TryFindCellForImage(img, out int row, out int col))
@@ -695,6 +1280,12 @@ namespace RPGWaifuPluzze.Unity
 
         private void OnGemImageClicked(Image img)
         {
+            if (_dragCancelledByTimeout)
+            {
+                _dragCancelledByTimeout = false;
+                return;
+            }
+
             if (TryFindCellForImage(img, out int row, out int col))
             {
                 OnGemClicked(row, col);
@@ -724,12 +1315,19 @@ namespace RPGWaifuPluzze.Unity
             return false;
         }
 
-        private void OnGemPointerDown(int row, int col)
+        /// <summary>
+        /// Ghi nhận bắt đầu chạm/kéo một ô gem (hỗ trợ hủy kéo sạch khi hết 10 giây — Luật Prompt 88).
+        /// </summary>
+        public void OnGemPointerDown(int row, int col)
         {
-            if (IsBoardLocked || !isHeroTurn)
+            if (IsBoardLocked || !isHeroTurn || !InBounds(new Vector2Int(row, col)))
             {
                 return;
             }
+
+            _dragCancelledByTimeout = false;
+            _isDraggingGem = true;
+            _dragSourceCell = new Vector2Int(row, col);
 
             // Nhan giu vien B -> hien vong chon vang ngay lap tuc (Thao / Viec 1(e)).
             if (_specials != null && _specials[row, col] == SpecialKind.B && _selected == NoSelection)
@@ -740,6 +1338,20 @@ namespace RPGWaifuPluzze.Unity
 
         private void OnGemDragReleased(int fromRow, int fromCol, PointerEventData eventData)
         {
+            if (_dragCancelledByTimeout)
+            {
+                // Nước đi đang kéo đã bị hủy do hết giờ -> bỏ qua sự kiện thả tay cũ, trả gem về ô gốc.
+                _dragCancelledByTimeout = false;
+                _isDraggingGem = false;
+                _dragSourceCell = NoSelection;
+                Select(NoSelection);
+                RefreshAllGemViews();
+                return;
+            }
+
+            _isDraggingGem = false;
+            _dragSourceCell = NoSelection;
+
             if (IsBoardLocked || !isHeroTurn)
             {
                 return;
@@ -2341,6 +2953,8 @@ namespace RPGWaifuPluzze.Unity
         {
             bossCurrentHp = 0;
             _boardLocked = true;
+            _isShowingTimeoutBanner = false;
+            SetTurnTimerVisible(false);
             Select(NoSelection);
             if (winPanel != null)
             {
@@ -2357,6 +2971,7 @@ namespace RPGWaifuPluzze.Unity
             turnCount++;
             currentTurnOwner = TurnOwner.Hero;
             isHeroTurn = true;
+            ResetHeroTurnTimer();
             OnTurnStarted();
         }
 
@@ -2486,6 +3101,7 @@ namespace RPGWaifuPluzze.Unity
             turnCount++;
             currentTurnOwner = TurnOwner.Boss;
             isHeroTurn = false;
+            SetTurnTimerVisible(false);
             // Luot boss chia het cho 5 (vd. sau bonus turn) -> Isaiah kich hoat truoc khi boss di.
             OnTurnStarted();
             RefreshHud();
@@ -2516,6 +3132,8 @@ namespace RPGWaifuPluzze.Unity
             {
                 heroCurrentHp = 0;
                 _boardLocked = true;
+                _isShowingTimeoutBanner = false;
+                SetTurnTimerVisible(false);
                 Select(NoSelection);
                 ClearGemFocus();
                 if (losePanel != null)
@@ -2537,10 +3155,11 @@ namespace RPGWaifuPluzze.Unity
                 return;
             }
 
-            // Hero con song -> chuyen sang luot hero tiep theo.
+            // Hero con song -> chuyen sang luot hero tiep theo (reset đồng hồ 10 giây mới).
             turnCount++;
             currentTurnOwner = TurnOwner.Hero;
             isHeroTurn = true;
+            ResetHeroTurnTimer();
             OnTurnStarted();
             RefreshHud();
         }
@@ -4325,8 +4944,12 @@ namespace RPGWaifuPluzze.Unity
                     downEntry.callback.AddListener(_ => OnGemImagePointerDown(capturedImg));
                     trigger.triggers.Add(downEntry);
 
+                    EventTrigger.Entry upEntry = new EventTrigger.Entry { eventID = EventTriggerType.PointerUp };
+                    upEntry.callback.AddListener(_ => OnGemImagePointerUp(capturedImg));
+                    trigger.triggers.Add(upEntry);
+
                     EventTrigger.Entry dragEntry = new EventTrigger.Entry { eventID = EventTriggerType.Drag };
-                    dragEntry.callback.AddListener(_ => { });
+                    dragEntry.callback.AddListener(_ => OnGemImageDrag(capturedImg));
                     trigger.triggers.Add(dragEntry);
 
                     EventTrigger.Entry endDragEntry = new EventTrigger.Entry { eventID = EventTriggerType.EndDrag };
