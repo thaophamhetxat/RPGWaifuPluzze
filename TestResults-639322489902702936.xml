@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<test-run id="2" testcasecount="4" result="Failed(Child)" total="4" passed="3" failed="1" inconclusive="0" skipped="0" asserts="0" engine-version="3.5.0.0" clr-version="4.0.30319.42000" start-time="2026-12-07 07:02:57Z" end-time="2026-12-07 07:03:10Z" duration="12.882835">
+  <test-suite type="TestSuite" id="1000" name="RPGWaifuPluzze" fullname="RPGWaifuPluzze" runstate="Runnable" testcasecount="4" result="Failed" site="Child" start-time="2026-12-07 07:02:57Z" end-time="2026-12-07 07:03:10Z" duration="12.882835" total="4" passed="3" failed="1" inconclusive="0" skipped="0" asserts="0">
+    <properties>
+      <property name="platform" value="EditMode" />
+    </properties>
+    <failure>
+      <message><![CDATA[One or more child tests had errors]]></message>
+    </failure>
+    <test-suite type="Assembly" id="1006" name="Game.Tests.EditMode.dll" fullname="G:/UnityProjects/RPGWaifuPluzze/Library/ScriptAssemblies/Game.Tests.EditMode.dll" runstate="Runnable" testcasecount="4" result="Failed" site="Child" start-time="2026-12-07 07:02:57Z" end-time="2026-12-07 07:03:10Z" duration="12.784311" total="4" passed="3" failed="1" inconclusive="0" skipped="0" asserts="0">
+      <properties>
+        <property name="_PID" value="24108" />
+        <property name="_APPDOMAIN" value="Unity Child Domain" />
+        <property name="platform" value="EditMode" />
+        <property name="EditorOnly" value="True" />
+      </properties>
+      <failure>
+        <message><![CDATA[One or more child tests had errors]]></message>
+      </failure>
+      <test-suite type="TestSuite" id="1007" name="RPGWaifuPluzze" fullname="RPGWaifuPluzze" runstate="Runnable" testcasecount="4" result="Failed" site="Child" start-time="2026-12-07 07:02:57Z" end-time="2026-12-07 07:03:10Z" duration="12.777116" total="4" passed="3" failed="1" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <failure>
+          <message><![CDATA[One or more child tests had errors]]></message>
+        </failure>
+        <test-suite type="TestSuite" id="1008" name="Tests" fullname="RPGWaifuPluzze.Tests" runstate="Runnable" testcasecount="4" result="Failed" site="Child" start-time="2026-12-07 07:02:57Z" end-time="2026-12-07 07:03:10Z" duration="12.774266" total="4" passed="3" failed="1" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <failure>
+            <message><![CDATA[One or more child tests had errors]]></message>
+          </failure>
+          <test-suite type="TestSuite" id="1009" name="EditMode" fullname="RPGWaifuPluzze.Tests.EditMode" runstate="Runnable" testcasecount="4" result="Failed" site="Child" start-time="2026-12-07 07:02:57Z" end-time="2026-12-07 07:03:10Z" duration="12.770827" total="4" passed="3" failed="1" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <failure>
+              <message><![CDATA[One or more child tests had errors]]></message>
+            </failure>
+            <test-suite type="TestFixture" id="1001" name="Prompt70TempEditModeTests" fullname="RPGWaifuPluzze.Tests.EditMode.Prompt70TempEditModeTests" classname="RPGWaifuPluzze.Tests.EditMode.Prompt70TempEditModeTests" runstate="Runnable" testcasecount="4" result="Failed" site="Child" start-time="2026-12-07 07:02:57Z" end-time="2026-12-07 07:03:10Z" duration="12.758521" total="4" passed="3" failed="1" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <failure>
+                <message><![CDATA[One or more child tests had errors]]></message>
+              </failure>
+              <test-case id="1003" name="Bag_SwitchDots_ChangesModelSlotsAndStats_PerHeroEquipIndependent" fullname="RPGWaifuPluzze.Tests.EditMode.Prompt70TempEditModeTests.Bag_SwitchDots_ChangesModelSlotsAndStats_PerHeroEquipIndependent" methodname="Bag_SwitchDots_ChangesModelSlotsAndStats_PerHeroEquipIndependent" classname="RPGWaifuPluzze.Tests.EditMode.Prompt70TempEditModeTests" runstate="Runnable" seed="912226921" result="Passed" start-time="2026-12-07 07:02:57Z" end-time="2026-12-07 07:03:05Z" duration="8.187349" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1004" name="Bag_WithoutIsaiahInOwnedHeroes_ShowsOnlyOneDot" fullname="RPGWaifuPluzze.Tests.EditMode.Prompt70TempEditModeTests.Bag_WithoutIsaiahInOwnedHeroes_ShowsOnlyOneDot" methodname="Bag_WithoutIsaiahInOwnedHeroes_ShowsOnlyOneDot" classname="RPGWaifuPluzze.Tests.EditMode.Prompt70TempEditModeTests" runstate="Runnable" seed="1774020554" result="Failed" label="Error" start-time="2026-12-07 07:03:05Z" end-time="2026-12-07 07:03:07Z" duration="2.187562" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <failure>
+                  <message><![CDATA[UnityEngine.MissingReferenceException : The object of type 'UnityEngine.Transform' has been destroyed but you are still trying to access it.
+Your script should either check if it is null or you should not destroy the object.]]></message>
+                  <stack-trace><![CDATA[  at UnityEngine.Object+MarshalledUnityObject.TryThrowEditorNullExceptionObject (UnityEngine.Object unityObj, System.String parameterName) [0x00065] in <2f52b751ded44e96b74c2c8a24c6c65b>:0 
+  at UnityEngine.Bindings.ThrowHelper.ThrowNullReferenceException (System.Object obj) [0x0000a] in <2f52b751ded44e96b74c2c8a24c6c65b>:0 
+  at UnityEngine.Component.get_gameObject () [0x00006] in <2f52b751ded44e96b74c2c8a24c6c65b>:0 
+  at RPGWaifuPluzze.Unity.RebelClauseCostumeAssembler.NormalizeModelForHeroRoot (UnityEngine.Transform heroRoot, UnityEngine.GameObject bodyInstance) [0x00107] in G:\UnityProjects\RPGWaifuPluzze\Assets\_Game\Scripts\Unity\Characters\RebelClauseCostumeAssembler.cs:224 
+  at RPGWaifuPluzze.Unity.RebelClauseCostumeAssembler.ApplyWornCostume (UnityEngine.Transform heroRoot, UnityEngine.GameObject currentHeroModel, UnityEngine.RuntimeAnimatorController animatorController, UnityEngine.GameObject facialPrefab, RPGWaifuPluzze.Unity.CostumeConfig[] costumes) [0x00011] in G:\UnityProjects\RPGWaifuPluzze\Assets\_Game\Scripts\Unity\Characters\RebelClauseCostumeAssembler.cs:28 
+  at RPGWaifuPluzze.Unity.HeroFactory.CreateWorn (System.String heroId, UnityEngine.Transform heroRoot, UnityEngine.GameObject currentHeroModel, UnityEngine.RuntimeAnimatorController animatorController, UnityEngine.GameObject facialPrefab, RPGWaifuPluzze.Unity.CostumeConfig[] costumes) [0x0002f] in G:\UnityProjects\RPGWaifuPluzze\Assets\_Game\Scripts\Unity\Characters\HeroFactory.cs:55 
+  at RPGWaifuPluzze.Unity.BagGridController.SelectBagHero (System.String heroId) [0x000b4] in G:\UnityProjects\RPGWaifuPluzze\Assets\_Game\Scripts\Unity\Features\Bag\BagGridController.cs:410 
+  at RPGWaifuPluzze.Tests.EditMode.Prompt70TempEditModeTests.Bag_WithoutIsaiahInOwnedHeroes_ShowsOnlyOneDot () [0x00057] in G:\UnityProjects\RPGWaifuPluzze\Assets\_Game\Tests\EditMode\Prompt70TempEditModeTests.cs:173 
+  at (wrapper managed-to-native) System.Reflection.RuntimeMethodInfo.InternalInvoke(System.Reflection.RuntimeMethodInfo,object,object[],System.Exception&)
+  at System.Reflection.RuntimeMethodInfo.Invoke (System.Object obj, System.Reflection.BindingFlags invokeAttr, System.Reflection.Binder binder, System.Object[] parameters, System.Globalization.CultureInfo culture) [0x0006a] in <816f70bc2a9c4332b0bd119906a8d40e>:0 ]]></stack-trace>
+                </failure>
+                <output><![CDATA[Setting the parent of a transform which resides in a Prefab instance is not possible (GameObject: 'Hero_Clause_Traitor_Vari05_Body').
+]]></output>
+              </test-case>
+              <test-case id="1005" name="FormationPower_UpdatesWithGearChanges_WhileStatic12500RemainsUnchanged" fullname="RPGWaifuPluzze.Tests.EditMode.Prompt70TempEditModeTests.FormationPower_UpdatesWithGearChanges_WhileStatic12500RemainsUnchanged" methodname="FormationPower_UpdatesWithGearChanges_WhileStatic12500RemainsUnchanged" classname="RPGWaifuPluzze.Tests.EditMode.Prompt70TempEditModeTests" runstate="Runnable" seed="239256671" result="Passed" start-time="2026-12-07 07:03:07Z" end-time="2026-12-07 07:03:10Z" duration="2.153943" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1002" name="HeroStatCalculator_BaseLevelAndGearFormula_MatchesExpectedNumbers" fullname="RPGWaifuPluzze.Tests.EditMode.Prompt70TempEditModeTests.HeroStatCalculator_BaseLevelAndGearFormula_MatchesExpectedNumbers" methodname="HeroStatCalculator_BaseLevelAndGearFormula_MatchesExpectedNumbers" classname="RPGWaifuPluzze.Tests.EditMode.Prompt70TempEditModeTests" runstate="Runnable" seed="1890051968" result="Passed" start-time="2026-12-07 07:03:10Z" end-time="2026-12-07 07:03:10Z" duration="0.015735" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[Saving results to: C:/Users/ADMIN/AppData/LocalLow/thaophamhetxat/RPGWaifuPluzze\TestResults.xml
+]]></output>
+              </test-case>
+            </test-suite>
+          </test-suite>
+        </test-suite>
+      </test-suite>
+    </test-suite>
+  </test-suite>
+</test-run>

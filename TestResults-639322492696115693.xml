@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<test-run id="2" testcasecount="4" result="Passed" total="4" passed="4" failed="0" inconclusive="0" skipped="0" asserts="0" engine-version="3.5.0.0" clr-version="4.0.30319.42000" start-time="2026-12-07 07:07:27Z" end-time="2026-12-07 07:07:49Z" duration="21.7177909">
+  <test-suite type="TestSuite" id="1000" name="RPGWaifuPluzze" fullname="RPGWaifuPluzze" runstate="Runnable" testcasecount="4" result="Passed" start-time="2026-12-07 07:07:27Z" end-time="2026-12-07 07:07:49Z" duration="21.717791" total="4" passed="4" failed="0" inconclusive="0" skipped="0" asserts="0">
+    <properties>
+      <property name="platform" value="EditMode" />
+    </properties>
+    <test-suite type="Assembly" id="1006" name="Game.Tests.EditMode.dll" fullname="G:/UnityProjects/RPGWaifuPluzze/Library/ScriptAssemblies/Game.Tests.EditMode.dll" runstate="Runnable" testcasecount="4" result="Passed" start-time="2026-12-07 07:07:27Z" end-time="2026-12-07 07:07:49Z" duration="21.632606" total="4" passed="4" failed="0" inconclusive="0" skipped="0" asserts="0">
+      <properties>
+        <property name="_PID" value="34032" />
+        <property name="_APPDOMAIN" value="Unity Child Domain" />
+        <property name="platform" value="EditMode" />
+        <property name="EditorOnly" value="True" />
+      </properties>
+      <test-suite type="TestSuite" id="1007" name="RPGWaifuPluzze" fullname="RPGWaifuPluzze" runstate="Runnable" testcasecount="4" result="Passed" start-time="2026-12-07 07:07:27Z" end-time="2026-12-07 07:07:49Z" duration="21.626439" total="4" passed="4" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-suite type="TestSuite" id="1008" name="Tests" fullname="RPGWaifuPluzze.Tests" runstate="Runnable" testcasecount="4" result="Passed" start-time="2026-12-07 07:07:27Z" end-time="2026-12-07 07:07:49Z" duration="21.623044" total="4" passed="4" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-suite type="TestSuite" id="1009" name="EditMode" fullname="RPGWaifuPluzze.Tests.EditMode" runstate="Runnable" testcasecount="4" result="Passed" start-time="2026-12-07 07:07:27Z" end-time="2026-12-07 07:07:49Z" duration="21.619579" total="4" passed="4" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-suite type="TestFixture" id="1001" name="Prompt70TempEditModeTests" fullname="RPGWaifuPluzze.Tests.EditMode.Prompt70TempEditModeTests" classname="RPGWaifuPluzze.Tests.EditMode.Prompt70TempEditModeTests" runstate="Runnable" testcasecount="4" result="Passed" start-time="2026-12-07 07:07:27Z" end-time="2026-12-07 07:07:49Z" duration="21.605365" total="4" passed="4" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="1003" name="Bag_SwitchDots_ChangesModelSlotsAndStats_PerHeroEquipIndependent" fullname="RPGWaifuPluzze.Tests.EditMode.Prompt70TempEditModeTests.Bag_SwitchDots_ChangesModelSlotsAndStats_PerHeroEquipIndependent" methodname="Bag_SwitchDots_ChangesModelSlotsAndStats_PerHeroEquipIndependent" classname="RPGWaifuPluzze.Tests.EditMode.Prompt70TempEditModeTests" runstate="Runnable" seed="173454150" result="Passed" start-time="2026-12-07 07:07:27Z" end-time="2026-12-07 07:07:38Z" duration="10.332223" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1004" name="Bag_WithoutIsaiahInOwnedHeroes_ShowsOnlyOneDot" fullname="RPGWaifuPluzze.Tests.EditMode.Prompt70TempEditModeTests.Bag_WithoutIsaiahInOwnedHeroes_ShowsOnlyOneDot" methodname="Bag_WithoutIsaiahInOwnedHeroes_ShowsOnlyOneDot" classname="RPGWaifuPluzze.Tests.EditMode.Prompt70TempEditModeTests" runstate="Runnable" seed="680360077" result="Passed" start-time="2026-12-07 07:07:38Z" end-time="2026-12-07 07:07:43Z" duration="4.886723" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1005" name="FormationPower_UpdatesWithGearChanges_WhileStatic12500RemainsUnchanged" fullname="RPGWaifuPluzze.Tests.EditMode.Prompt70TempEditModeTests.FormationPower_UpdatesWithGearChanges_WhileStatic12500RemainsUnchanged" methodname="FormationPower_UpdatesWithGearChanges_WhileStatic12500RemainsUnchanged" classname="RPGWaifuPluzze.Tests.EditMode.Prompt70TempEditModeTests" runstate="Runnable" seed="1755552588" result="Passed" start-time="2026-12-07 07:07:43Z" end-time="2026-12-07 07:07:48Z" duration="5.850346" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1002" name="HeroStatCalculator_BaseLevelAndGearFormula_MatchesExpectedNumbers" fullname="RPGWaifuPluzze.Tests.EditMode.Prompt70TempEditModeTests.HeroStatCalculator_BaseLevelAndGearFormula_MatchesExpectedNumbers" methodname="HeroStatCalculator_BaseLevelAndGearFormula_MatchesExpectedNumbers" classname="RPGWaifuPluzze.Tests.EditMode.Prompt70TempEditModeTests" runstate="Runnable" seed="327168620" result="Passed" start-time="2026-12-07 07:07:48Z" end-time="2026-12-07 07:07:49Z" duration="0.357614" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[Saving results to: C:/Users/ADMIN/AppData/LocalLow/thaophamhetxat/RPGWaifuPluzze\TestResults.xml
+]]></output>
+              </test-case>
+            </test-suite>
+          </test-suite>
+        </test-suite>
+      </test-suite>
+    </test-suite>
+  </test-suite>
+</test-run>

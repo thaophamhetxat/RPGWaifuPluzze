@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="utf-8"?>
+<test-run id="2" testcasecount="5" result="Failed(Child)" total="5" passed="0" failed="5" inconclusive="0" skipped="0" asserts="0" engine-version="3.5.0.0" clr-version="4.0.30319.42000" start-time="2026-12-07 05:43:33Z" end-time="2026-12-07 05:43:47Z" duration="14.2784842">
+  <test-suite type="TestSuite" id="1000" name="RPGWaifuPluzze" fullname="RPGWaifuPluzze" runstate="Runnable" testcasecount="5" result="Failed" site="Child" start-time="2026-12-07 05:43:33Z" end-time="2026-12-07 05:43:47Z" duration="14.278484" total="5" passed="0" failed="5" inconclusive="0" skipped="0" asserts="0">
+    <properties>
+      <property name="platform" value="EditMode" />
+    </properties>
+    <failure>
+      <message><![CDATA[One or more child tests had errors]]></message>
+    </failure>
+    <test-suite type="Assembly" id="1007" name="Game.Tests.EditMode.dll" fullname="G:/UnityProjects/RPGWaifuPluzze/Library/ScriptAssemblies/Game.Tests.EditMode.dll" runstate="Runnable" testcasecount="5" result="Failed" site="Child" start-time="2026-12-07 05:43:33Z" end-time="2026-12-07 05:43:47Z" duration="14.211434" total="5" passed="0" failed="5" inconclusive="0" skipped="0" asserts="0">
+      <properties>
+        <property name="_PID" value="20512" />
+        <property name="_APPDOMAIN" value="Unity Child Domain" />
+        <property name="platform" value="EditMode" />
+        <property name="EditorOnly" value="True" />
+      </properties>
+      <failure>
+        <message><![CDATA[One or more child tests had errors]]></message>
+      </failure>
+      <test-suite type="TestSuite" id="1008" name="RPGWaifuPluzze" fullname="RPGWaifuPluzze" runstate="Runnable" testcasecount="5" result="Failed" site="Child" start-time="2026-12-07 05:43:33Z" end-time="2026-12-07 05:43:47Z" duration="14.207418" total="5" passed="0" failed="5" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <failure>
+          <message><![CDATA[One or more child tests had errors]]></message>
+        </failure>
+        <test-suite type="TestSuite" id="1009" name="Tests" fullname="RPGWaifuPluzze.Tests" runstate="Runnable" testcasecount="5" result="Failed" site="Child" start-time="2026-12-07 05:43:33Z" end-time="2026-12-07 05:43:47Z" duration="14.205299" total="5" passed="0" failed="5" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <failure>
+            <message><![CDATA[One or more child tests had errors]]></message>
+          </failure>
+          <test-suite type="TestSuite" id="1010" name="EditMode" fullname="RPGWaifuPluzze.Tests.EditMode" runstate="Runnable" testcasecount="5" result="Failed" site="Child" start-time="2026-12-07 05:43:33Z" end-time="2026-12-07 05:43:47Z" duration="14.203049" total="5" passed="0" failed="5" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <failure>
+              <message><![CDATA[One or more child tests had errors]]></message>
+            </failure>
+            <test-suite type="TestFixture" id="1001" name="Prompt69TempEditModeTests" fullname="RPGWaifuPluzze.Tests.EditMode.Prompt69TempEditModeTests" classname="RPGWaifuPluzze.Tests.EditMode.Prompt69TempEditModeTests" runstate="Runnable" testcasecount="5" result="Failed" site="Child" start-time="2026-12-07 05:43:33Z" end-time="2026-12-07 05:43:47Z" duration="14.196284" total="5" passed="0" failed="5" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <failure>
+                <message><![CDATA[One or more child tests had errors]]></message>
+              </failure>
+              <test-case id="1006" name="BattleAndMatch3_WithIsaiah_SpawnsBothAndActivatesSupportSkillOnTurn5" fullname="RPGWaifuPluzze.Tests.EditMode.Prompt69TempEditModeTests.BattleAndMatch3_WithIsaiah_SpawnsBothAndActivatesSupportSkillOnTurn5" methodname="BattleAndMatch3_WithIsaiah_SpawnsBothAndActivatesSupportSkillOnTurn5" classname="RPGWaifuPluzze.Tests.EditMode.Prompt69TempEditModeTests" runstate="Runnable" seed="1855903671" result="Failed" start-time="2026-12-07 05:43:33Z" end-time="2026-12-07 05:43:37Z" duration="4.045353" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <failure>
+                  <message><![CDATA[  Expected: not null
+  But was:  null
+]]></message>
+                  <stack-trace><![CDATA[at RPGWaifuPluzze.Tests.EditMode.Prompt69TempEditModeTests.BattleAndMatch3_WithIsaiah_SpawnsBothAndActivatesSupportSkillOnTurn5 () [0x0003b] in G:\UnityProjects\RPGWaifuPluzze\Assets\_Game\Tests\EditMode\Prompt69TempEditModeTests.cs:191
+]]></stack-trace>
+                </failure>
+                <output><![CDATA[Mob_Wolf_Wild_Vari01_Mesh (merge): Destroy may not be called from edit mode! Use DestroyImmediate instead.
+Destroying an object in edit mode destroys it permanently
+[BattleController] GameRoot/HeroFactory is missing; hero was not created.
+]]></output>
+              </test-case>
+              <test-case id="1005" name="BattleAndMatch3_WithoutIsaiah_SpawnsOnlyClause" fullname="RPGWaifuPluzze.Tests.EditMode.Prompt69TempEditModeTests.BattleAndMatch3_WithoutIsaiah_SpawnsOnlyClause" methodname="BattleAndMatch3_WithoutIsaiah_SpawnsOnlyClause" classname="RPGWaifuPluzze.Tests.EditMode.Prompt69TempEditModeTests" runstate="Runnable" seed="1261781119" result="Failed" start-time="2026-12-07 05:43:37Z" end-time="2026-12-07 05:43:40Z" duration="3.435392" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <failure>
+                  <message><![CDATA[Unhandled log message: '[Error] Mob_Wolf_Wild_Vari01_Mesh (merge): Destroy may not be called from edit mode! Use DestroyImmediate instead.
+Destroying an object in edit mode destroys it permanently'. Use UnityEngine.TestTools.LogAssert.Expect]]></message>
+                  <stack-trace><![CDATA[UnityEngine.Object:Destroy (UnityEngine.Object)
+RPGWaifuPluzze.Unity.BattleController:SpawnActiveBoss () (at Assets/_Game/Scripts/Unity/Features/Battle/BattleController.cs:287)
+RPGWaifuPluzze.Unity.BattleController:SetupBattleStage () (at Assets/_Game/Scripts/Unity/Features/Battle/BattleController.cs:100)
+RPGWaifuPluzze.Tests.EditMode.Prompt69TempEditModeTests:BattleAndMatch3_WithoutIsaiah_SpawnsOnlyClause () (at Assets/_Game/Tests/EditMode/Prompt69TempEditModeTests.cs:165)
+System.Reflection.MethodBase:Invoke (object,object[])
+NUnit.Framework.Internal.Reflect:InvokeMethod (System.Reflection.MethodInfo,object,object[])
+NUnit.Framework.Internal.MethodWrapper:Invoke (object,object[])
+NUnit.Framework.Internal.Commands.TestMethodCommand:RunNonAsyncTestMethod (NUnit.Framework.Internal.ITestExecutionContext)
+NUnit.Framework.Internal.Commands.TestMethodCommand:RunTestMethod (NUnit.Framework.Internal.ITestExecutionContext)
+NUnit.Framework.Internal.Commands.TestMethodCommand:Execute (NUnit.Framework.Internal.ITestExecutionContext)
+UnityEditor.EditorApplication:Internal_CallUpdateFunctions ()
+
+]]></stack-trace>
+                </failure>
+                <output><![CDATA[Mob_Wolf_Wild_Vari01_Mesh (merge): Destroy may not be called from edit mode! Use DestroyImmediate instead.
+Destroying an object in edit mode destroys it permanently
+[BattleController] GameRoot/HeroFactory is missing; hero was not created.
+]]></output>
+              </test-case>
+              <test-case id="1004" name="Formation_AddAndRemoveIsaiah_PersistsToSaveAndUpdatesPower" fullname="RPGWaifuPluzze.Tests.EditMode.Prompt69TempEditModeTests.Formation_AddAndRemoveIsaiah_PersistsToSaveAndUpdatesPower" methodname="Formation_AddAndRemoveIsaiah_PersistsToSaveAndUpdatesPower" classname="RPGWaifuPluzze.Tests.EditMode.Prompt69TempEditModeTests" runstate="Runnable" seed="1773558196" result="Failed" start-time="2026-12-07 05:43:40Z" end-time="2026-12-07 05:43:43Z" duration="3.142766" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <failure>
+                  <message><![CDATA[  Expected is <System.String[1]>, actual is <System.Collections.Generic.List`1[System.String]> with 0 elements
+  Values differ at index [0]
+  Missing:  < "Isaiah" >]]></message>
+                  <stack-trace><![CDATA[at NUnit.Framework.CollectionAssert.AreEqual (System.Collections.IEnumerable expected, System.Collections.IEnumerable actual, System.String message, System.Object[] args) [0x00008] in <8b63e8ac0a4746599ed207982825ae6c>:0
+at NUnit.Framework.CollectionAssert.AreEqual (System.Collections.IEnumerable expected, System.Collections.IEnumerable actual) [0x00001] in <8b63e8ac0a4746599ed207982825ae6c>:0
+at RPGWaifuPluzze.Tests.EditMode.Prompt69TempEditModeTests.Formation_AddAndRemoveIsaiah_PersistsToSaveAndUpdatesPower () [0x00025] in G:\UnityProjects\RPGWaifuPluzze\Assets\_Game\Tests\EditMode\Prompt69TempEditModeTests.cs:137
+]]></stack-trace>
+                </failure>
+              </test-case>
+              <test-case id="1002" name="HeroGrid_ShowsOnlyOwnedHeroes_ZeroLockedCards" fullname="RPGWaifuPluzze.Tests.EditMode.Prompt69TempEditModeTests.HeroGrid_ShowsOnlyOwnedHeroes_ZeroLockedCards" methodname="HeroGrid_ShowsOnlyOwnedHeroes_ZeroLockedCards" classname="RPGWaifuPluzze.Tests.EditMode.Prompt69TempEditModeTests" runstate="Runnable" seed="1453839526" result="Failed" start-time="2026-12-07 05:43:43Z" end-time="2026-12-07 05:43:45Z" duration="1.874846" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <failure>
+                  <message><![CDATA[  Expected: 2
+  But was:  1
+]]></message>
+                  <stack-trace><![CDATA[at RPGWaifuPluzze.Tests.EditMode.Prompt69TempEditModeTests.HeroGrid_ShowsOnlyOwnedHeroes_ZeroLockedCards () [0x00081] in G:\UnityProjects\RPGWaifuPluzze\Assets\_Game\Tests\EditMode\Prompt69TempEditModeTests.cs:81
+]]></stack-trace>
+                </failure>
+              </test-case>
+              <test-case id="1003" name="SelectIsaiah_UpdatesDetailsAndCostumeScreenHasOneOutfit" fullname="RPGWaifuPluzze.Tests.EditMode.Prompt69TempEditModeTests.SelectIsaiah_UpdatesDetailsAndCostumeScreenHasOneOutfit" methodname="SelectIsaiah_UpdatesDetailsAndCostumeScreenHasOneOutfit" classname="RPGWaifuPluzze.Tests.EditMode.Prompt69TempEditModeTests" runstate="Runnable" seed="230945001" result="Failed" start-time="2026-12-07 05:43:45Z" end-time="2026-12-07 05:43:47Z" duration="1.592759" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <failure>
+                  <message><![CDATA[  Expected: "Isaiah"
+  But was:  null
+]]></message>
+                  <stack-trace><![CDATA[at RPGWaifuPluzze.Tests.EditMode.Prompt69TempEditModeTests.SelectIsaiah_UpdatesDetailsAndCostumeScreenHasOneOutfit () [0x00029] in G:\UnityProjects\RPGWaifuPluzze\Assets\_Game\Tests\EditMode\Prompt69TempEditModeTests.cs:102
+]]></stack-trace>
+                </failure>
+                <output><![CDATA[[HeroController] SelectHero: unknown heroId 'Isaiah'.
+Saving results to: C:/Users/ADMIN/AppData/LocalLow/thaophamhetxat/RPGWaifuPluzze\TestResults.xml
+]]></output>
+              </test-case>
+            </test-suite>
+          </test-suite>
+        </test-suite>
+      </test-suite>
+    </test-suite>
+  </test-suite>
+</test-run>

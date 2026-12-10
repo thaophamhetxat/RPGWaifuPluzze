@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<test-run id="2" testcasecount="1" result="Passed" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0" engine-version="3.5.0.0" clr-version="4.0.30319.42000" start-time="2026-12-07 07:11:17Z" end-time="2026-12-07 07:11:27Z" duration="10.3137526">
+  <test-suite type="TestSuite" id="1009" name="RPGWaifuPluzze" fullname="RPGWaifuPluzze" runstate="Runnable" testcasecount="1" result="Passed" start-time="2026-12-07 07:11:17Z" end-time="2026-12-07 07:11:27Z" duration="10.313753" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0">
+    <properties>
+      <property name="platform" value="PlayMode" />
+    </properties>
+    <test-suite type="Assembly" id="1003" name="Game.Tests.PlayMode.dll" fullname="G:/UnityProjects/RPGWaifuPluzze/Library/ScriptAssemblies/Game.Tests.PlayMode.dll" runstate="Runnable" testcasecount="1" result="Passed" start-time="2026-12-07 07:11:17Z" end-time="2026-12-07 07:11:27Z" duration="10.216785" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0">
+      <properties>
+        <property name="_PID" value="20536" />
+        <property name="_APPDOMAIN" value="Unity Child Domain" />
+        <property name="platform" value="PlayMode" />
+        <property name="EditorOnly" value="False" />
+      </properties>
+      <test-suite type="TestSuite" id="1004" name="RPGWaifuPluzze" fullname="RPGWaifuPluzze" runstate="Runnable" testcasecount="1" result="Passed" start-time="2026-12-07 07:11:17Z" end-time="2026-12-07 07:11:27Z" duration="10.208798" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-suite type="TestSuite" id="1005" name="Tests" fullname="RPGWaifuPluzze.Tests" runstate="Runnable" testcasecount="1" result="Passed" start-time="2026-12-07 07:11:17Z" end-time="2026-12-07 07:11:27Z" duration="10.204986" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-suite type="TestSuite" id="1006" name="PlayMode" fullname="RPGWaifuPluzze.Tests.PlayMode" runstate="Runnable" testcasecount="1" result="Passed" start-time="2026-12-07 07:11:17Z" end-time="2026-12-07 07:11:27Z" duration="10.201951" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-suite type="TestFixture" id="1001" name="Prompt70TempPlayModeTests" fullname="RPGWaifuPluzze.Tests.PlayMode.Prompt70TempPlayModeTests" classname="RPGWaifuPluzze.Tests.PlayMode.Prompt70TempPlayModeTests" runstate="Runnable" testcasecount="1" result="Passed" start-time="2026-12-07 07:11:17Z" end-time="2026-12-07 07:11:27Z" duration="10.190420" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="1002" name="EndToEnd_BagDots_SwitchHero_EquipGear_UpdatesStatsAndPower_ZeroErrors" fullname="RPGWaifuPluzze.Tests.PlayMode.Prompt70TempPlayModeTests.EndToEnd_BagDots_SwitchHero_EquipGear_UpdatesStatsAndPower_ZeroErrors" methodname="EndToEnd_BagDots_SwitchHero_EquipGear_UpdatesStatsAndPower_ZeroErrors" classname="RPGWaifuPluzze.Tests.PlayMode.Prompt70TempPlayModeTests" runstate="Runnable" seed="2089912728" result="Passed" start-time="2026-12-07 07:11:17Z" end-time="2026-12-07 07:11:27Z" duration="10.004606" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[Saving results to: C:/Users/ADMIN/AppData/LocalLow/thaophamhetxat/RPGWaifuPluzze\TestResults.xml
+]]></output>
+              </test-case>
+            </test-suite>
+          </test-suite>
+        </test-suite>
+      </test-suite>
+    </test-suite>
+  </test-suite>
+</test-run>

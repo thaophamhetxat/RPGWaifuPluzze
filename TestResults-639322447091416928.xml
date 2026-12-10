@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<test-run id="2" testcasecount="1" result="Failed(Child)" total="1" passed="0" failed="1" inconclusive="0" skipped="0" asserts="0" engine-version="3.5.0.0" clr-version="4.0.30319.42000" start-time="2026-12-07 05:51:36Z" end-time="2026-12-07 05:51:49Z" duration="12.8671134">
+  <test-suite type="TestSuite" id="1009" name="RPGWaifuPluzze" fullname="RPGWaifuPluzze" runstate="Runnable" testcasecount="1" result="Failed" site="Child" start-time="2026-12-07 05:51:36Z" end-time="2026-12-07 05:51:49Z" duration="12.867113" total="1" passed="0" failed="1" inconclusive="0" skipped="0" asserts="0">
+    <properties>
+      <property name="platform" value="PlayMode" />
+    </properties>
+    <failure>
+      <message><![CDATA[One or more child tests had errors]]></message>
+    </failure>
+    <test-suite type="Assembly" id="1003" name="Game.Tests.PlayMode.dll" fullname="G:/UnityProjects/RPGWaifuPluzze/Library/ScriptAssemblies/Game.Tests.PlayMode.dll" runstate="Runnable" testcasecount="1" result="Failed" site="Child" start-time="2026-12-07 05:51:36Z" end-time="2026-12-07 05:51:49Z" duration="12.837082" total="1" passed="0" failed="1" inconclusive="0" skipped="0" asserts="0">
+      <properties>
+        <property name="_PID" value="32568" />
+        <property name="_APPDOMAIN" value="Unity Child Domain" />
+        <property name="platform" value="PlayMode" />
+        <property name="EditorOnly" value="False" />
+      </properties>
+      <failure>
+        <message><![CDATA[One or more child tests had errors]]></message>
+      </failure>
+      <test-suite type="TestSuite" id="1004" name="RPGWaifuPluzze" fullname="RPGWaifuPluzze" runstate="Runnable" testcasecount="1" result="Failed" site="Child" start-time="2026-12-07 05:51:36Z" end-time="2026-12-07 05:51:49Z" duration="12.835095" total="1" passed="0" failed="1" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <failure>
+          <message><![CDATA[One or more child tests had errors]]></message>
+        </failure>
+        <test-suite type="TestSuite" id="1005" name="Tests" fullname="RPGWaifuPluzze.Tests" runstate="Runnable" testcasecount="1" result="Failed" site="Child" start-time="2026-12-07 05:51:36Z" end-time="2026-12-07 05:51:49Z" duration="12.834065" total="1" passed="0" failed="1" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <failure>
+            <message><![CDATA[One or more child tests had errors]]></message>
+          </failure>
+          <test-suite type="TestSuite" id="1006" name="PlayMode" fullname="RPGWaifuPluzze.Tests.PlayMode" runstate="Runnable" testcasecount="1" result="Failed" site="Child" start-time="2026-12-07 05:51:36Z" end-time="2026-12-07 05:51:49Z" duration="12.832853" total="1" passed="0" failed="1" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <failure>
+              <message><![CDATA[One or more child tests had errors]]></message>
+            </failure>
+            <test-suite type="TestFixture" id="1001" name="Prompt69TempPlayModeTests" fullname="RPGWaifuPluzze.Tests.PlayMode.Prompt69TempPlayModeTests" classname="RPGWaifuPluzze.Tests.PlayMode.Prompt69TempPlayModeTests" runstate="Runnable" testcasecount="1" result="Failed" site="Child" start-time="2026-12-07 05:51:36Z" end-time="2026-12-07 05:51:49Z" duration="12.828916" total="1" passed="0" failed="1" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <failure>
+                <message><![CDATA[One or more child tests had errors]]></message>
+              </failure>
+              <test-case id="1002" name="EndToEnd_HeroTab_Costume_Formation_And_Battle_With_ZeroErrors" fullname="RPGWaifuPluzze.Tests.PlayMode.Prompt69TempPlayModeTests.EndToEnd_HeroTab_Costume_Formation_And_Battle_With_ZeroErrors" methodname="EndToEnd_HeroTab_Costume_Formation_And_Battle_With_ZeroErrors" classname="RPGWaifuPluzze.Tests.PlayMode.Prompt69TempPlayModeTests" runstate="Runnable" seed="1052260165" result="Failed" start-time="2026-12-07 05:51:36Z" end-time="2026-12-07 05:51:49Z" duration="12.764149" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <failure>
+                  <message><![CDATA[Unhandled log message: '[Log] [Match3Board] Turn 5: Isaiah Skill 1 AUTO -> heal +60 (hero HP 1000 -> 1060), shield +84 (0 -> 84)'. Use UnityEngine.TestTools.LogAssert.Expect]]></message>
+                  <stack-trace><![CDATA[RPGWaifuPluzze.Unity.Match3BoardController:OnTurnStarted () (at Assets/_Game/Scripts/Unity/Features/Battle/Match3BoardController.cs:2071)
+System.Reflection.MethodBase:Invoke (object,object[])
+RPGWaifuPluzze.Tests.PlayMode.Prompt69TempPlayModeTests/<EndToEnd_HeroTab_Costume_Formation_And_Battle_With_ZeroErrors>d__5:MoveNext () (at Assets/_Game/Tests/PlayMode/Prompt69TempPlayModeTests.cs:168)
+UnityEngine.SetupCoroutine:InvokeMoveNext (System.Collections.IEnumerator,intptr)
+
+]]></stack-trace>
+                </failure>
+                <output><![CDATA[[Match3Board] Turn 5: Isaiah Skill 1 AUTO -> heal +60 (hero HP 1000 -> 1060), shield +84 (0 -> 84)
+Saving results to: C:/Users/ADMIN/AppData/LocalLow/thaophamhetxat/RPGWaifuPluzze\TestResults.xml
+]]></output>
+              </test-case>
+            </test-suite>
+          </test-suite>
+        </test-suite>
+      </test-suite>
+    </test-suite>
+  </test-suite>
+</test-run>
